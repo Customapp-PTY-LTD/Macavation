@@ -766,6 +766,12 @@ var _batchJourneyGrid = (function () {
             // Handoff { tab: 'trace', code }: open Trace a code, optionally tracing a code straight away.
             if (h && h.tab === 'trace') { traceOpts = { code: h.code || '' }; setActiveStream('trace'); }
             if (h && h.tab === 'stages') { stageOpts = { search: h.search || '' }; setActiveStream('stages'); }
+            // Mike's Batch overview (stage cards + stage list) is the page you land on, unless a handoff
+            // asked for another tab or a search was handed to the full kernel list.
+            if (!h || (!h.tab && !h.openKernelId)) {
+                var si = document.getElementById('bjSearchInput');
+                if (!si || !si.value) setActiveStream('stages');
+            }
             // Handoff { openKernelId, section }: My Day lab-result tasks open that delivery's batch page.
             if (h && h.openKernelId) openKernelBatchPage(h.openKernelId, h.section || null);
 
