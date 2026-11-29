@@ -232,6 +232,16 @@ html:not([data-mac-mode="dark"]) .mac-mode-btn .mac-i-sun { display: none; }
 .main-content .mac-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .main-content .mac-page-actions .btn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .main-content .mac-page-actions .me-2 { margin-right: 0 !important; }
+/* MacView's one-line list search (mac-page-head.js compactFilters) */
+.main-content .mac-filterbar > .card-body { padding: 10px 12px; }
+.main-content .mac-filterbar .row { --bs-gutter-y: 8px; --bs-gutter-x: 8px; align-items: center !important; }
+.main-content .mac-filterbar .row > [class*="col"] { flex: 0 0 auto; width: auto; max-width: 100%; }
+.main-content .mac-filterbar .row > .mac-fb-search { flex: 1 1 320px; }
+.main-content .mac-filterbar .row > .mac-fb-field .form-select,
+.main-content .mac-filterbar .row > .mac-fb-field .form-control { min-width: 150px; }
+.main-content .mac-filterbar .mac-fb-inline-label { font-size: 12px; margin: 0 6px 0 0; white-space: nowrap; color: var(--mac-text-secondary); }
+.main-content .mac-filterbar .mac-fb-field:has(.mac-fb-inline-label) { display: flex; align-items: center; }
+.main-content .mac-filterbar .btn { white-space: nowrap; }
 
 /* ── Mobile: sidebar becomes a slide-in drawer; MacView's top bar ── */
 .mobile-navbar { display: none; }

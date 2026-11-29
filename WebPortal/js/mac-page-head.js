@@ -122,6 +122,38 @@ var MacPageHead = (function () {
         }
 
         if (top !== h1 && isEmpty(top)) top.remove();
+        compactFilters(root);
+    }
+
+    // MacView lists have ONE search line (no field labels) above the table. Our screens open with a
+    // filter card of labelled fields: the first such card on the page becomes a compact line. Text and
+    // select labels move into the field (placeholder / screen-reader label); date, number and tick-box
+    // labels stay, because a bare date box says nothing.
+    function compactFilters(root) {
+        var card = null;
+        var cards = root.querySelectorAll(':scope > .card, :scope .gi-main > .card, :scope > div > .card');
+        for (var i = 0; i < cards.length && i < 4; i++) {
+            var c = cards[i];
+            if (c.querySelector('table, .kanban-board, canvas')) continue;
+            if (c.querySelector('input[type="text"], input[type="search"]') && c.querySelector('label.form-label')) { card = c; break; }
+        }
+        if (!card || card.classList.contains('mac-filterbar')) return;
+        card.classList.add('mac-filterbar');
+        card.querySelectorAll('label.form-label').forEach(function (lab) {
+            var id = lab.getAttribute('for');
+            var f = id ? document.getElementById(id) : lab.parentElement && lab.parentElement.querySelector('input, select');
+            if (!f) return;
+            var t = (f.getAttribute('type') || '').toLowerCase();
+            if (f.tagName === 'SELECT' || t === 'text' || t === 'search' || t === '') {
+                if (f.tagName !== 'SELECT' && !f.getAttribute('placeholder')) f.setAttribute('placeholder', lab.textContent.trim());
+                if (!f.getAttribute('aria-label')) f.setAttribute('aria-label', lab.textContent.trim());
+                lab.classList.add('visually-hidden');
+                if (f.closest('[class*="col"]')) f.closest('[class*="col"]').classList.add(t === 'text' || t === 'search' ? 'mac-fb-search' : 'mac-fb-field');
+            } else {
+                lab.classList.add('mac-fb-inline-label');
+                if (f.closest('[class*="col"]')) f.closest('[class*="col"]').classList.add('mac-fb-field');
+            }
+        });
     }
 
     return { apply: apply, sub: sub, title: title, PAGES: PAGES };
