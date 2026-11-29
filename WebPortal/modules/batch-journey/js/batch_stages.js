@@ -25,7 +25,7 @@ var _batchStages = function () {
     var state = { data: null, filter: 'active', search: '', withCompleted: false, bound: false };
 
     function esc(v) { return _common.escapeHtml(v == null ? '' : String(v)); }
-    function kg(v) { return _common.formatKg(Number(v) || 0, 0); }
+    function kg(v) { return _common.formatKg(Number(v) || 0); }   // weights as 1,000.00 (BluePrint rule)
     function day(iso) {
         if (!iso) return '';
         var d = new Date(String(iso).length === 10 ? iso + 'T00:00:00' : iso);
@@ -85,6 +85,26 @@ var _batchStages = function () {
         return h2;
     }
 
+    // Sample analysis the way Receiving works it out (js/five-kg-sample.js): final sound kernel %.
+    function skrCell(b) {
+        var fk = b.five_kg_sample;
+        if (!fk || !fk.completed_at || typeof FiveKgSample === 'undefined') {
+            return '<span class="bj-ov-pill bj-ov-wait">Awaiting</span>';
+        }
+        var c = FiveKgSample.fromSaved(fk);
+        var skr = c.final_sound_kernel_pct;
+        return skr == null ? '<span class="bj-ov-pill bj-ov-ok">&#10003; Done</span>'
+            : '<span class="bj-ov-pill bj-ov-ok" title="Sound kernel recovery from the 5 kg sample">&#10003; SKR ' + esc(skr.toFixed(1)) + '%</span>';
+    }
+
+    function storageCell(b) {
+        var st = Array.isArray(b.storage) ? b.storage : [];
+        if (!st.length) return '<span class="text-muted small">Not placed</span>';
+        return st.map(function (x) { return '<span class="bj-ov-pill bj-ov-store">' + esc(x) + '</span>'; }).join(' ');
+    }
+
+    // Mike's MacView Batch overview (Henry, 29 Nov 2026): stage cards on top; one card holding the
+    // Not completed / All toggle, the search and the totals, then the table.
     function render() {
         var el = panel();
         if (!el) return;
@@ -100,9 +120,10 @@ var _batchStages = function () {
         var f = state.filter;
         var pipe = '<div class="bj-pipeline" role="group" aria-label="Filter by stage">';
         (d.stages || []).forEach(function (s) {
-            pipe += '<button type="button" class="bj-pstep bj-stage-c' + s.no + (String(f) === String(s.no) ? ' on' : '') +
-                '" data-stg-filter="' + s.no + '" title="' + esc(s.hint) + '"><span class="pn">' + s.no + '</span><span class="pl">' + esc(s.name) +
-                '</span><b>' + esc(kg(s.kg)) + ' kg</b><small>' + esc(s.count) + ' batch' + (Number(s.count) === 1 ? '' : 'es') + '</small></button>';
+            var on = String(f) === String(s.no);
+            pipe += '<button type="button" class="bj-pstep bj-stage-c' + s.no + (on ? ' on' : '') +
+                '" data-stg-filter="' + s.no + '" title="' + esc(s.hint) + '" aria-pressed="' + on + '"><span class="pn">' + s.no + '</span><span class="pl">' + esc(s.name) +
+                '</span><b title="' + esc(kg(s.kg)) + ' kg">' + esc(kg(s.kg)) + ' kg</b><small>' + esc(s.count) + ' batch' + (Number(s.count) === 1 ? '' : 'es') + '</small></button>';
         });
         pipe += '</div>';
 
@@ -111,31 +132,38 @@ var _batchStages = function () {
             if (f === 'active' && Number(b.stage_no) === 9) return false;
             if (f !== 'active' && f !== 'all' && String(b.stage_no) !== String(f)) return false;
             if (!q) return true;
-            return (batchNo(b.batch_number) + ' ' + (b.batch_number || '') + ' ' + (b.grower_name || '') + ' ' + (b.stage || '')).toLowerCase().indexOf(q) >= 0;
+            return (batchNo(b.batch_number) + ' ' + (b.batch_number || '') + ' ' + (b.grower_name || '') + ' ' + (b.stage || '') + ' ' +
+                (Array.isArray(b.storage) ? b.storage.join(' ') : '')).toLowerCase().indexOf(q) >= 0;
         });
         var totalKg = rows.reduce(function (a, b) { return a + (Number(b.nis_kg) || 0); }, 0);
 
         var body = rows.map(function (b) {
-            return '<tr><td class="fw-semibold">' + esc(batchNo(b.batch_number)) + '</td><td>' + esc(b.grower_name || '') + '</td><td>' +
-                esc(day(b.received_date)) + '</td><td class="text-end">' + esc(kg(b.nis_kg)) + '</td><td>' + stageBar(Number(b.stage_no)) +
-                '<span class="bj-sbadge bj-stage-c' + esc(b.stage_no) + '">' + esc(b.stage) + '</span>' +
-                (b.since ? '<div class="text-muted small">since ' + esc(day(b.since)) + '</div>' : '') +
-                '</td><td class="bj-nextcell">' + nextCell(b) + '</td><td><button type="button" class="btn btn-link btn-sm p-0" data-stg-act="history" data-id="' +
-                esc(b.kernel_id) + '" data-batch="' + esc(b.batch_number) + '">History</button></td></tr>';
+            return '<tr>' +
+                '<td><button type="button" class="bj-ov-batch" data-stg-act="open" data-id="' + esc(b.kernel_id) + '" title="Open the batch page">' + esc(batchNo(b.batch_number)) + '</button></td>' +
+                '<td>' + esc(b.grower_name || '') + '</td>' +
+                '<td class="text-nowrap">' + esc(day(b.received_date)) + '</td>' +
+                '<td class="text-end text-nowrap">' + esc(kg(b.nis_kg)) + ' <span class="bj-ov-tag' + (b.estimated ? ' est' : '') + '" title="' +
+                    (b.estimated ? 'Some bags still carry an estimated weight' : 'Every bag weighed') + '">' + (b.estimated ? 'est' : 'act') + '</span></td>' +
+                '<td>' + storageCell(b) + '</td>' +
+                '<td>' + skrCell(b) + '</td>' +
+                '<td>' + stageBar(Number(b.stage_no)) +
+                    '<span class="bj-sbadge bj-stage-c' + esc(b.stage_no) + '">' + esc(b.stage) + '</span>' +
+                    ' <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-stg-act="history" data-id="' + esc(b.kernel_id) + '" data-batch="' + esc(b.batch_number) + '">History</button>' +
+                    (b.since ? '<div class="text-muted small">since ' + esc(day(b.since)) + '</div>' : '') + '</td>' +
+                '<td class="bj-nextcell">' + nextCell(b) + '</td></tr>';
         }).join('');
-        if (!body) body = '<tr><td colspan="7" class="text-muted">No batches here.</td></tr>';
+        if (!body) body = '<tr><td colspan="8" class="text-muted py-4 text-center">No batches here.</td></tr>';
 
-        el.innerHTML =
-            '<p class="text-muted small mb-2">Every batch and the stage it is at, worked out from what has been captured. A batch moves on by itself once the step before it is done; when it can’t, the reason shows under its next step.</p>' +
-            pipe +
-            '<div class="card"><div class="card-body pb-2"><div class="d-flex flex-wrap gap-2 align-items-center">' +
-            '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn ' + (f === 'active' ? 'btn-primary' : 'btn-outline-secondary') + '" data-stg-filter="active">Not completed</button>' +
-            '<button type="button" class="btn ' + (f === 'all' ? 'btn-primary' : 'btn-outline-secondary') + '" data-stg-filter="all">All batches</button></div>' +
-            '<input type="search" class="form-control form-control-sm bj-stage-search" id="bjStageSearch" placeholder="Search batch, supplier, stage…" value="' + esc(state.search) + '">' +
-            '<span class="text-muted small ms-auto">Showing <b>' + rows.length + '</b> · ' + esc(kg(totalKg)) + ' kg nut in shell</span>' +
-            '</div></div><div class="table-responsive"><table class="table align-middle mb-0 bj-stage-table"><thead><tr>' +
-            '<th>Batch</th><th>Supplier</th><th>Received</th><th class="text-end">NIS kg</th><th>Stage</th><th>Next step</th><th></th>' +
+        var notDone = f === 'active' || /^[1-8]$/.test(String(f));
+        el.innerHTML = pipe +
+            '<div class="card bj-ov-card"><div class="bj-ov-bar">' +
+            '<div class="bj-ov-seg" role="group" aria-label="Which batches">' +
+            '<button type="button" class="' + (notDone ? 'on' : '') + '" data-stg-filter="active">Not completed</button>' +
+            '<button type="button" class="' + (f === 'all' ? 'on' : '') + '" data-stg-filter="all">All batches</button></div>' +
+            '<input type="search" class="form-control bj-stage-search" id="bjStageSearch" placeholder="Search batch, supplier, storage…" aria-label="Search batches" value="' + esc(state.search) + '">' +
+            '<div class="bj-ov-totals">Showing: <b>' + rows.length + '</b><span>Nut in shell: <b>' + esc(kg(totalKg)) + ' kg</b></span></div>' +
+            '</div><div class="table-responsive"><table class="table align-middle mb-0 bj-stage-table"><thead><tr>' +
+            '<th>Batch #</th><th>Supplier</th><th>Received</th><th class="text-end">NIS kg</th><th>Storage</th><th>Sample analysis</th><th>Stage</th><th>Next step</th>' +
             '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
     }
 
@@ -247,6 +275,7 @@ var _batchStages = function () {
             else if (act === 'invoiced') markInvoiced(id);
             else if (act === 'back') moveBack(id);
             else if (act === 'history') showHistory(id, btn.getAttribute('data-batch'));
+            else if (act === 'open' && typeof _batchJourneyGrid !== 'undefined' && _batchJourneyGrid.openBatch) _batchJourneyGrid.openBatch(id);
             else if (act === 'go' && typeof HandoffDialog !== 'undefined' && HandoffDialog.navigateToRoute) {
                 var route = btn.getAttribute('data-route');
                 var input = route === 'kernel-production-grid' ? 'searchBatchesInput' : null;
