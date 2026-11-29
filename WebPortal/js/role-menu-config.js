@@ -351,7 +351,7 @@ var _roleMenuConfig = function () {
             'nis-storage': {
                 route: 'nis-storage',
                 icon: 'fas fa-boxes',
-                label: 'Silo Holding',
+                label: 'Stockholding',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -376,7 +376,7 @@ var _roleMenuConfig = function () {
             'batch-journey': {
                 route: 'batch-journey',
                 icon: 'fas fa-search',
-                label: 'Find a batch',
+                label: 'Batch overview',
                 category: 'main'
             },
             'amanda-dashboard': {
@@ -450,7 +450,7 @@ var _roleMenuConfig = function () {
             'silo-allocation-grid': {
                 route: 'silo-allocation-grid',
                 icon: 'fas fa-database',
-                label: 'Silo Allocation',
+                label: 'Stockholding',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -503,14 +503,14 @@ var _roleMenuConfig = function () {
             'stock-management-kernel': {
                 route: 'stock-management-kernel',
                 icon: 'fas fa-warehouse',
-                label: 'Stock on Hand',
+                label: 'Finished goods',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
             'kernel-dispatch-grid': {
                 route: 'kernel-dispatch-grid',
                 icon: 'fas fa-box',
-                label: 'Dispatch and Sales',
+                label: 'Sales',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -531,28 +531,28 @@ var _roleMenuConfig = function () {
             'oil-raw-materials': {
                 route: 'oil-raw-materials',
                 icon: 'fas fa-boxes-stacked',
-                label: 'Raw Materials',
+                label: 'Stockholding',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'oil-production-grid': {
                 route: 'oil-production-grid',
                 icon: 'fas fa-industry',
-                label: 'Production',
+                label: 'Pressing',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'stock-management-oil': {
                 route: 'stock-management-oil',
                 icon: 'fas fa-warehouse',
-                label: 'Stock on Hand',
+                label: 'Finished goods',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'oil-dispatch-grid': {
                 route: 'oil-dispatch-grid',
                 icon: 'fas fa-box-open',
-                label: 'Dispatch and Sales',
+                label: 'Sales',
                 category: 'oil',
                 parent: 'oilCollapse'
             },

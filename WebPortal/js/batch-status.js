@@ -235,7 +235,8 @@ var BatchStatus = (function () {
     }
 
     function applyModuleSubtitle(routeName) {
-        var text = MODULE_SUBTITLES[routeName];
+        // The MacView page head (js/mac-page-head.js) owns the one-line description where it has one.
+        var text = (typeof MacPageHead !== 'undefined' && MacPageHead.sub(routeName)) || MODULE_SUBTITLES[routeName];
         if (!text) return;
         var el = document.getElementById('macavationModuleJourneySubtitle');
         if (el) el.textContent = text;

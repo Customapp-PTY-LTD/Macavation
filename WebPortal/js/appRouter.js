@@ -294,6 +294,10 @@ var _appRouter = function () {
             // Initialize module after loading with a small delay to ensure scripts are executed
             setTimeout(() => {
                 _appRouter.initializeModule(routeName);
+                // MacView page head on the kernel and oil screens (js/mac-page-head.js).
+                if (elementSelector === _appRouter.contentContainer && typeof MacPageHead !== 'undefined') {
+                    try { MacPageHead.apply(routeName); } catch (e) { console.warn('[MacPageHead]', e); }
+                }
                 if (typeof actionAccess !== 'undefined' && actionAccess.apply) {
                     var root = document.getElementById('content-area') || document.querySelector(elementSelector);
                     if (root) actionAccess.apply(root);
