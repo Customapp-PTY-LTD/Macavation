@@ -211,6 +211,7 @@ var _salesHub = (function () {
         $tiles.append($m, $f);
 
         renderTodo(counts);
+        renderBudget(t);
 
         try {
             var fy = await loadLines('kernel', fyFrom, iso(t));
@@ -225,6 +226,39 @@ var _salesHub = (function () {
             $m.find('.metric-value').text('—'); $f.find('.metric-value').text('—');
             $('#shLatest').empty().append(el('div', 'p-3 text-muted', 'Sales could not be loaded.'));
         }
+    }
+
+    // Sales against budget (MacView round 4): the monthly budgets on Finance > Budgets (= monthly
+    // targets). This month is compared with its budget to date on Mike's rule (server-side,
+    // get_budget_year). Rand only, so nothing shows without "See costs and prices".
+    async function renderBudget(t) {
+        var $row = $('#shBudget').empty().addClass('d-none');
+        if (typeof MacPriceAccess !== 'undefined' && !MacPriceAccess.canSee()) return;
+        var fy = t.getMonth() >= 3 ? t.getFullYear() + 1 : t.getFullYear();
+        var d;
+        try { d = await dataFunctions.getBudgetYear(fy); } catch (e) { d = null; }
+        if (!d || d.success === false || !d.sees_prices) return;
+        var monthKey = iso(new Date(t.getFullYear(), t.getMonth(), 1));
+        function line(k) { return (d.lines || []).filter(function (l) { return l.key === k; })[0]; }
+        function vs(title, actual, budget) {
+            var has = budget != null && Number(budget) > 0;
+            var pct = has ? num(actual) / Number(budget) * 100 : null;
+            var sub = has ? 'against a budget of ' + moneyShort(budget) + ' (' + Math.round(pct) + '%)' : 'No budget set on Budgets';
+            var status = pct == null ? null : pct >= 100 ? 'excellent' : pct >= 80 ? 'warning' : 'critical';
+            return tile(title, actual == null ? 'R 0' : moneyShort(actual), sub, status, function () {
+                if (typeof _appRouter !== 'undefined' && _appRouter.navigate) _appRouter.navigate('budgets');
+            });
+        }
+        var any = false;
+        [['kernel_sales_excl_vat_zar', 'Kernel'], ['oil_sales_excl_vat_zar', 'Oil & protein']].forEach(function (p) {
+            var l = line(p[0]);
+            if (!l || l.hidden) return;
+            var m = (l.months || []).filter(function (x) { return String(x.month).slice(0, 10) === monthKey; })[0] || {};
+            $row.append(vs(p[1] + ' sales this month', m.actual, m.budget_to_date));
+            $row.append(vs(p[1] + ' sales ' + fyLabel(t) + ' so far', l.ytd_actual, l.ytd_budget));
+            any = true;
+        });
+        if (any) $row.removeClass('d-none');
     }
 
     function todoItem(icon, text, sub, action) {

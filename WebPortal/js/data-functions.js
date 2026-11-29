@@ -2114,6 +2114,28 @@ var _dataFunctions = function () {
                 return null;
             }
         },
+        /** Oil Production > Pressing: oil out by day, cake, raws received and the period's targets. */
+        getOilPressing: async function (from, to, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_oil_pressing', { p_from: from, p_to: to }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Certificates of analysis attached to one oil lot. */
+        getOilLotCoa: async function (lotId, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_oil_lot_coa', { p_lot_id: lotId }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Replace an oil lot's certificate list ([{ name, file_link, file_id }]). */
+        setOilLotCoa: async function (lotId, files, token = null) {
+            const r = this._kpUnwrap(await this.callFunction('set_oil_lot_coa', { p_lot_id: lotId, p_files: files || [] }, token, { useCache: false }));
+            this.clearCachePattern('oil_stock_lots');
+            return r;
+        },
         /** Budgets screen: one financial year, every budget line x month with actuals (rand lines empty without prices). */
         getBudgetYear: async function (fy, token = null) {
             try {

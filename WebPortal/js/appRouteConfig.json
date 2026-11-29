@@ -880,7 +880,9 @@
             "path": "oil-production",
             "html": "html/oil_production_grid.html",
             "js": [
-                "js/oil_production_grid.js"
+                "js/oil_production_grid.js",
+                "../../js/period-presets.js",
+                "js/oil_pressing.js"
             ],
             "css": [
                 "css/oil_production_grid.css"

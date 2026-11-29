@@ -2169,7 +2169,9 @@ var _oilProductionCake = (function () {
         });
         $('#opPaneMain').toggleClass('d-none', tab !== 'main');
         $('#opPaneCake').toggleClass('d-none', tab !== 'cake');
+        $('#opPanePressing').toggleClass('d-none', tab !== 'pressing');
         if (tab === 'cake') { loadCake(); }
+        if (tab === 'pressing' && typeof _oilPressing !== 'undefined') { _oilPressing.show(); }
     }
 
     function monthRange(ym) {
