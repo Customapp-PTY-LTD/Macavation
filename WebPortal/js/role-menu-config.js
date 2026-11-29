@@ -266,6 +266,7 @@ var _roleMenuConfig = function () {
                     'shell',
                     'customers',
                     'suppliers',
+                    'budgets',
                     'financial-management-grid',
                     'executive-dashboard',
                     'my-day'
@@ -577,6 +578,13 @@ var _roleMenuConfig = function () {
                 category: 'reports',
                 parent: 'reportsCollapse'
             },
+            'budgets': {
+                route: 'budgets',
+                icon: 'fas fa-scale-balanced',
+                label: 'Budgets',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
             'financial-management-grid': {
                 route: 'financial-management-grid',
                 icon: 'fas fa-money-bill-wave',
@@ -696,6 +704,7 @@ var _roleMenuConfig = function () {
             'quality-assurance-grid',
             'document-management-grid',
             'sales-forecasting-grid',
+            'budgets',
             'financial-management-grid',
             'palladium-integration-grid',
             'admin-grid',

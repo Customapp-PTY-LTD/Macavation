@@ -2114,6 +2114,21 @@ var _dataFunctions = function () {
                 return null;
             }
         },
+        /** Budgets screen: one financial year, every budget line x month with actuals (rand lines empty without prices). */
+        getBudgetYear: async function (fy, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_budget_year', { p_fy: parseInt(fy, 10) }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Save one month's budget (the same monthly target row the Targets screen saves). */
+        setBudgetMonth: async function (metricKey, month, value, token = null) {
+            const r = this._kpUnwrap(await this.callFunction('set_budget_month', { p_metric_key: metricKey, p_month: month, p_value: Number(value) }, token, { useCache: false }));
+            this.clearCachePattern('report_targets_');
+            this.clearCachePattern('report_instance_');
+            return r;
+        },
         /** Shell screen: bags by batch (from cracking sheets) and every shell sale. Prices empty for roles without them. */
         getShellOverview: async function (token = null) {
             try {
