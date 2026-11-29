@@ -955,6 +955,20 @@ var _workflowViews = function () {
             })[0] : null;
             var pickerHtml = sheet ? TransportRateSheet.pickerHtml('wvTrs', sheet, null, '') : '';
             var row = function (k, v) { return '<dt class="col-5 text-muted fw-normal">' + k + '</dt><dd class="col-7 mb-1">' + esc(v || '—') + '</dd>'; };
+            // Shared truck load (MacView round 4, migration 20261129110000): the other deliveries still
+            // waiting for a rate can ride on this truck; the whole-truck rate is split by kg.
+            var others = (this._lastTasks || []).filter(function (t) {
+                return t.kind === 'transport_rate' && String(t.id) !== String(taskId) && t.kernel_id && Number(t.weighed_kg) > 0;
+            });
+            var sharedHtml = '<div class="form-check text-start mt-2"><input class="form-check-input" type="checkbox" id="wvShared"' + (others.length && kg > 0 ? '' : ' disabled') + '>' +
+                '<label class="form-check-label" for="wvShared">Shared load: this truck also brought other deliveries' +
+                (others.length && kg > 0 ? '' : ' <span class="text-muted">(no other deliveries are waiting for a rate)</span>') + '</label></div>' +
+                '<div class="text-start small d-none mt-1 border rounded p-2" id="wvSharedBox">' +
+                '<div class="text-muted mb-1">Tick the deliveries on the same truck. Type the rate for the whole truck above; it is split by kg.</div>' +
+                others.map(function (t, i) {
+                    return '<div class="form-check"><input class="form-check-input wv-shared-pick" type="checkbox" id="wvSh' + i + '" data-kernel="' + esc(t.kernel_id) + '" data-kg="' + esc(Number(t.weighed_kg)) + '" data-batch="' + esc(t.batch_number || '') + '">' +
+                        '<label class="form-check-label" for="wvSh' + i + '">' + esc((t.batch_number || '') + ' · ' + (t.supplier || '') + ' · ' + _common.formatKg(Number(t.weighed_kg)) + ' kg' + (t.transporter ? ' · ' + t.transporter : '')) + '</label></div>';
+                }).join('') + '<div class="mt-2" id="wvSharedSplit"></div></div>';
             var result = await Swal.fire({
                 title: 'Transport rate · ' + (task.batch_number || ''),
                 html: '<dl class="row small text-start bg-light rounded p-2 mx-0 mb-3">' +
@@ -968,6 +982,7 @@ var _workflowViews = function () {
                     // Tickbox (Henry, 18 Nov 2026): the grower/supplier paid, so no rate is needed and it is not our cost.
                     '<div class="form-check text-start mt-2"><input class="form-check-input" type="checkbox" id="wvSupplierPays">' +
                     '<label class="form-check-label" for="wvSupplierPays">Supplier pays transport (no cost to us)</label></div>' +
+                    sharedHtml +
                     '<div class="row text-start mt-3 g-2"><div class="col-6"><div class="small text-muted">Rate per ton</div><strong id="wvRateTon">—</strong></div>' +
                     '<div class="col-6"><div class="small text-muted">Rate per kg</div><strong id="wvRateKg">—</strong></div></div>',
                 showCancelButton: true,
@@ -985,6 +1000,26 @@ var _workflowViews = function () {
                         document.getElementById('wvRateTon').textContent = ok && kg > 0 ? 'R ' + self._fmtNum(r / (kg / 1000), 2) : '—';
                         document.getElementById('wvRateKg').textContent = ok && kg > 0 ? 'R ' + self._fmtNum(r / kg, 2) : '—';
                     };
+                    var sharedTick = document.getElementById('wvShared');
+                    var showSplit = function () {
+                        var box = document.getElementById('wvSharedSplit');
+                        if (!box) return;
+                        var picks = Array.prototype.slice.call(document.querySelectorAll('.wv-shared-pick:checked'));
+                        var r = parseFloat(input.value);
+                        if (!sharedTick.checked || !picks.length || !(r >= 0)) { box.textContent = ''; return; }
+                        var parts = [{ b: task.batch_number || 'This delivery', kg: kg }].concat(picks.map(function (p) { return { b: p.getAttribute('data-batch'), kg: Number(p.getAttribute('data-kg')) }; }));
+                        var tot = parts.reduce(function (a, p) { return a + p.kg; }, 0);
+                        box.textContent = 'Split: ' + parts.map(function (p) { return p.b + ' R ' + self._fmtNum(r * p.kg / tot, 2); }).join(' · ') +
+                            ' (' + _common.formatKg(tot) + ' kg on the truck, R ' + self._fmtNum(r / tot * 1000, 2) + ' a ton)';
+                    };
+                    sharedTick.addEventListener('change', function () {
+                        document.getElementById('wvSharedBox').classList.toggle('d-none', !sharedTick.checked);
+                        var tickSup = document.getElementById('wvSupplierPays');
+                        if (sharedTick.checked) { tickSup.checked = false; tickSup.disabled = true; input.disabled = false; } else { tickSup.disabled = false; }
+                        showSplit();
+                    });
+                    document.querySelectorAll('.wv-shared-pick').forEach(function (p) { p.addEventListener('change', showSplit); });
+                    input.addEventListener('input', showSplit);
                     input.addEventListener('input', showRates);
                     if (pickerHtml) {
                         picker = TransportRateSheet.wire({
@@ -1012,6 +1047,19 @@ var _workflowViews = function () {
                     var why = picker && !supplierPays ? picker.validate() : null;
                     if (why) { Swal.showValidationMessage(why); return false; }
                     try {
+                        var shared = document.getElementById('wvShared') && document.getElementById('wvShared').checked;
+                        if (shared) {
+                            var ids = Array.prototype.slice.call(document.querySelectorAll('.wv-shared-pick:checked')).map(function (p) { return p.getAttribute('data-kernel'); });
+                            if (!ids.length) { Swal.showValidationMessage('Tick the other deliveries on this truck, or untick "Shared load".'); return false; }
+                            var sres = await dataFunctions.callFunction('set_shared_load_rate', {
+                                p_kernel_ids: [task.kernel_id].concat(ids), p_total_zar: r,
+                                p_route_id: picker ? picker.routeId() : null, p_override_reason: picker ? picker.reason() : null
+                            }, null, { useCache: false, preserveNullParams: true });
+                            var sbody = sres && sres.data !== undefined ? sres.data : sres;
+                            if (Array.isArray(sbody)) sbody = sbody[0];
+                            if (!sbody || sbody.success === false) throw new Error((sbody && sbody.error) || 'Could not save the shared load.');
+                            return { supplierPays: false, rate: r, shared: ids.length + 1 };
+                        }
                         var res = supplierPays
                             ? await dataFunctions.callFunction('set_transport_paid_by_supplier', { p_kernel_id: task.kernel_id }, null, { useCache: false })
                             : picker
@@ -1028,7 +1076,8 @@ var _workflowViews = function () {
             });
             if (!result.isConfirmed) return;
             if (dataFunctions.clearCachePattern) { dataFunctions.clearCachePattern('kernel_batch'); }
-            var what = result.value.supplierPays ? 'Supplier pays transport' : 'R ' + this._fmtNum(result.value.rate, 2);
+            var what = result.value.supplierPays ? 'Supplier pays transport'
+                : 'R ' + this._fmtNum(result.value.rate, 2) + (result.value.shared ? ' for the whole truck, split over ' + result.value.shared + ' deliveries,' : '');
             Swal.fire({ icon: 'success', title: 'Saved', text: what + ' saved for ' + (task.batch_number || 'this delivery') + '.',
                 timer: 2500, showConfirmButton: false, toast: true, position: 'top-end' });
             await this.refreshMyDay();

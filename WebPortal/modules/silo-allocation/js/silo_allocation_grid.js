@@ -258,6 +258,34 @@ var _siloAllocationGrid = (function () {
 
     function setNotice(html) { $('#siloNotice').html(html || ''); }
 
+    // Weeks of NIS cover (MacView nisCover, round 4): NIS on hand / cracking per working day,
+    // counted on the company calendar. Server-side so it matches everywhere (get_nis_cover).
+    function loadCover() {
+        var $c = $('#siloCover');
+        if (!$c.length || !dataFunctions.getNisCover) return;
+        safe(dataFunctions.getNisCover()).then(function (c) {
+            if (!isOk(c) || c.nis_kg == null) { $c.empty(); return; }
+            var h = '<i class="fas fa-calendar-week me-1" aria-hidden="true"></i><strong>' + esc(kg(c.nis_kg, 0)) + ' kg NIS on hand</strong>';
+            if (c.weeks != null) {
+                h += ' · about <strong>' + esc(Number(c.weeks).toFixed(1)) + ' weeks</strong> of cracking (to around ' + esc(fmtDay(c.until)) + ')' +
+                    ' at ' + esc(kg(c.kg_per_working_day, 0)) + ' kg a working day <span class="text-muted">(' + esc(c.basis || '') + '; weekends, holidays and shutdowns on the Calendar don’t count)</span>';
+                if (Number(c.weeks) < 4) h += ' <span class="badge bg-warning text-dark">Cover is getting short</span>';
+            } else {
+                h += ' <span class="text-muted">· set a daily cracking target (Kernel Pipeline Settings) or a cracking budget (Finance &gt; Budgets) to see weeks of cover</span>';
+            }
+            $c.html(h);
+        });
+    }
+
+    // Ideal level (MacView DRY().ideal, round 4): Ready between ideal and capacity.
+    function idealStatus(filled, ideal, cap) {
+        if (!(ideal > 0)) return null;
+        if (!(filled > 0)) return { cls: 'empty', text: 'Empty' };
+        if (cap > 0 && filled > cap) return { cls: 'over', text: 'Over by ' + kg(filled - cap, 0) + ' kg' };
+        if (filled < ideal) return { cls: 'short', text: kg(ideal - filled, 0) + ' kg to ideal' };
+        return { cls: 'ready', text: 'Ready' };
+    }
+
     function notSetUpHtml() {
         return '<div class="alert alert-warning">Silo Allocation isn\'t set up on this database yet.</div>';
     }
@@ -286,6 +314,7 @@ var _siloAllocationGrid = (function () {
                 setNotice('');
             }
             pickBatch();
+            loadCover();
             return loadTally();
         }).then(render);
     }
@@ -616,8 +645,12 @@ var _siloAllocationGrid = (function () {
             var pct = cap > 0 ? filled / cap * 100 : 0;
             var tier = siloTier(filled, cap);
             var open = s.open_run || null;
+            var ideal = Number(s.ideal_kg || 0);
+            var ist = idealStatus(filled, ideal, cap);
             var pill = open ? '<span class="badge bg-success">Cracking</span>'
+                : ist ? '<span class="silo-pill silo-ideal-' + ist.cls + '">' + esc(ist.text) + '</span>'
                 : '<span class="silo-pill">' + SILO_TIER_LABEL[tier] + '</span>';
+            var idealMark = (ideal > 0 && cap > 0) ? '<div class="silo-ideal-line" style="bottom:' + Math.min(100, ideal / cap * 100).toFixed(1) + '%" title="Ideal ' + esc(kg(ideal, 0)) + ' kg"></div>' : '';
             var mine = false;
             var contents = (s.contents || []).map(function (c) {
                 var k = String(c.kernel_id), others = spread[k] ? spread[k].silos.length - 1 : 0;
@@ -636,8 +669,9 @@ var _siloAllocationGrid = (function () {
                 '<div class="silo-card-head"><span>Silo ' + esc(s.silo_number) + '</span>' + pill + '</div>' +
                 '<div class="silo-tank" role="img" aria-label="Silo ' + esc(s.silo_number) + ' ' + Math.round(pct) + ' percent full">' +
                 '<div class="silo-level" style="height:' + Math.min(100, pct).toFixed(1) + '%"></div>' +
+                idealMark +
                 '<div class="silo-pct">' + Math.round(pct) + '%</div></div>' +
-                '<div class="silo-meta">' + esc(kg(filled, 0)) + ' / ' + esc(kg(cap, 0)) + ' kg</div>' +
+                '<div class="silo-meta">' + esc(kg(filled, 0)) + ' / ' + esc(kg(cap, 0)) + ' kg' + (ideal > 0 ? ' · ideal ' + esc(kg(ideal, 0)) : '') + '</div>' +
                 '<div>' + contents + '</div>';
             if (open) {
                 h += '<div class="silo-timer" data-opened="' + esc(open.opened_at) + '">00:00:00</div>' +

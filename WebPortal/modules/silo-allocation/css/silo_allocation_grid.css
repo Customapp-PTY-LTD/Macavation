@@ -418,3 +418,10 @@
 .silo-allocated > summary { cursor: pointer; width: fit-content; }
 /* Re-weigh box on a bag weighed at intake: optional, so it stays quiet until used. */
 .silo-bag-real.is-reweigh:placeholder-shown:not(:focus) { background: transparent; border-style: dashed; }
+
+/* Ideal level (MacView round 4): a dashed line on the tank and a status pill. */
+.silo-ideal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--mac-text-secondary); z-index: 1; }
+.silo-pill.silo-ideal-ready { background: var(--mac-success-light); color: var(--mac-success); }
+.silo-pill.silo-ideal-short { color: var(--mac-warning-text); }
+.silo-pill.silo-ideal-over { color: var(--mac-danger, var(--bs-danger)); }
+.silo-cover { line-height: 1.6; }
