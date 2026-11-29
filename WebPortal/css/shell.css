@@ -216,6 +216,23 @@ html:not([data-mac-mode="dark"]) .mac-mode-btn .mac-i-sun { display: none; }
 .main-content h1 + p.text-muted,
 .main-content h1 + .text-muted { color: var(--mac-text-secondary) !important; }
 
+/* ── MacView page head (js/mac-page-head.js, 29 Nov 2026): eyebrow, title, one-line description,
+      buttons on the right, bottom-aligned - the same on every kernel and oil screen ── */
+.main-content .mac-page-head {
+    display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+    gap: 12px 16px; padding-top: 16px; margin-bottom: 18px;
+}
+.main-content .mac-page-title { flex: 1 1 280px; min-width: 0; }
+.main-content .mac-eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--mac-accent2); margin-bottom: 4px;
+}
+.main-content .mac-page-head h1 { margin: 0 0 2px; }
+.main-content .mac-page-sub { color: var(--mac-text-secondary); margin: 0; max-width: 72ch; font-size: 14px; }
+.main-content .mac-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.main-content .mac-page-actions .btn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.main-content .mac-page-actions .me-2 { margin-right: 0 !important; }
+
 /* ── Mobile: sidebar becomes a slide-in drawer; MacView's top bar ── */
 .mobile-navbar { display: none; }
 .sidebar-backdrop { display: none; }

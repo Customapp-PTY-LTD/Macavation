@@ -79,7 +79,7 @@
 
     <link href="css/index.css" rel="stylesheet">
     <!-- App shell (unified sidebar) — loaded last so it supersedes legacy nav/sidebar layout -->
-    <link href="css/shell.css?v=20261127menu" rel="stylesheet">
+    <link href="css/shell.css?v=20261129head" rel="stylesheet">
     <!-- Portal Guide (Mac) chatbot rail -->
     <link href="css/mac-assistant.css?v=20261127menu" rel="stylesheet">
     <!-- Idle Mac orchard mascot -->
@@ -139,28 +139,28 @@
                             </li>
                             <li class="nav-item d-none mac-navgrp-head" role="presentation"><span class="mac-navh">Kernel processing</span></li>
                             <li class="nav-item d-none" data-route="batch-journey">
-                                <a class="nav-link" href="#" route="batch-journey" title="Find a batch">
-                                    <i class="fas fa-search me-2"></i>Find a batch
+                                <a class="nav-link" href="#" route="batch-journey" title="Batch overview: find a batch, its stages, trace any code">
+                                    <i class="fas fa-search me-2"></i>Batch overview
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="grower-intake-grid">
-                                <a class="nav-link" href="#" route="grower-intake-grid" title="Step 1 — Receiving">
-                                    <i class="fas fa-truck-loading me-2"></i>1. Receiving
+                                <a class="nav-link" href="#" route="grower-intake-grid" title="Receiving: nut-in-shell deliveries">
+                                    <i class="fas fa-truck-loading me-2"></i>Receiving
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="nis-storage">
-                                <a class="nav-link" href="#" route="nis-storage" title="Step 2 — Silo Holding: silo allocation and cracking">
-                                    <i class="fas fa-boxes me-2"></i>2. Silo Holding
+                                <a class="nav-link" href="#" route="nis-storage" title="Stockholding: silos and cracking">
+                                    <i class="fas fa-boxes me-2"></i>Stockholding
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="kernel-production-grid">
-                                <a class="nav-link" href="#" route="kernel-production-grid" title="Step 3 — Production">
-                                    <i class="fas fa-cogs me-2"></i>3. Production
+                                <a class="nav-link" href="#" route="kernel-production-grid" title="Production">
+                                    <i class="fas fa-cogs me-2"></i>Production
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="stock-management-kernel">
-                                <a class="nav-link" href="#" route="stock-management-kernel" title="Step 4 — Stock on Hand">
-                                    <i class="fas fa-warehouse me-2"></i>4. Stock on Hand
+                                <a class="nav-link" href="#" route="stock-management-kernel" title="Finished goods: kernel stock on hand">
+                                    <i class="fas fa-warehouse me-2"></i>Finished goods
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="shell">
@@ -169,34 +169,34 @@
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="kernel-dispatch-grid">
-                                <a class="nav-link" href="#" route="kernel-dispatch-grid" title="Step 5 — Dispatch and Sales">
-                                    <i class="fas fa-box me-2"></i>5. Dispatch and Sales
+                                <a class="nav-link" href="#" route="kernel-dispatch-grid" title="Sales: kernel orders and dispatch">
+                                    <i class="fas fa-box me-2"></i>Sales
                                 </a>
                             </li>
                             <li class="nav-item d-none mac-navgrp-head" role="presentation"><span class="mac-navh">Oil processing</span></li>
                             <li class="nav-item d-none" data-route="supplier-intake-grid">
-                                <a class="nav-link" href="#" route="supplier-intake-grid" title="Step 1 — Receiving">
-                                    <i class="fas fa-dolly me-2"></i>1. Receiving
+                                <a class="nav-link" href="#" route="supplier-intake-grid" title="Receiving: oil raw material deliveries">
+                                    <i class="fas fa-dolly me-2"></i>Receiving
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="oil-raw-materials">
-                                <a class="nav-link" href="#" route="oil-raw-materials" title="Step 2 — Raw Materials">
-                                    <i class="fas fa-boxes-stacked me-2"></i>2. Raw Materials
+                                <a class="nav-link" href="#" route="oil-raw-materials" title="Stockholding: oil raw materials">
+                                    <i class="fas fa-boxes-stacked me-2"></i>Stockholding
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="oil-production-grid">
-                                <a class="nav-link" href="#" route="oil-production-grid" title="Step 3 — Production">
-                                    <i class="fas fa-industry me-2"></i>3. Production
+                                <a class="nav-link" href="#" route="oil-production-grid" title="Pressing: oil production">
+                                    <i class="fas fa-industry me-2"></i>Pressing
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="stock-management-oil">
-                                <a class="nav-link" href="#" route="stock-management-oil" title="Step 4 — Stock on Hand">
-                                    <i class="fas fa-warehouse me-2"></i>4. Stock on Hand
+                                <a class="nav-link" href="#" route="stock-management-oil" title="Finished goods: oil and protein stock">
+                                    <i class="fas fa-warehouse me-2"></i>Finished goods
                                 </a>
                             </li>
                             <li class="nav-item d-none" data-route="oil-dispatch-grid">
-                                <a class="nav-link" href="#" route="oil-dispatch-grid" title="Step 5 — Dispatch and Sales">
-                                    <i class="fas fa-box-open me-2"></i>5. Dispatch and Sales
+                                <a class="nav-link" href="#" route="oil-dispatch-grid" title="Sales: oil, protein and cake orders">
+                                    <i class="fas fa-box-open me-2"></i>Sales
                                 </a>
                             </li>
                             <li class="nav-item d-none mac-navgrp-head" role="presentation"><span class="mac-navh">Commercial</span></li>
@@ -529,7 +529,7 @@
     <script src="js/view-as.js?v=20261128roles"></script>
     <script src="js/super-user-visibility.js?v=20260715a"></script>
     <script src="js/batch-number-format.js?v=20261116bn2"></script>
-    <script src="js/data-functions.js?v=20261129trace"></script>
+    <script src="js/data-functions.js?v=20261129head"></script>
     <script src="js/auth-service.js?v=20261112bagedit"></script>
     <script src="js/common.js?v=20261102ffa"></script>
     <script src="js/export-utils.js"></script>
@@ -552,16 +552,17 @@
          data-functions guards all offlineStorage usage with typeof checks.) -->
 
     <!-- Role-Based Menu Scripts -->
-    <script src="js/role-menu-config.js?v=20261129trace"></script>
+    <script src="js/role-menu-config.js?v=20261129head"></script>
     <script src="js/menu-filter.js?v=20261127menu"></script>
     <script src="js/price-access.js?v=20261128val"></script>
+    <script src="js/mac-page-head.js?v=20261129head"></script>
     <script src="js/action-access.js?v=20260602a"></script>
     <script src="js/notifications.js?v=20261027red"></script>
     <script src="js/whatsapp-unread-badge.js"></script>
     <script src="js/stock-alerts-shared.js?v=20260629a"></script>
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
-    <script src="js/batch-status.js?v=20261112bagedit"></script>
+    <script src="js/batch-status.js?v=20261129head"></script>
     <script src="js/handoff-dialog.js?v=20261103autorel1"></script>
     <script src="js/kanban-helper.js?v=20261031r5"></script>
     <script src="js/mac-activity-calendar.js?v=20261127macviewcal"></script>
@@ -575,7 +576,7 @@
          script tag, so bumping it here is all that is needed to make a deployed change to any
          module actually reach a browser that has been in the portal before. Bump it whenever a
          module's html/js/css changes. -->
-    <script src="js/appRouter.js?v=20261129trace"></script>
+    <script src="js/appRouter.js?v=20261129head"></script>
     <script src="js/app.js"></script>
     <script src="js/index.js?v=20261027tasks"></script>
     <script src="js/shell.js"></script>
