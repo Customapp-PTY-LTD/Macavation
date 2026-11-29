@@ -23,6 +23,8 @@ const GATED = [
   'get_data_kernel_sales_lines', 'get_data_oil_sales_lines', 'get_data_oil_export_register',
   // new screens built with the gate inside them
   'get_customer_performance', 'get_kernel_stock_prices', 'get_shell_overview',
+  // round 4: budgets and the Targets screen's rand rows
+  'get_budget_year', 'set_budget_month', 'get_report_targets_grid', 'upsert_report_period_target',
 ];
 
 const problems = [];

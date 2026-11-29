@@ -512,6 +512,11 @@ var _appRouter = function () {
                         _customers.init();
                     }
                 },
+                'budgets': () => {
+                    if (typeof _budgets !== 'undefined' && _budgets.init) {
+                        _budgets.init();
+                    }
+                },
                 'shell': () => {
                     if (typeof _shell !== 'undefined' && _shell.init) {
                         _shell.init();

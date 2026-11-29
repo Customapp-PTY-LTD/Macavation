@@ -734,6 +734,17 @@
                 "css/customers.css"
             ]
         },
+        "budgets": {
+            "description": "Budgets",
+            "path": "budgets",
+            "html": "html/budgets.html",
+            "js": [
+                "js/budgets.js"
+            ],
+            "css": [
+                "css/budgets.css"
+            ]
+        },
         "shell": {
             "description": "Shell",
             "path": "shell",
