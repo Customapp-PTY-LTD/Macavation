@@ -2193,6 +2193,14 @@ var _dataFunctions = function () {
                 return null;
             }
         },
+        /** Trace any code (migration 20261128210000): the chains for every batch the code belongs to. null on error. */
+        traceAnyCode: async function (code, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('trace_any_code', { p_code: code }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
         getKernelStageHistory: async function (kernelId, token = null) {
             try {
                 return this._kpUnwrap(await this.callFunction('get_kernel_stage_history', { p_kernel_id: kernelId }, token, { useCache: false }));

@@ -44,7 +44,7 @@ const SECTION_KEYWORDS = {
   'modal-admin-add-role': 'add a role, create new role, Add role button, roles and modules, User & access, new role name and description',
   'modal-admin-add-user': 'add a user, add new user dialog, Add user button, create a user account, User & access People tab',
   'modal-batch-history': 'batch history, history of a batch, what happened to a batch, batch dispatch history, intake and production history, end sample history, view batch timeline',
-  'batch-journey-grid': 'find a batch, batch journey, track a batch, where is my batch, search for a batch, batch status, archive a batch, edit batch details, restore an archived batch',
+  'batch-journey-grid': 'trace a code, trace any code, traceability, trace pack, download trace pack, recall, trace a delivery note, trace an invoice, trace a consignment, trace a silo run, trace a shell lot, where did this batch go, which customers got this batch, find a batch, batch journey, track a batch, where is my batch, search for a batch, batch status, archive a batch, edit batch details, restore an archived batch',
   'batch-journey-detail': 'batch page, open a batch, edit a batch, add a bag, remove a bag, spilled bag, wrong bag weight, change delivery note, edit intake samples, edit cartons',
   'modal-batch-summary': 'batch summary, batch totals, cracking yield, finish batch production, total packed, kernel cracked, how much was cracked',
   'crm-kernel-customers': 'kernel customers, CRM kernel customers, kernel dispatch contacts',

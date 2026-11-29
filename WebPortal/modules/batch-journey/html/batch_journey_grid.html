@@ -17,6 +17,10 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link" type="button" data-stream="stages" role="tab">Batch stages</button>
         </li>
+        <!-- Trace a code (MacView round 4 C1, 28 Nov 2026): js/trace_any_code.js, migration 20261128210000. -->
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" type="button" data-stream="trace" role="tab">Trace a code</button>
+        </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" type="button" data-stream="oil" role="tab">Oil &amp; Protein</button>
         </li>
@@ -168,6 +172,7 @@
 
     <!-- Documents: the document-management module's markup, fetched and mounted here on first open. -->
     <div id="bjStagesPanel" class="bj-stages-panel" style="display:none"></div>
+    <div id="bjTracePanel" class="bj-trace-panel" style="display:none"></div>
 
     <div id="bjDocsPanel" class="bj-docs-panel" style="display:none">
         <div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div>
