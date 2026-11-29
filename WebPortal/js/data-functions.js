@@ -2241,6 +2241,17 @@ var _dataFunctions = function () {
                 p_kernel_id: kernelId, p_decision: decision, p_note: note || null, p_user_id: this.getCurrentUserId() || null
             }, token, { useCache: false, preserveNullParams: true }));
         },
+        /** Silo ideal fill levels (MacView round 4). */
+        getSiloIdeals: async function (token = null) {
+            try { return this._kpUnwrap(await this.callFunction('get_silo_ideals', {}, token, { useCache: false })); } catch (e) { return null; }
+        },
+        setSiloIdeal: async function (siloNumber, idealKg, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_silo_ideal', { p_silo_number: siloNumber, p_ideal_kg: idealKg }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Weeks of NIS cover on the company calendar (get_nis_cover). */
+        getNisCover: async function (token = null) {
+            return this._kpUnwrap(await this.callFunction('get_nis_cover', {}, token, { useCache: false }));
+        },
         upsertSiloCapacity: async function (siloNumber, capacityKg, token = null) {
             return this._kpUnwrap(await this.callFunction('upsert_silo_capacity', { p_silo_number: siloNumber, p_capacity_kg: capacityKg }, token, { useCache: false }));
         },

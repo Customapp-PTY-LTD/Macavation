@@ -1915,6 +1915,13 @@
 <p class="guide-lead">Put received bags into silos, open a silo to start cracking, and stop it to log the run. Also how to fix a mistake: undo a bag put in the wrong silo, cancel a silo opened by mistake, undo a cracking run, or correct its times.</p>
     <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 2. Silo Holding</strong> from the sidebar. The screen has three parts: <strong>Allocate bags</strong> (folds away to one line), <strong>Silos</strong> (one card per silo) and the <strong>Cracking log</strong>. Since 26 Oct 2026 the cracking log is the record of kg cracked: each finished run fills in the batch cracking sheet automatically.</p>
 
+    <h3 class="guide-subhead">Ideal level and weeks of cover</h3>
+    <ul class="guide-page-steps">
+      <li>Above the silos is the <strong>NIS on hand</strong> and about how many <strong>weeks of cracking</strong> it covers, with the date it would run out. It counts only working days on the <strong>Calendar</strong>: weekends, public holidays and shutdowns don't count, and half days count half.</li>
+      <li>The rate is the <strong>daily cracking target</strong> on Kernel Pipeline Settings. Without one, it uses this month's cracking budget (Finance &gt; Budgets) divided by the month's working days. A warning shows when cover is under 4 weeks.</li>
+      <li>When a silo has an <strong>ideal fill</strong> (set on Kernel Pipeline Settings), its tank shows a dashed line at that level and its label says <strong>Ready</strong>, how many <strong>kg to ideal</strong> are still needed, <strong>Over by</strong> when past capacity, or <strong>Empty</strong>.</li>
+    </ul>
+
     <h3 class="guide-subhead">Put bags into a silo</h3>
     <ol class="guide-page-steps">
       <li>Open <strong>Allocate bags</strong> (press <strong>Show</strong>). Bags appear here once a delivery is released to production on Receiving.</li>
@@ -1969,7 +1976,7 @@
       <li><strong>Daily production target:</strong> kg of nut in shell cracked per working day (1 to 100,000). The 17:30 WhatsApp production report compares the day to it. Blank means no target.</li>
       <li><strong>Positive release (lab):</strong> <strong>Expected days at the lab</strong> (1 to 60), counted as <strong>Working days</strong> (Monday to Friday) or <strong>Calendar days</strong>. Past this a batch shows as late.</li>
       <li><strong>Transport:</strong> the lists of transport companies and transport types used when booking in a truck. Type a name and press <strong>Add</strong>. <strong>Rename</strong>, <strong>Deactivate</strong> or <strong>Reactivate</strong> an existing one.</li>
-      <li><strong>Silo capacity:</strong> kg for Silo 1 to Silo 12. <strong>Storage area capacity:</strong> kg per area, used for the fill bars on Receiving. Blank means no limit.</li>
+      <li><strong>Silo capacity:</strong> kg for Silo 1 to Silo 12. Under each one, <strong>Ideal fill (kg)</strong> is the level the silo should reach before it is ready to crack (blank = no ideal). <strong>Storage area capacity:</strong> kg per area, used for the fill bars on Receiving. Blank means no limit.</li>
     </ul>
 
     <h3 class="guide-subhead">Prices and Stock alerts tabs</h3>
@@ -2046,6 +2053,7 @@
     <h3 class="guide-subhead">On a delivery</h3>
     <ul class="guide-page-steps">
       <li>In the My Day <strong>Enter transport rate</strong> task, and when editing a delivery on Find a batch, pick the <strong>Route</strong>. The transporter's rate for that route fills in, with its Valid to date (or <strong>expired</strong>), and the cheapest current rate on the route as a hint.</li>
+      <li><strong>Shared load:</strong> when one truck brought several deliveries, tick <strong>Shared load</strong> in the My Day <strong>Enter transport rate</strong> task and tick the other deliveries on that truck. Type the rate for the <strong>whole truck</strong>: it is split by kg, the split shows as you type, and every delivery's rate task closes. Find a batch &gt; Delivery shows the load, with <strong>Take all of them off this load</strong> to undo it (their rates are cleared).</li>
       <li>If you change the cost from the rate sheet, say why. <strong>Back to the rate</strong> puts the sheet rate back. A once-off trip can still be saved with no route.</li>
     </ul>
 

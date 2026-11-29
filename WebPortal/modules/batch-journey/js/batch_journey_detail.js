@@ -1009,7 +1009,12 @@ var _batchJourneyDetail = (function () {
             '<input type="text" class="form-control" id="bjdDlvConsignment" value="' + esc(tr.consignment_ref || '') + '"></div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvRate">Rate for the whole trip (R)</label>' +
             '<input type="number" min="0" step="0.01" class="form-control" id="bjdDlvRate" value="' + esc(numOrNull(tr.rate_zar) == null ? '' : String(numOrNull(tr.rate_zar))) + '">' +
-            '<div class="form-text">Saved the way the My Day rate task saves it; leaving it blank keeps what is stored.</div></div>';
+            '<div class="form-text">Saved the way the My Day rate task saves it; leaving it blank keeps what is stored.</div>' +
+            (tr.shared_load && tr.shared_load.load_id
+                ? '<div class="form-text text-body">Shared load: R ' + esc(Number(tr.shared_load.total_zar || 0).toFixed(2)) + ' for the whole truck, split by kg over ' +
+                  esc(arr(tr.shared_load.deliveries).length) + ' deliveries (' + esc(arr(tr.shared_load.deliveries).map(function (d) { return d.batch || ''; }).join(', ')) + '). ' +
+                  'Changing this rate changes only this delivery. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="bjdClearSharedLoad" data-load="' + esc(tr.shared_load.load_id) + '">Take all of them off this load</button></div>'
+                : '') + '</div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvTransporter">Transporter</label>' +
             '<select class="form-select" id="bjdDlvTransporter">' + optionList(cfg.transporters, tr.transporter_id, tr.transporter_name) + '</select></div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvType">Transport type</label>' +
@@ -2852,6 +2857,24 @@ var _batchJourneyDetail = (function () {
         var $c = $('#' + CONTAINER_ID);
         if (!$c.length || $c.data('bjdBound')) return;
         $c.data('bjdBound', true);
+
+        // Shared truck load (MacView round 4): take every delivery on the load off it; their rates clear.
+        $c.on('click', '#bjdClearSharedLoad', function (e) {
+            e.preventDefault();
+            var id = $(this).attr('data-load');
+            var go = function () {
+                return dataFunctions.callFunction('clear_shared_load', { p_load_id: id }, null, { useCache: false }).then(function (r) {
+                    var b = r && r.data !== undefined ? r.data : r;
+                    if (Array.isArray(b)) b = b[0];
+                    if (!b || b.success === false) throw new Error((b && b.error) || 'Could not take them off the load.');
+                    state.editing = null;
+                    return reloadAll();
+                }).catch(function (err) { if (typeof Swal !== 'undefined') Swal.fire('Could not save', err.message || String(err), 'error'); });
+            };
+            if (typeof Swal === 'undefined') { go(); return; }
+            Swal.fire({ title: 'Take them off the shared load?', text: 'Every delivery on this truck loses its transport rate, so each needs a rate typed again.',
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Take them off' }).then(function (x) { if (x.isConfirmed) go(); });
+        });
 
         $c.on('click', '[data-bjd-act]', function (e) {
             e.preventDefault();
