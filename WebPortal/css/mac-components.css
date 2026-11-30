@@ -466,3 +466,24 @@ hr { border-color: var(--mac-border); opacity: 1; }
     background: var(--mac-warning); color: var(--mac-text);
     box-shadow: var(--mac-shadow-sm);
 }
+
+/* ---------- Period bar (js/mac-period-bar.js): MacView's .pp-bar ----------
+   Range pill on the left in the second accent; the .seg choices on the right, then ‹ › or two date boxes. */
+.mac-pbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+.mac-pbar-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mac-pbar-chip {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .03em;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--mac-accent2);
+    color: var(--mac-accent2);
+    font-variant-numeric: tabular-nums;
+}
+.mac-pbar-tag { font-size: 12.5px; color: var(--mac-text-secondary); }
+.mac-pbar-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mac-pbar-extra { display: inline-flex; align-items: center; gap: 6px; }
+.mac-pbar-extra input[type="date"] { width: auto; }
+.mac-pbar-extra .btn.btn-sm { padding: 3px 10px; font-size: 14px; line-height: 1.2; }

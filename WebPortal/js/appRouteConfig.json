@@ -785,6 +785,7 @@
             "html": "html/shell.html",
             "js": [
                 "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
                 "js/shell.js"
             ],
             "css": [
