@@ -154,7 +154,15 @@
             <div class="card mb-3">
                 <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <span class="fw-semibold">Kernel stock by style</span>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <!-- Grid (batch x style) or Grouped by style (MacView "Stock by batch"): same figures, two layouts. -->
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Layout" id="kernelStockLayout">
+                            <button type="button" class="btn btn-outline-secondary active" data-layout="grid" aria-pressed="true">Grid</button>
+                            <button type="button" class="btn btn-outline-secondary" data-layout="grouped" aria-pressed="false">Grouped by style</button>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="kernelStockCsvBtn" title="Download the grouped view as a CSV file">
+                            <i class="fas fa-download me-1"></i>CSV
+                        </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleKernelAdjustModeBtn" title="Turn stock correction mode on or off">
                             <i class="fas fa-balance-scale me-1"></i>Correct stock
                         </button>
@@ -171,12 +179,13 @@
             <div class="alert alert-info py-2 px-3 small mb-2" id="kernelAdjustModeHint" style="display: none;">
                 Correct stock is on. Click the batch/style cell you want to change, then enter <code>+</code> or <code>-</code> and the number of cartons.
             </div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-2 small text-muted">
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-2 small text-muted" id="kernelStockGridMeta">
                 <span>Finished kernel batches · cartons per style</span>
                 <span class="ms-auto" id="kernelStockSortInfo">Click a heading to sort</span>
             </div>
             <div class="d-none mb-3" id="kernelStockValueSummary" aria-live="polite"></div>
             <div class="d-none mb-2" id="kernelStockPosRelSummary"></div>
+            <div class="d-none mb-2" id="kernelStockGrouped" aria-live="polite"></div>
             <div class="table-responsive kernel-stock-table-wrapper">
                 <table class="table align-middle table-bordered" id="kernelStockByStyleTable">
                     <thead>
