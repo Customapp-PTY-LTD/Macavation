@@ -234,7 +234,8 @@
                 "js/grower_intake_bags.js"
             ],
             "css": [
-                "css/grower_intake_grid.css"
+                "css/grower_intake_grid.css",
+                "css/grower_intake_bags.css"
             ]
         },
         "supplier-intake-grid": {
@@ -688,9 +689,11 @@
             "path": "silo-allocation",
             "html": "html/silo_allocation_grid.html",
             "js": [
+                "../grower-intake/js/grower_intake_bags.js",
                 "js/silo_allocation_grid.js"
             ],
             "css": [
+                "../grower-intake/css/grower_intake_bags.css",
                 "css/silo_allocation_grid.css"
             ]
         },
