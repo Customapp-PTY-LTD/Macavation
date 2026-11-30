@@ -172,7 +172,7 @@
 /* Positive release (kernel at the lab) - read-only rows under the stock table */
 #kernelStockPosRelSummary { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 #kernelStockPosRelSummary.d-none { display: none; }
-.ks-pr-tile { border: 1px solid var(--mac-border); border-radius: 6px; padding: 0.4rem 0.8rem; min-width: 11rem; background: #fff; }
+.ks-pr-tile { border: 1px solid var(--mac-border); border-radius: 6px; padding: 0.4rem 0.8rem; min-width: 11rem; background: var(--mac-panel); }
 .ks-pr-tile:nth-child(2) { background: rgba(255, 0, 94, 0.03); border-color: rgba(255, 0, 94, 0.25); }
 .ks-pr-tile:nth-child(3) { background: rgba(var(--mac-green-rgb), 0.10); border-color: rgba(var(--mac-green-rgb), 0.35); color: var(--mac-green-hover); }
 .ks-pr-tile-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.8; }
@@ -183,26 +183,50 @@
 #kernelStockByStyleTable tr.ks-pr-total > td { background: rgba(255, 0, 94, 0.10); font-weight: 700; }
 #kernelStockByStyleTable tr.ks-pr-available > td { background: rgba(var(--mac-success-rgb), 0.10); color: var(--mac-green-hover); font-weight: 700; }
 
-/* Kernel stock value and shelf life (MacView round 3). Colours are design tokens only. */
-.ks-value-table { max-width: 980px; }
-.ks-value-table .ks-sl-col { width: 34%; min-width: 160px; }
-.ks-sl-bar { display: flex; height: 12px; border-radius: var(--mac-radius-pill); overflow: hidden; background: var(--mac-bg-tertiary); }
-.ks-sl-bar i { display: block; height: 100%; }
-.ks-sl-exp { background: var(--mac-danger); }
-.ks-sl-lt { background: var(--mac-silo-mid); }
-.ks-sl-mid { background: var(--mac-warning); }
-.ks-sl-ok { background: var(--mac-success); }
-.ks-sl-none { background: var(--mac-border-strong); }
-.ks-sl-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-.ks-sl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-#kernelStockValueSummary .ks-pr-tile { background: var(--mac-bg-secondary); border-color: var(--mac-border); color: var(--mac-text); }
-#kernelStockValueSummary .ks-pr-tile.ks-tile-warn { border-color: var(--mac-warning); }
-#kernelStockValueSummary .ks-pr-tile.ks-tile-bad { border-color: var(--mac-danger); }
-
-/* Grouped by style (MacView "Stock by batch"): a head row per style, its batches below. */
-.ks-grouped-table td, .ks-grouped-table th { white-space: nowrap; }
-.ks-grouped-table th.text-end, .ks-grouped-table td.text-end { font-variant-numeric: tabular-nums; }
-.ks-grouped-table .ks-grouped-head td { background: var(--mac-bg-tertiary); font-weight: 700; }
-.ks-grouped-table tbody.ks-grouped-style + tbody.ks-grouped-style .ks-grouped-head td { border-top: 3px solid var(--mac-border-strong, var(--mac-border)); }
-.ks-grouped-style-name { font-family: var(--mac-font-mono); margin-right: .75rem; }
-.ks-grouped-meta { font-weight: 400; font-size: .85em; color: var(--mac-text-secondary); }
+/* Finished goods (MacView viewKStock): one "Kernel stock on hand" card - tiles (.mtc-tile from
+   css/mac-target-chart.css), By style with a best-before mix bar, Stock by batch grouped by style.
+   Design tokens only. */
+.fg-card { border-top: 3px solid var(--mac-accent); }
+.fg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fg-h { margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--mac-accent); }
+.fg-hsub { font-size: 12.5px; font-weight: 500; color: var(--mac-text-secondary); margin-left: 8px; }
+.fg-tiles { margin: 12px 0 4px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.fg-tile > b { font-size: 1.35rem; }
+.fg-tile.fg-tile-warn > b { color: var(--mac-warning-text, var(--mac-warning)); }
+.fg-sub { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--mac-border); padding-top: 12px; margin: 14px 0 8px; }
+.fg-sub h3 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--mac-accent2, var(--mac-text)); }
+.fg-muted { font-size: 12.5px; color: var(--mac-text-secondary); }
+.fg-dim { color: var(--mac-text-tertiary, var(--mac-text-secondary)); }
+.fg-bad { color: var(--mac-danger); font-weight: 600; }
+.fg-warn { color: var(--mac-warning-text, var(--mac-warning)); font-weight: 600; }
+.fg-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--mac-text-secondary); }
+.fg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.fg-tools { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.fg-check { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--mac-text-secondary); margin: 0; white-space: nowrap; }
+.fg-search { width: 240px; max-width: 100%; }
+.fg-table td, .fg-table th { white-space: nowrap; }
+.fg-table th.text-end, .fg-table td.text-end { font-variant-numeric: tabular-nums; }
+.fg-table tfoot td { font-weight: 700; border-top: 2px solid var(--mac-border-strong, var(--mac-border)); }
+.fg-style-table .fg-srow { cursor: pointer; }
+.fg-style-table .fg-srow.on > td { background: var(--mac-green-light); }
+.fg-style-table .fg-mix-col { min-width: 160px; width: 30%; }
+.fg-bbmix { display: flex; height: 10px; border-radius: 4px; overflow: hidden; background: var(--mac-bg-tertiary); min-width: 140px; }
+.fg-bbmix i { display: block; height: 100%; }
+.fg-bb-exp { background: var(--mac-danger); }
+.fg-bb-m3 { background: var(--mac-silo-mid); }
+.fg-bb-m8 { background: var(--mac-warning); }
+.fg-bb-m12 { background: var(--mac-tan); }
+.fg-bb-ok { background: var(--mac-success); }
+.fg-bb-none { background: var(--mac-border-strong, var(--mac-border)); }
+.fg-batch-wrap { max-height: 640px; overflow: auto; }
+.fg-batch-table thead th { position: sticky; top: 0; z-index: 2; background: var(--mac-panel, var(--mac-bg)); }
+.fg-batch-table .fg-grp td { color: var(--mac-text-secondary); font-size: 12px; background: var(--mac-bg-tertiary); padding-top: 10px; }
+.fg-batch-table .fg-grp b { color: var(--mac-text); font-size: 13px; }
+.fg-batch-table .fg-code { font-family: var(--mac-font-mono); font-weight: 600; font-size: 12px; color: var(--mac-accent2, var(--mac-text)); }
+.fg-batch-table .fg-sold > td { color: var(--mac-text-tertiary, var(--mac-text-secondary)); }
+.fg-batch-table .ks-count-flag { margin-top: 0.25rem; white-space: normal; }
+.fg-batch-table .ks-counted-btn { padding: 0 0.4rem; font-size: 0.7rem; line-height: 1.4; }
+@media (max-width: 575.98px) {
+    .fg-legend, .fg-tools { margin-left: 0; }
+    .fg-search { width: 100%; }
+}

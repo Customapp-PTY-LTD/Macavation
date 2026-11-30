@@ -251,7 +251,8 @@ var _stockManagementGrid = function () {
         kernelCurrentView: 'bystyle',
         kernelWeeklyMode: 'in',
         kernelAdjustMode: false,
-        kernelStockLayout: 'grid', // 'grid' (batch x style) or 'grouped' (one group per style); remembered per device
+        kernelStockLayout: 'grouped', // 'grouped' = Finished goods (the page), 'grid' = All lines (batch x style grid)
+        fgView: { style: '', q: '', soldOut: false }, // Finished goods: style filter, search, show sold-out lines
         kernelPv: null,            // kernel id -> end-product PV (End sample peroxide_result) or null; loaded when Grouped opens
         // Kernel Stock grid: click-to-sort state (kept on the scope so refreshes keep it) and pipeline config for FFA / Time Left colours.
         kernelSort: { key: null, dir: 'asc' },
@@ -337,8 +338,8 @@ var _stockManagementGrid = function () {
             var subtitleEl = document.getElementById('stockManagementSubtitle');
             if (route === 'stock-management-kernel') {
                 stream = 'kernel';
-                if (titleEl) titleEl.textContent = 'Stock on Hand';
-                if (subtitleEl) subtitleEl.textContent = 'Kernel batches by style — add a batch, correct stock, or export.';
+                if (titleEl) titleEl.textContent = 'Finished goods';
+                if (subtitleEl) subtitleEl.textContent = 'Kernel stock on hand by style and batch, with best-before, quality and value.';
             } else if (route === 'stock-management-oil') {
                 stream = 'oil';
                 if (titleEl) titleEl.textContent = 'Stock (Oil & Protein)';
@@ -423,14 +424,33 @@ var _stockManagementGrid = function () {
                 $('#toggleKernelAdjustModeBtn').off('click').on('click', function () {
                     scope.setKernelAdjustMode(!scope.kernelAdjustMode);
                 });
-                // Grid / Grouped by style (MacView "Stock by batch"); the choice is a per-device convenience.
-                $('#kernelStockLayout [data-layout]').off('click.ksLayout').on('click.ksLayout', function () {
-                    scope.setKernelStockLayout(this.getAttribute('data-layout'));
+                // Finished goods (MacView viewKStock) is the page; "All lines" swaps in the batch x style grid.
+                $('#kernelAllLinesBtn').off('click.ksLayout').on('click.ksLayout', function () {
+                    scope.setKernelStockLayout(scope.kernelStockLayout === 'grid' ? 'grouped' : 'grid');
                 });
-                $('#kernelStockCsvBtn').off('click.ksCsv').on('click.ksCsv', function () { scope.exportKernelGroupedCsv(); });
-                var savedLayout = 'grid';
-                try { savedLayout = localStorage.getItem(scope.KERNEL_LAYOUT_KEY) || 'grid'; } catch (e) { savedLayout = 'grid'; }
-                if (savedLayout === 'grouped') scope.setKernelStockLayout('grouped');
+                $('#fgRefreshBtn').off('click.fg').on('click.fg', function () { scope.loadKernelBatches(true); });
+                $('#fgSearch').off('input.fg').on('input.fg', function () {
+                    scope.fgView.q = (this.value || '').trim();
+                    scope.renderFinishedGoods();
+                });
+                $('#fgShowSoldOut').off('change.fg').on('change.fg', function () {
+                    scope.fgView.soldOut = !!this.checked;
+                    scope.renderFinishedGoods();
+                });
+                // Click (or Enter on) a style row: show only that style's batches; again to show all.
+                $('#fgStyleTable').off('click.fg keydown.fg').on('click.fg keydown.fg', 'tr[data-fg-style]', function (e) {
+                    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    var st = this.getAttribute('data-fg-style');
+                    scope.fgView.style = scope.fgView.style === st ? '' : st;
+                    scope.renderFinishedGoods();
+                });
+                $('#fgBatchSub').off('click.fg').on('click.fg', '.js-fg-all-styles', function (e) {
+                    e.preventDefault();
+                    scope.fgView.style = '';
+                    scope.renderFinishedGoods();
+                });
+                scope.setKernelStockLayout('grouped');
                 $('#kernelAdjustModeAddBatchBtn').off('click').on('click', function () {
                     scope.promptCreateKernelBatchFromStock();
                 });
@@ -583,13 +603,11 @@ var _stockManagementGrid = function () {
                         this.style.display = (!q || macBatchNo.matches($(this).text() || '', q)) ? '' : 'none';
                     });
                     scope.applyKernelZebra();
-                    scope.filterKernelGrouped(q);
                 });
                 $('#kernelStockClearSearch').off('click.ksSearch').on('click.ksSearch', function () {
                     $('#kernelStockSearch').val('');
                     $('#kernelStockByStyleBody tr').each(function () { this.style.display = ''; });
                     scope.applyKernelZebra();
-                    scope.filterKernelGrouped('');
                 });
                 // "Counted": the picker's count flag is dealt with, so the batch no longer needs a count.
                 $(document).off('click.ksCounted', '.js-ks-counted').on('click.ksCounted', '.js-ks-counted', function () {
@@ -754,6 +772,11 @@ var _stockManagementGrid = function () {
             var oilCard = document.getElementById('oilStockLedgerCard');
             var mainFiltersCard = document.getElementById('mainStockFiltersCard');
             var mainTableCard = document.getElementById('mainStockTableCard');
+            var headTools = document.getElementById('kernelHeadTools');
+            var exportLabel = document.getElementById('exportStockBtnLabel');
+            // The wrapper carries .d-flex (display !important), so the route switch needs !important too.
+            if (headTools) headTools.style.setProperty('display', stream === 'kernel' ? 'flex' : 'none', 'important');
+            if (exportLabel) exportLabel.textContent = stream === 'kernel' ? 'Download CSV' : 'Export';
             if (stream === 'kernel') {
                 if (card) card.style.display = '';
                 scope.loadKernelBatches();
@@ -1594,51 +1617,51 @@ var _stockManagementGrid = function () {
                 $(this).text(totals[k] != null ? totals[k] : 0);
             });
             scope.renderKernelPositiveRelease(totals);
-            try { scope.renderKernelStockValue(batches, bands); } catch (e) { console.warn("[Stock Management] stock value summary failed:", e && e.message); }
-            try { scope.renderKernelStockGrouped(batches, bands, ffaSpec); } catch (e) { console.warn("[Stock Management] grouped view failed:", e && e.message); }
+            scope._kernelGroupedArgs = { bands: bands, ffaSpec: ffaSpec };
+            try { scope.renderFinishedGoods(); } catch (e) { console.warn("[Stock Management] finished goods view failed:", e && e.message); }
             // Re-renders (sort, late config) rebuild every row; keep the search filter applied.
             if (($('#kernelStockSearch').val() || '').trim()) $('#kernelStockSearch').trigger('input.ksSearch');
         },
 
-        // ── Grouped by style (MacView viewKStock "Stock by batch", Mike's spec M:1746-1771) ─────────
-        // A second layout of the SAME rows and carton figures as the grid (getKernelStyleCellsForDisplay:
-        // release minus dispatch lines plus adjustments). One group per style, one row per batch holding
-        // that style. Shelf life uses the configurable bands (Kernel Pipeline Settings), FFA the configured
-        // limits, PV the end sample's peroxide value (qa_data.peroxide_result) where one was entered.
-        // Value only when the server returned prices (it strips them for roles without the price switch).
-        // Correct stock stays on the grid.
+        // ── Finished goods (MacView viewKStock, Mike's spec; mockup 30 Nov 2026) ─────────────────────
+        // The page: one "Kernel stock on hand" card - tiles, By style (with a best-before mix bar), and
+        // Stock by batch grouped by style. It is a layout of the grid's OWN carton figures
+        // (getKernelStyleCellsForDisplay: release minus dispatch lines plus adjustments), never a second
+        // stock calculation. Best-before bands are MacView's: expired, under 3, 3-8, 8-12, over 12 months.
+        // PV is the end sample's peroxide value (qa_data.peroxide_result) where one was entered. Rand
+        // values only when the server returned style prices (it strips them for roles without the
+        // price switch). The batch x style grid (Correct stock etc.) is behind "All lines".
 
-        KERNEL_LAYOUT_KEY: 'mac.stock.kernelLayout',
+        FG_BANDS: [
+            ['exp', 'Expired'], ['m3', 'Under 3 months'], ['m8', '3–8 months'],
+            ['m12', '8–12 months'], ['ok', 'Over 12 months'], ['none', 'No best-before date']
+        ],
 
+        /** 'grouped' = Finished goods (the page), 'grid' = All lines. */
         setKernelStockLayout: function (layout) {
             var scope = _stockManagementGrid;
-            layout = layout === 'grouped' ? 'grouped' : 'grid';
+            layout = layout === 'grid' ? 'grid' : 'grouped';
             scope.kernelStockLayout = layout;
-            try { localStorage.setItem(scope.KERNEL_LAYOUT_KEY, layout); } catch (e) { /* per-device convenience only */ }
             if (layout === 'grouped' && scope.kernelAdjustMode) scope.setKernelAdjustMode(false);
-            var grouped = layout === 'grouped';
-            $('#kernelStockLayout [data-layout]').each(function () {
-                var on = this.getAttribute('data-layout') === layout;
-                $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
-            });
-            $('#ksByStylePanel .kernel-stock-table-wrapper, #kernelStockLegend, #kernelStockPosRelSummary, #kernelStockGridMeta').toggleClass('d-none', grouped);
-            $('#toggleKernelAdjustModeBtn').prop('disabled', grouped).attr('title', grouped ? 'Switch to Grid to correct stock' : 'Turn stock correction mode on or off');
-            $('#kernelStockCsvBtn').toggleClass('d-none', !grouped);
-            $('#kernelStockGrouped').toggleClass('d-none', !grouped);
-            if (grouped) {
-                scope.renderKernelStockByStyle();
-                scope.loadKernelPv();
-            }
+            var lines = layout === 'grid';
+            $('#fgStockCard').toggleClass('d-none', lines);
+            $('#ksByStylePanel').toggleClass('d-none', !lines);
+            var $btn = $('#kernelAllLinesBtn');
+            $btn.toggleClass('active', lines).attr('aria-pressed', lines ? 'true' : 'false')
+                .attr('title', lines ? 'Back to finished goods by style' : 'Every batch line in one grid: correct stock, archive, send back to production');
+            $btn.find('span').text(lines ? 'By style' : 'All lines');
+            $btn.find('i').attr('class', lines ? 'fas fa-layer-group me-1' : 'fas fa-table me-1');
+            if (!lines) scope.renderFinishedGoods();
         },
 
-        /** End-product PV per batch from the end sample (qa_data.peroxide_result), read once when Grouped is opened. */
-        loadKernelPv: function () {
+        /** End-product PV per batch from the end sample (qa_data.peroxide_result), read once per batch shown. */
+        loadKernelPv: function (kids) {
             var scope = _stockManagementGrid;
             var df = (typeof dataFunctions !== 'undefined' && dataFunctions && typeof dataFunctions.getKernelBatchDetail === 'function') ? dataFunctions : null;
             if (!df) return Promise.resolve();
             scope.kernelPv = scope.kernelPv || {};
-            var need = (scope.kernelFinishedBatches || []).map(kernelIdFromBatch).filter(function (kid) {
-                return kid && !Object.prototype.hasOwnProperty.call(scope.kernelPv, kid);
+            var need = (kids || []).filter(function (kid, i, a) {
+                return kid && a.indexOf(kid) === i && !Object.prototype.hasOwnProperty.call(scope.kernelPv, kid);
             });
             if (!need.length || scope._kernelPvLoading) return Promise.resolve();
             scope._kernelPvLoading = true;
@@ -1649,39 +1672,77 @@ var _stockManagementGrid = function () {
                 }).catch(function () { scope.kernelPv[kid] = null; });
             })).then(function () {
                 scope._kernelPvLoading = false;
-                if (scope.kernelStockLayout === 'grouped') scope.renderKernelStockByStyle();
+                if (scope.kernelStockLayout === 'grouped') scope.renderFinishedGoods();
             });
         },
 
-        /** Rows of the grouped view (also the CSV): [{ style, rows: [...], ctn, kg, value }]. */
-        buildKernelStockGroups: function (batches, bands) {
+        /** Cartons ever packed for one style of a batch (for "Show sold-out lines"). */
+        kernelPackedCartons: function (b, k) {
+            var c = parseNum(kernelStyleMapFromBatch(b, 'yield_by_style_cartons')[k]);
+            if (c > 0) return c;
+            var kg = parseNum(kernelStyleMapFromBatch(b, 'yield_by_style')[k]);
+            return kg > 0 ? kg / KERNEL_KG_PER_CARTON : 0;
+        },
+
+        /** MacView's best-before band for a YYYY-MM-DD date. */
+        fgBand: function (bb, todayIso) {
+            if (!bb) return 'none';
+            function addM(iso, n) {
+                var p = iso.split('-'), y = +p[0], m = +p[1] - 1 + n, d = +p[2];
+                y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+                var last = new Date(y, m + 1, 0).getDate();
+                return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(Math.min(d, last)).padStart(2, '0');
+            }
+            if (bb < todayIso) return 'exp';
+            if (bb < addM(todayIso, 3)) return 'm3';
+            if (bb < addM(todayIso, 8)) return 'm8';
+            if (bb < addM(todayIso, 12)) return 'm12';
+            return 'ok';
+        },
+
+        /**
+         * Style groups of batch lines (the page and the CSV): { groups: [{ style, rows, lines, ctn, kg, value,
+         * price, pr, bands, next }], showValue }. Totals count lines on hand only; sold-out rows (opts.soldOut)
+         * are listed with 0 cartons.
+         */
+        buildKernelStockGroups: function (batches, opts) {
             var scope = _stockManagementGrid;
+            opts = opts || {};
             var KG = KERNEL_KG_PER_CARTON;
             var CODE = { 'Butter High Oil': 'BHO', 'Butter Low Oil': 'BLO' };
             var P = scope.kernelStockPrices, priceOf = {};
             var showValue = !!P && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee());
             if (showValue) (P.styles || []).forEach(function (x) { priceOf[x.style_code] = x; });
+            var todayIso = kernelDateToISO(new Date());
             var groups = [];
             KERNEL_STYLE_OPTIONS.forEach(function (k) {
                 var pr = priceOf[CODE[k] || k];
                 var price = showValue && pr && pr.price != null ? Number(pr.price) : null;
-                var g = { style: k, rows: [], ctn: 0, kg: 0, value: price == null ? null : 0, price: price };
+                var g = { style: k, rows: [], lines: 0, ctn: 0, kg: 0, value: price == null ? null : 0, price: price, pr: pr || null, bands: {}, next: null };
                 (batches || []).forEach(function (b) {
                     var ctn = parseNum(getKernelStyleCellsForDisplay(b)[k]);
-                    if (!ctn) return;
+                    var sold = false;
+                    if (ctn <= 0) {
+                        if (!opts.soldOut || !(scope.kernelPackedCartons(b, k) > 0)) return;
+                        ctn = 0; sold = true;
+                    }
                     var kid = kernelIdFromBatch(b);
                     var bb = b.best_before_date ? String(b.best_before_date).slice(0, 10) : '';
                     var tu = bb ? _common.timeUntil(bb) : null;
                     var ffa = (b.ffa != null && b.ffa !== '') ? parseFloat(b.ffa) : null;
                     var row = {
                         kid: kid, batch: (b.batch_number || '').toString(), supplier: ((b.grower_name != null ? b.grower_name : b.GrowerName) || '').toString().trim(),
-                        bestBefore: bb, tu: tu, band: tu ? (tu.expired ? 'danger' : _common.bestBeforeBandClass(tu, bands)) : '',
+                        bestBefore: bb, tu: tu, band: scope.fgBand(bb, todayIso), sold: sold,
                         ffa: ffa != null && !isNaN(ffa) ? ffa : null,
                         pv: scope.kernelPv && Object.prototype.hasOwnProperty.call(scope.kernelPv, kid) ? scope.kernelPv[kid] : undefined,
                         ctn: ctn, kg: ctn * KG, value: price == null ? null : ctn * KG * price
                     };
                     g.rows.push(row);
-                    g.ctn += ctn; g.kg += row.kg; if (g.value != null) g.value += row.value;
+                    if (sold) return;
+                    g.lines += 1; g.ctn += ctn; g.kg += row.kg;
+                    if (g.value != null) g.value += row.value;
+                    g.bands[row.band] = (g.bands[row.band] || 0) + row.kg;
+                    if (bb && (!g.next || bb < g.next.bestBefore)) g.next = row;
                 });
                 // Oldest best-before first: the batch to sell next sits at the top of its style.
                 g.rows.sort(function (a, c) { return (a.bestBefore || '9999') < (c.bestBefore || '9999') ? -1 : (a.bestBefore || '9999') > (c.bestBefore || '9999') ? 1 : a.batch.localeCompare(c.batch); });
@@ -1690,93 +1751,220 @@ var _stockManagementGrid = function () {
             return { groups: groups, showValue: showValue };
         },
 
-        renderKernelStockGrouped: function (batches, bands, ffaSpec) {
-            var scope = _stockManagementGrid;
-            var $box = $('#kernelStockGrouped');
-            if (!$box.length) return;
-            scope._kernelGroupedArgs = { batches: batches, bands: bands };
-            if (scope.kernelStockLayout !== 'grouped') return;
-            var built = scope.buildKernelStockGroups(batches, bands);
-            var showValue = built.showValue;
-            // Stock loaded after Grouped was opened (or new batches): fetch the PVs not read yet.
-            if (built.groups.some(function (g) { return g.rows.some(function (r) { return r.pv === undefined; }); })) scope.loadKernelPv();
-            function money(v) { return 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-            function shortDate(iso) { var p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
-            var cols = 8 + (showValue ? 1 : 0);
-            var anyPv = false;
-            var h = '<div class="table-responsive"><table class="table table-sm align-middle ks-grouped-table mb-1"><thead><tr>' +
-                '<th>Batch</th><th>Supplier</th><th>Best before</th><th>Shelf life left</th><th class="text-end" title="End-product peroxide value (End sample)">PV</th>' +
-                '<th class="text-end" title="Free fatty acids (End sample)">FFA</th><th class="text-end">Cartons</th><th class="text-end">kg</th>' +
-                (showValue ? '<th class="text-end">Value</th>' : '') + '</tr></thead>';
-            built.groups.forEach(function (g) {
-                h += '<tbody class="ks-grouped-style"><tr class="ks-grouped-head"><td colspan="6"><span class="ks-grouped-style-name">' + escapeHtml(g.style) + '</span>' +
-                    '<span class="ks-grouped-meta">' + escapeHtml(g.rows.length + ' batch' + (g.rows.length === 1 ? '' : 'es') +
-                    (g.price != null ? ' · R ' + g.price.toFixed(2) + '/kg' : '')) + '</span></td>' +
-                    '<td class="text-end">' + escapeHtml(scope.formatKernelCartons(g.ctn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(g.kg)) + '</td>' +
-                    (showValue ? '<td class="text-end">' + (g.value != null ? escapeHtml(money(g.value)) : '<span class="text-muted">no price</span>') + '</td>' : '') + '</tr>';
-                g.rows.forEach(function (r) {
-                    var chip = r.tu
-                        ? '<span class="badge bg-' + escapeHtml(r.band || 'secondary') + (r.band === 'warning' ? ' text-dark' : '') + '">' + escapeHtml(r.tu.expired ? 'Expired' : r.tu.label) + '</span>'
-                        : '<span class="text-muted">&mdash;</span>';
-                    var ffaHtml = '<span class="text-muted">&mdash;</span>';
-                    if (r.ffa != null) {
-                        var st = _common.classifySpec(ffaSpec, r.ffa);
-                        var cls = st === 'ok' ? 'bg-success' : (st === 'warn' ? 'bg-warning text-dark' : (st === 'bad' ? 'bg-danger' : ''));
-                        ffaHtml = cls ? '<span class="badge ' + cls + '">' + escapeHtml(String(r.ffa)) + '</span>' : escapeHtml(String(r.ffa));
-                    }
-                    if (r.pv != null) anyPv = true;
-                    var pvHtml = r.pv === undefined ? '<span class="text-muted" title="Loading">…</span>' : (r.pv == null ? '<span class="text-muted">&mdash;</span>' : escapeHtml(String(r.pv)));
-                    h += '<tr data-batch="' + escapeHtml(r.batch) + '"><td class="ks-batch-no">' + escapeHtml(macBatchNo.format(r.batch)) + '</td><td>' + escapeHtml(r.supplier || '—') + '</td>' +
-                        '<td>' + (r.bestBefore ? escapeHtml(shortDate(r.bestBefore)) : '<span class="text-muted">&mdash;</span>') + '</td><td>' + chip + '</td>' +
-                        '<td class="text-end">' + pvHtml + '</td><td class="text-end">' + ffaHtml + '</td>' +
-                        '<td class="text-end">' + escapeHtml(scope.formatKernelCartons(r.ctn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(r.kg)) + '</td>' +
-                        (showValue ? '<td class="text-end">' + (r.value != null ? escapeHtml(money(r.value)) : '&mdash;') + '</td>' : '') + '</tr>';
-                });
-                h += '</tbody>';
-            });
-            if (!built.groups.length) h += '<tbody><tr><td colspan="' + cols + '" class="text-muted">No kernel in stock.</td></tr></tbody>';
-            h += '</table></div><div class="small text-muted">Each style lists its batches oldest best-before first. Same cartons as the grid; kg = cartons × ' +
-                escapeHtml(_common.formatKg(KERNEL_KG_PER_CARTON)) + '.' +
-                (anyPv ? '' : ' No end-product PV has been entered on an End sample yet, so PV shows a dash.') +
-                (showValue ? ' Value = kg × the latest style price, excl. VAT.' : '') + '</div>';
-            $box.html(h);
-            var q = ($('#kernelStockSearch').val() || '').trim();
-            if (q) scope.filterKernelGrouped(q);
+        /** "Style 1" for the short codes, the grade name as it is for the butter grades. */
+        fgStyleName: function (k) {
+            return /^(SP|\d[\w/]*)$/.test(k) ? 'Style ' + k : k;
         },
 
-        filterKernelGrouped: function (q) {
-            $('#kernelStockGrouped tbody.ks-grouped-style').each(function () {
-                var shown = 0;
-                $(this).find('tr[data-batch]').each(function () {
-                    var on = !q || macBatchNo.matches($(this).text() || '', q);
-                    this.style.display = on ? '' : 'none';
-                    if (on) shown++;
+        /** The Finished goods card: tiles, By style, Stock by batch. All text escaped. */
+        renderFinishedGoods: function () {
+            var scope = _stockManagementGrid;
+            var $card = $('#fgStockCard');
+            if (!$card.length) return;
+            var args = scope._kernelGroupedArgs || {};
+            var ffaSpec = args.ffaSpec || null;
+            var V = scope.fgView;
+            var KG = KERNEL_KG_PER_CARTON;
+            var all = scope.kernelFinishedBatches || [];
+            var built = scope.buildKernelStockGroups(all, { soldOut: V.soldOut });
+            var showValue = built.showValue;
+            var onHand = built.groups.filter(function (g) { return g.lines > 0; });
+            var fmtC = scope.formatKernelCartons;
+            function kg(v) { return _common.formatKg(v) + ' kg'; }
+            function money(v, dp) { return 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
+            function fdate(iso) {
+                var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+                return m ? m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : '';
+            }
+            var dash = '<span class="fg-dim">&ndash;</span>';
+
+            // ---- totals over the lines on hand ----
+            var T = { lines: 0, ctn: 0, kg: 0, value: 0, bands: {}, next: null, nextStyle: '', soonKg: 0, soonLines: 0, expKg: 0 };
+            var wFfa = { s: 0, kg: 0 }, wPv = { s: 0, kg: 0 }, unpriced = [], basisAvg = false, dates = {};
+            onHand.forEach(function (g) {
+                T.lines += g.lines; T.ctn += g.ctn; T.kg += g.kg;
+                if (g.value != null) T.value += g.value; else if (showValue) unpriced.push(g.style);
+                if (g.pr && g.price != null) {
+                    if (g.pr.effective_from) dates[g.pr.effective_from] = 1;
+                    if (g.pr.basis === 'customer_average') basisAvg = true;
+                }
+                Object.keys(g.bands).forEach(function (b) { T.bands[b] = (T.bands[b] || 0) + g.bands[b]; });
+                g.rows.forEach(function (r) {
+                    if (r.sold) return;
+                    if (['exp', 'm3', 'm8', 'm12'].indexOf(r.band) !== -1) { T.soonKg += r.kg; T.soonLines += 1; }
+                    if (r.band === 'exp') T.expKg += r.kg;
+                    if (r.bestBefore && (!T.next || r.bestBefore < T.next.bestBefore)) { T.next = r; T.nextStyle = g.style; }
+                    if (r.ffa != null) { wFfa.s += r.ffa * r.kg; wFfa.kg += r.kg; }
+                    if (r.pv != null) { wPv.s += r.pv * r.kg; wPv.kg += r.kg; }
                 });
-                this.style.display = shown ? '' : 'none';
             });
+
+            $('#fgHeadSub').text(T.lines
+                ? fmtC(T.lines) + ' batch line' + (T.lines === 1 ? '' : 's') + ' · ' + fmtC(T.ctn) + ' cartons of ' + _common.formatKg(KG) + ' kg'
+                : 'No kernel in stock');
+
+            // ---- tiles (MacTargetChart's .mtc-tile look) ----
+            function tile(label, valHtml, subHtml, cls) {
+                return '<div class="mtc-tile fg-tile' + (cls ? ' ' + cls : '') + '"><span>' + escapeHtml(label) + '</span><b>' + valHtml + '</b><small>' + (subHtml || '&nbsp;') + '</small></div>';
+            }
+            var latest = Object.keys(dates).sort().pop();
+            var h = tile('Kernel on hand', escapeHtml(kg(T.kg)), escapeHtml(fmtC(T.ctn) + ' cartons'));
+            if (showValue) {
+                h += tile('Stock value', escapeHtml(money(T.value, 0)),
+                    escapeHtml('at the latest list price' + (latest ? ' (newest ' + fdate(latest) + ')' : '') + ', excl. VAT') +
+                    (unpriced.length ? ' · <span class="fg-bad">' + escapeHtml(unpriced.length + ' style' + (unpriced.length === 1 ? '' : 's') + ' without a price') + '</span>' : ''));
+            }
+            h += tile('Expiring within 12 months', escapeHtml(kg(T.soonKg)),
+                escapeHtml(fmtC(T.soonLines) + ' batch line' + (T.soonLines === 1 ? '' : 's')) +
+                (T.expKg ? ' · <b class="low">' + escapeHtml(kg(T.expKg) + ' expired') + '</b>' : ''), T.soonKg ? 'fg-tile-warn' : '');
+            h += tile('Next to expire', T.next ? escapeHtml(fdate(T.next.bestBefore)) : dash,
+                T.next ? escapeHtml(scope.fgStyleName(T.nextStyle) + ' · ' + macBatchNo.format(T.next.batch) + ' · ' + fmtC(T.next.ctn) + ' cartons') : '');
+            h += tile('Quality (weighted)', wFfa.kg ? escapeHtml('FFA ' + (wFfa.s / wFfa.kg).toFixed(2)) : 'FFA ' + dash,
+                wPv.kg ? escapeHtml('PV ' + (wPv.s / wPv.kg).toFixed(2)) : 'PV ' + dash + ' (not entered yet)');
+            // Positive release (MacView's "On lab hold" tile): only when kernel is at the lab.
+            var prList = scope.kernelPositiveReleaseBatches();
+            if (prList.length) {
+                var prCtn = 0, prLate = 0;
+                prList.forEach(function (b) {
+                    var c = b.cartons_by_style || {};
+                    KERNEL_STYLE_OPTIONS.forEach(function (k) { prCtn += parseNum(c[k]); });
+                    if (b.state === 'at_lab' && b.is_late === true) prLate++;
+                });
+                h += tile('Positive release', escapeHtml(kg(prCtn * KG)),
+                    escapeHtml(fmtC(prCtn) + ' cartons · ' + prList.length + ' batch' + (prList.length === 1 ? '' : 'es') + ' at the lab') +
+                    (prLate ? ' · <b class="low">' + escapeHtml(prLate + ' late') + '</b>' : '') + ' · rows under All lines', 'fg-tile-warn');
+            }
+            $('#fgTiles').html(h);
+
+            // ---- legend + By style ----
+            var BANDS = scope.FG_BANDS;
+            $('#fgLegend').html(BANDS.map(function (B) { return '<span><i class="fg-bb-' + B[0] + '"></i>' + escapeHtml(B[1]) + '</span>'; }).join(''));
+            function mix(bands, total) {
+                return '<div class="fg-bbmix" role="img" aria-label="Best-before mix">' + BANDS.map(function (B) {
+                    var v = bands[B[0]] || 0;
+                    return v ? '<i class="fg-bb-' + B[0] + '" style="width:' + (v / (total || 1) * 100).toFixed(2) + '%" title="' + escapeHtml(B[1] + ': ' + kg(v)) + '"></i>' : '';
+                }).join('') + '</div>';
+            }
+            var sh = '<thead><tr><th>Style</th><th class="text-end">Batches</th><th class="text-end">Cartons</th><th class="text-end">kg</th>' +
+                (showValue ? '<th class="text-end">R/kg</th><th class="text-end">Value</th>' : '') + '<th>Best-before mix</th><th>Next expiry</th></tr></thead><tbody>';
+            onHand.forEach(function (g) {
+                var prTitle = g.pr && g.price != null ? (g.pr.basis === 'customer_average' ? 'Average of the customers\' own prices' : 'List price') + (g.pr.effective_from ? ' from ' + fdate(g.pr.effective_from) : '') : 'No price on Kernel style prices';
+                sh += '<tr class="fg-srow' + (V.style === g.style ? ' on' : '') + '" data-fg-style="' + escapeHtml(g.style) + '" tabindex="0" role="button" aria-pressed="' + (V.style === g.style ? 'true' : 'false') + '">' +
+                    '<td><b>' + escapeHtml(scope.fgStyleName(g.style)) + '</b></td><td class="text-end">' + escapeHtml(fmtC(g.lines)) + '</td>' +
+                    '<td class="text-end">' + escapeHtml(fmtC(g.ctn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(g.kg)) + '</td>' +
+                    (showValue ? '<td class="text-end" title="' + escapeHtml(prTitle) + '">' + (g.price != null ? escapeHtml(g.price.toFixed(2)) : '<span class="fg-dim">no price</span>') + '</td>' +
+                        '<td class="text-end">' + (g.value != null ? escapeHtml(money(g.value, 0)) : dash) + '</td>' : '') +
+                    '<td class="fg-mix-col">' + mix(g.bands, g.kg) + '</td><td>' + (g.next ? escapeHtml(fdate(g.next.bestBefore)) : dash) + '</td></tr>';
+            });
+            if (!onHand.length) sh += '<tr><td colspan="' + (showValue ? 8 : 6) + '" class="fg-dim">No kernel stock on hand.</td></tr>';
+            sh += '</tbody>';
+            if (onHand.length) {
+                sh += '<tfoot><tr><td>Total</td><td class="text-end">' + escapeHtml(fmtC(T.lines)) + '</td><td class="text-end">' + escapeHtml(fmtC(T.ctn)) + '</td>' +
+                    '<td class="text-end">' + escapeHtml(_common.formatKg(T.kg)) + '</td>' +
+                    (showValue ? '<td></td><td class="text-end">' + escapeHtml(money(T.value, 0)) + '</td>' : '') +
+                    '<td class="fg-mix-col">' + mix(T.bands, T.kg) + '</td><td>' + (T.next ? escapeHtml(fdate(T.next.bestBefore)) : '') + '</td></tr></tfoot>';
+            }
+            $('#fgStyleTable').html(sh);
+
+            // ---- Stock by batch, grouped by style ----
+            if (V.style && !built.groups.some(function (g) { return g.style === V.style; })) V.style = '';
+            $('#fgBatchSub').html(V.style
+                ? escapeHtml(scope.fgStyleName(V.style) + ' only') + ' · <a href="#" class="js-fg-all-styles">show all styles</a>'
+                : 'Grouped by style · oldest best-before first');
+            var q = V.q;
+            var cols = 9 + (showValue ? 1 : 0);
+            var bh = '<thead><tr><th>Batch</th><th>Supplier</th><th>Best before</th><th>Shelf life left</th>' +
+                '<th class="text-end" title="End-product peroxide value (End sample)">PV</th><th class="text-end" title="Free fatty acids">FFA %</th>' +
+                '<th class="text-end">Cartons</th><th class="text-end">kg</th>' + (showValue ? '<th class="text-end">Value</th>' : '') +
+                '<th class="mac-table-actions-col"><span class="visually-hidden">Actions</span></th></tr></thead>';
+            var shown = 0, pvKids = [], anyPv = false, n = 0;
+            built.groups.forEach(function (g) {
+                if (V.style && g.style !== V.style) return;
+                var rows = g.rows.filter(function (r) {
+                    return !q || macBatchNo.matches(r.batch, q) || r.supplier.toLowerCase().indexOf(q.toLowerCase()) !== -1;
+                });
+                if (!rows.length) return;
+                var gCtn = 0, gKg = 0, gVal = null;
+                rows.forEach(function (r) { if (r.sold) return; gCtn += r.ctn; gKg += r.kg; if (r.value != null) gVal = (gVal || 0) + r.value; });
+                bh += '<tbody class="fg-group"><tr class="fg-grp"><td colspan="6"><b>' + escapeHtml(scope.fgStyleName(g.style)) + '</b> · ' +
+                    escapeHtml(rows.length + ' batch' + (rows.length === 1 ? '' : 'es')) + '</td>' +
+                    '<td class="text-end">' + escapeHtml(fmtC(gCtn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(gKg)) + '</td>' +
+                    (showValue ? '<td class="text-end">' + (gVal != null ? escapeHtml(money(gVal, 2)) : '') + '</td>' : '') + '<td></td></tr>';
+                rows.forEach(function (r) {
+                    shown++;
+                    if (r.pv === undefined) pvKids.push(r.kid);
+                    if (r.pv != null) anyPv = true;
+                    var pillCls = { exp: 'danger', m3: 'danger', m8: 'warning', m12: 'success', ok: 'success' }[r.band] || 'neutral';
+                    var pill = r.tu ? '<span class="mac-pill mac-pill-' + pillCls + '">' + escapeHtml(r.tu.label) + '</span>' : dash;
+                    var ffaHtml = dash;
+                    if (r.ffa != null) {
+                        var st = _common.classifySpec(ffaSpec, r.ffa);
+                        ffaHtml = '<span class="' + (st === 'bad' ? 'fg-bad' : (st === 'warn' ? 'fg-warn' : '')) + '">' + escapeHtml(r.ffa.toFixed(2)) + '</span>';
+                    }
+                    var pvHtml = r.pv === undefined ? '<span class="fg-dim" title="Loading">…</span>' : (r.pv == null ? dash : escapeHtml(Number(r.pv).toFixed(2)));
+                    var actions = '';
+                    if (!r.sold) {
+                        var items = [{ label: 'Send back to production', className: 'js-release-batch-to-production', icon: 'fas fa-undo', dataAttrs: { 'kernel-id': r.kid, 'batch-number': r.batch } }];
+                        if (r.kid) {
+                            items.push(
+                                { label: 'Edit', className: 'edit-kernel-batch-btn', icon: 'fas fa-edit', dataAttrs: { 'kernel-id': r.kid } },
+                                { label: 'Archive', className: 'archive-kernel-batch-btn', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': r.kid, 'batch-label': r.batch } }
+                            );
+                        }
+                        actions = MacTableActions.render({ id: 'fgActions' + (n++), items: items });
+                    }
+                    bh += '<tr class="' + (r.sold ? 'fg-sold' : '') + '"><td><span class="fg-code">' + escapeHtml(macBatchNo.format(r.batch)) + '</span>' +
+                        (r.sold ? ' <span class="mac-pill mac-pill-neutral">Sold out</span>' : '') +
+                        (r.kid ? scope.kernelCountFlagHtml(r.kid) + scope.kernelTransferDiffHtml(r.kid) : '') + '</td>' +
+                        '<td>' + (r.supplier ? escapeHtml(r.supplier) : dash) + '</td>' +
+                        '<td>' + (r.bestBefore ? escapeHtml(fdate(r.bestBefore)) : dash) + '</td><td>' + pill + '</td>' +
+                        '<td class="text-end">' + pvHtml + '</td><td class="text-end">' + ffaHtml + '</td>' +
+                        '<td class="text-end"><b>' + escapeHtml(fmtC(r.ctn)) + '</b></td><td class="text-end">' + escapeHtml(_common.formatKg(r.kg)) + '</td>' +
+                        (showValue ? '<td class="text-end">' + (r.value != null && !r.sold ? escapeHtml(money(r.value, 2)) : dash) + '</td>' : '') +
+                        '<td class="mac-table-actions-col">' + actions + '</td></tr>';
+                });
+                bh += '</tbody>';
+            });
+            if (!shown) bh += '<tbody><tr><td colspan="' + cols + '" class="fg-dim">' + (all.length ? 'Nothing matches.' : 'No kernel in stock.') + '</td></tr></tbody>';
+            $('#fgBatchTable').html(bh);
+            if (typeof MacTableActions !== 'undefined') MacTableActions.init(document.getElementById('fgBatchTable'));
+            $('#fgFootnote').text('Cartons are the same figures as All lines; kg = cartons × ' + _common.formatKg(KG) + ' kg.' +
+                (anyPv || !shown ? '' : ' PV shows a dash until PV is entered on the End sample.') +
+                (showValue ? ' Value = kg × the latest list price per style on Kernel style prices' +
+                    (basisAvg ? ' (where a style has no list price, the average of the customers\' own prices)' : '') + ', excl. VAT.' : ''));
+            // PV for the rows on show that have not been read yet.
+            if (pvKids.length) scope.loadKernelPv(pvKids);
         },
 
         exportKernelGroupedCsv: function () {
             var scope = _stockManagementGrid;
-            var a = scope._kernelGroupedArgs;
-            if (!a || typeof exportUtils === 'undefined') return;
-            var built = scope.buildKernelStockGroups(a.batches, a.bands);
+            if (typeof exportUtils === 'undefined') return;
+            var built = scope.buildKernelStockGroups(scope.kernelFinishedBatches || [], { soldOut: false });
+            var bandName = {};
+            scope.FG_BANDS.forEach(function (B) { bandName[B[0]] = B[1]; });
             var data = [];
             built.groups.forEach(function (g) {
                 g.rows.forEach(function (r) {
                     var row = {
                         style: g.style, batch: macBatchNo.format(r.batch), supplier: r.supplier, best_before: r.bestBefore,
-                        shelf_life_left: r.tu ? (r.tu.expired ? 'Expired' : r.tu.label) : '', pv: r.pv == null ? '' : r.pv,
+                        shelf_life_left: r.tu ? r.tu.label : '', band: bandName[r.band] || '', pv: r.pv == null ? '' : r.pv,
                         ffa: r.ffa == null ? '' : r.ffa, cartons: Math.round(r.ctn * 100) / 100, kg: Math.round(r.kg * 100) / 100
                     };
-                    if (built.showValue) row.value_zar = r.value == null ? '' : Math.round(r.value * 100) / 100;
+                    if (built.showValue) {
+                        row.price_zar_kg = g.price == null ? '' : g.price;
+                        row.value_zar = r.value == null ? '' : Math.round(r.value * 100) / 100;
+                    }
                     data.push(row);
                 });
             });
+            if (!data.length) {
+                if (typeof Swal !== 'undefined') Swal.fire('Info', 'No kernel stock on hand to download', 'info');
+                return;
+            }
             var cols = [{ key: 'style', label: 'Style' }, { key: 'batch', label: 'Batch' }, { key: 'supplier', label: 'Supplier' },
-                { key: 'best_before', label: 'Best before' }, { key: 'shelf_life_left', label: 'Shelf life left' }, { key: 'pv', label: 'PV' },
-                { key: 'ffa', label: 'FFA' }, { key: 'cartons', label: 'Cartons' }, { key: 'kg', label: 'kg' }];
-            if (built.showValue) cols.push({ key: 'value_zar', label: 'Value (R, excl. VAT)' });
+                { key: 'best_before', label: 'Best before' }, { key: 'shelf_life_left', label: 'Shelf life left' }, { key: 'band', label: 'Best-before band' },
+                { key: 'pv', label: 'PV' }, { key: 'ffa', label: 'FFA %' }, { key: 'cartons', label: 'Cartons' }, { key: 'kg', label: 'kg' }];
+            if (built.showValue) cols.push({ key: 'price_zar_kg', label: 'R/kg (excl. VAT)' }, { key: 'value_zar', label: 'Value (R, excl. VAT)' });
             exportUtils.exportToCSV(data, 'kernel-stock-by-style', cols);
         },
 
@@ -1790,99 +1978,6 @@ var _stockManagementGrid = function () {
                 scope.kernelStockPrices = r && r.sees_prices ? r : null;
                 if (scope.kernelFinishedBatches) scope.renderKernelStockByStyle();
             }).catch(function () { scope.kernelStockPrices = null; });
-        },
-
-        /**
-         * Stock value and shelf life per style, above the by-style grid (MacView round 3).
-         * Value = kg on hand x the latest style price (Kernel style prices; Henry 27 Nov 2026), only for
-         * roles that may see prices. Shelf life = kg per best-before band, using the same configurable
-         * bands as the Time Left badge (Kernel Pipeline Settings): expired, under {yellow} months,
-         * {yellow} to {green} months, over {green} months, and no best-before date.
-         * Mike's five bands (expired, <3, 3-8, 8-12, >12 months) map onto these configurable ones.
-         */
-        renderKernelStockValue: function (batches, bands) {
-            var scope = _stockManagementGrid;
-            var $box = $('#kernelStockValueSummary');
-            if (!$box.length) return;
-            var g = parseInt(bands && bands.green, 10), y = parseInt(bands && bands.yellow, 10);
-            if (isNaN(g) || isNaN(y) || g <= y) { g = 12; y = 6; }
-            var BANDS = [
-                ['exp', 'Expired', 'ks-sl-exp'], ['lt', 'Under ' + y + ' months', 'ks-sl-lt'],
-                ['mid', y + ' to ' + g + ' months', 'ks-sl-mid'], ['ok', 'Over ' + g + ' months', 'ks-sl-ok'], ['none', 'No best-before date', 'ks-sl-none']
-            ];
-            var KG = KERNEL_KG_PER_CARTON;
-            var CODE = { 'Butter High Oil': 'BHO', 'Butter Low Oil': 'BLO' };
-            var P = scope.kernelStockPrices, priceOf = {};
-            var showValue = !!P && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee());
-            if (showValue) (P.styles || []).forEach(function (x) { priceOf[x.style_code] = x; });
-            var per = {}, all = { kg: 0, ctn: 0, bands: {} };
-            (batches || []).forEach(function (b) {
-                var band = 'none';
-                if (b.best_before_date) {
-                    var tu = _common.timeUntil(String(b.best_before_date).slice(0, 10));
-                    if (tu) band = tu.expired ? 'exp' : ({ danger: 'lt', warning: 'mid', success: 'ok' }[_common.bestBeforeBandClass(tu, { green: g, yellow: y })] || 'ok');
-                }
-                var cells = getKernelStyleCellsForDisplay(b);
-                KERNEL_STYLE_OPTIONS.forEach(function (k) {
-                    var ctn = parseNum(cells[k]);
-                    if (!ctn) return;
-                    var st = per[k] = per[k] || { ctn: 0, kg: 0, bands: {}, batches: 0, next: '' };
-                    st.ctn += ctn; st.kg += ctn * KG; st.bands[band] = (st.bands[band] || 0) + ctn * KG;
-                    st.batches += 1;
-                    var bbIso = b.best_before_date ? String(b.best_before_date).slice(0, 10) : '';
-                    if (bbIso && (!st.next || bbIso < st.next)) st.next = bbIso;
-                    all.ctn += ctn; all.kg += ctn * KG; all.bands[band] = (all.bands[band] || 0) + ctn * KG;
-                });
-            });
-            var styles = KERNEL_STYLE_OPTIONS.filter(function (k) { return per[k] && per[k].ctn > 0; });
-            if (!styles.length) { $box.empty().addClass('d-none'); return; }
-            function money(v) { return 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-            function kgTxt(v) { return _common.formatKg(v) + ' kg'; }
-            function bar(bs, total) {
-                return '<div class="ks-sl-bar" role="img" aria-label="Shelf life">' + BANDS.map(function (B) {
-                    var v = bs[B[0]] || 0;
-                    return v ? '<i class="' + B[2] + '" style="width:' + (v / total * 100).toFixed(2) + '%" title="' + escapeHtml(B[1] + ': ' + kgTxt(v)) + '"></i>' : '';
-                }).join('') + '</div>';
-            }
-            var value = 0, unpriced = [], dates = {}, basisAvg = false;
-            styles.forEach(function (k) {
-                var pr = priceOf[CODE[k] || k];
-                per[k].price = pr && pr.price != null ? Number(pr.price) : null;
-                per[k].pr = pr || null;
-                if (per[k].price != null) {
-                    per[k].value = per[k].kg * per[k].price; value += per[k].value;
-                    if (pr.effective_from) dates[pr.effective_from] = 1;
-                    if (pr.basis === 'customer_average') basisAvg = true;
-                } else unpriced.push(k);
-            });
-            var soon = (all.bands.exp || 0) + (all.bands.lt || 0) + (all.bands.mid || 0);
-            function tile(label, val, sub, cls) {
-                return '<div class="ks-pr-tile' + (cls ? ' ' + cls : '') + '"><div class="ks-pr-tile-label">' + escapeHtml(label) + '</div><div class="ks-pr-tile-value">' + val + '</div>' +
-                    '<div class="ks-pr-tile-sub">' + (sub || '') + '</div></div>';
-            }
-            var latest = Object.keys(dates).sort().pop();
-            var h = '<div class="d-flex flex-wrap gap-2 mb-2">' +
-                tile('Kernel on hand', escapeHtml(kgTxt(all.kg)), escapeHtml(scope.formatKernelCartons(all.ctn) + ' ctn')) +
-                (showValue ? tile('Stock value', escapeHtml(money(value)), escapeHtml(latest ? 'at the latest style prices (newest ' + latest + ')' : 'no style prices set yet') +
-                    (unpriced.length ? ' · <span class="text-danger">' + escapeHtml(unpriced.length + ' style' + (unpriced.length === 1 ? '' : 's') + ' without a price') + '</span>' : '')) : '') +
-                tile('Expiring within ' + g + ' months', escapeHtml(kgTxt(soon)), escapeHtml(all.kg ? Math.round(soon / all.kg * 100) + '% of the kernel on hand' : ''), soon ? 'ks-tile-warn' : '') +
-                tile('Expired', escapeHtml(kgTxt(all.bands.exp || 0)), all.bands.exp ? '<span class="text-danger">past best-before</span>' : 'none', all.bands.exp ? 'ks-tile-bad' : '') +
-                '</div>';
-            h += '<div class="table-responsive"><table class="table table-sm align-middle mb-1 ks-value-table"><thead><tr><th>Style</th><th class="text-end">Batches</th><th class="text-end">Cartons</th><th class="text-end">Kg</th>' +
-                (showValue ? '<th class="text-end">Price R/kg</th><th class="text-end">Value</th>' : '') + '<th class="ks-sl-col">Shelf life</th><th>Next expiry</th></tr></thead><tbody>' +
-                styles.map(function (k) {
-                    var st = per[k], pr = st.pr;
-                    var prTxt = st.price == null ? '<span class="text-muted" title="No price on Kernel style prices">no price</span>'
-                        : escapeHtml(money(st.price)) + '<div class="small text-muted">' + escapeHtml((pr.basis === 'customer_average' ? 'customer avg · ' : '') + (pr.effective_from || '')) + '</div>';
-                    var nx = st.next ? st.next.split('-').reverse().join('/') : '';
-                    return '<tr><td>' + escapeHtml(k) + '</td><td class="text-end">' + escapeHtml(st.batches) + '</td><td class="text-end">' + escapeHtml(scope.formatKernelCartons(st.ctn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(st.kg)) + '</td>' +
-                        (showValue ? '<td class="text-end">' + prTxt + '</td><td class="text-end">' + (st.value != null ? escapeHtml(money(st.value)) : '—') + '</td>' : '') +
-                        '<td>' + bar(st.bands, st.kg) + '</td><td>' + (nx ? escapeHtml(nx) : '<span class="text-muted">&mdash;</span>') + '</td></tr>';
-                }).join('') + '</tbody></table></div>';
-            h += '<div class="small text-muted ks-sl-legend">' + BANDS.map(function (B) { return '<span><i class="' + B[2] + '"></i>' + escapeHtml(B[1]) + '</span>'; }).join('') +
-                (showValue ? '<span class="ms-2">Value uses the latest list price per style on Kernel style prices' +
-                    (basisAvg ? '; where a style has no list price, the average of the customers\' own prices' : '') + '. Excl. VAT.</span>' : '') + '</div>';
-            $box.html(h).removeClass('d-none');
         },
 
         /** Positive release (packed kernel still at the lab). Failure or missing RPC leaves kernelPositiveRelease null and nothing new renders. */
@@ -3244,6 +3339,10 @@ var _stockManagementGrid = function () {
             var scope = _stockManagementGrid;
             var streamEl = document.getElementById('filterStockStream');
             var stream = streamEl ? streamEl.value : 'kernel';
+            if (stream === 'kernel') {
+                scope.exportKernelGroupedCsv();
+                return;
+            }
             if (stream === 'oil') {
                 if (!scope.oilLots || scope.oilLots.length === 0) {
                     if (typeof Swal !== 'undefined') Swal.fire('Info', 'No oil lots to export', 'info');
