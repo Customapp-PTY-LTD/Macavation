@@ -40,6 +40,7 @@ var _siloAllocationGrid = (function () {
         allocatedOpen: false, // "Allocated" bag list under Allocate bags unfolded (folded each visit)
         siloUnweighed: 'allow', // Kernel Pipeline Settings bag_weighing: an estimated bag may go in unweighed?
         realKg: {},         // real weights typed on the bag tiles, keyed kernel_id + ':' + bag no; prefill the weigh dialog
+        cover: null,        // get_nis_cover result (NIS on hand, weeks of cracking), or null
         timer: null
     };
 
@@ -276,21 +277,381 @@ var _siloAllocationGrid = (function () {
 
     // Weeks of NIS cover (MacView nisCover, round 4): NIS on hand / cracking per working day,
     // counted on the company calendar. Server-side so it matches everywhere (get_nis_cover).
-    function loadCover() {
-        var $c = $('#siloCover');
-        if (!$c.length || !dataFunctions.getNisCover) return;
-        safe(dataFunctions.getNisCover()).then(function (c) {
-            if (!isOk(c) || c.nis_kg == null) { $c.empty(); return; }
-            var h = '<i class="fas fa-calendar-week me-1" aria-hidden="true"></i><strong>' + esc(kg(c.nis_kg, 0)) + ' kg NIS on hand</strong>';
-            if (c.weeks != null) {
-                h += ' · about <strong>' + esc(Number(c.weeks).toFixed(1)) + ' weeks</strong> of cracking (to around ' + esc(fmtDay(c.until)) + ')' +
-                    ' at ' + esc(kg(c.kg_per_working_day, 0)) + ' kg a working day <span class="text-muted">(' + esc(c.basis || '') + '; weekends, holidays and shutdowns on the Calendar don’t count)</span>';
-                if (Number(c.weeks) < 4) h += ' <span class="badge bg-warning text-dark">Cover is getting short</span>';
-            } else {
-                h += ' <span class="text-muted">· set a daily cracking target (Kernel Pipeline Settings) or a cracking budget (Finance &gt; Budgets) to see weeks of cover</span>';
-            }
-            $c.html(h);
+    // ------------------------------------------------------------------
+    // MacView Stockholding (30 Nov 2026): tiles, location cards, Waiting to be placed, Drying silos
+    // grid and the store records table, drawn like MacView's storage view (stockVisual / dryPanel /
+    // waitingPanel). Storage-area bags come from grower_intake_bags.js (get_intake_bag_overview).
+    // ------------------------------------------------------------------
+
+    var MON = MONTHS;
+    var svgSeq = 0;
+
+    // "22 Apr 2027"
+    function fdate(d) {
+        var x = parseDateStr(String(d || '').slice(0, 10));
+        return isNaN(x.getTime()) ? '' : x.getDate() + ' ' + MON[x.getMonth()] + ' ' + x.getFullYear();
+    }
+
+    function daysSince(d) {
+        var x = parseDateStr(String(d || '').slice(0, 10));
+        if (isNaN(x.getTime())) { return null; }
+        return Math.max(0, Math.round((parseDateStr(todayStr()) - x) / 86400000));
+    }
+
+    function kshort(v) {
+        var n = Number(v) || 0;
+        return n >= 1000 ? (Math.round(n / 100) / 10) + 'k' : String(Math.round(n));
+    }
+
+    function fkg(v) { return kg(v) + ' kg'; }
+
+    // MacView siloSvg: a silo outline filled to its level, Cap / Ideal marks on the right.
+    // Fill: success at or above ideal, danger below ideal (warning in the small silo cells) or over
+    // capacity, tan when no levels are set.
+    function siloSvg(v, ideal, cap, compact) {
+        var W = 60, H = 112, top = 16, bottom = H - 2, fillH = bottom - (top + 12), IP = 0.7;
+        function pos(x) {
+            if (cap > 0 && ideal > 0 && cap > ideal) { return x <= ideal ? x / ideal * IP : Math.min(1, IP + (x - ideal) / (cap - ideal) * (1 - IP)); }
+            if (cap > 0) { return Math.min(1, x / cap); }
+            if (ideal > 0) { return Math.min(1, x / ideal * IP); }
+            return v > 0 ? 0.55 : 0;
+        }
+        var h = pos(v) * fillH, over = cap > 0 && v > cap, low = ideal > 0 && v < ideal && !(compact && !v);
+        var col = over ? 'var(--mac-danger)' : low ? (compact ? 'var(--mac-warning)' : 'var(--mac-danger)') : (ideal > 0 || cap > 0) ? 'var(--mac-success)' : 'var(--mac-tan)';
+        var shape = 'M5 ' + (top + 12) + ' Q5 ' + top + ' 30 ' + (top - 10) + ' Q55 ' + top + ' 55 ' + (top + 12) + ' L55 ' + (H - 6) + ' Q55 ' + bottom + ' 51 ' + bottom + ' L9 ' + bottom + ' Q5 ' + bottom + ' 5 ' + (H - 6) + ' Z';
+        var id = 'shsv' + (++svgSeq);
+        var pct = cap > 0 ? Math.round(v / cap * 100) : null, ty = bottom - 10;
+        function txt(fill, clip) {
+            return '<text x="30" y="' + ty + '" text-anchor="middle" fill="' + fill + '"' + (clip ? ' clip-path="url(#' + id + 't)"' : '') +
+                ' class="sh-svg-pct">' + (pct == null ? '–' : pct) + (pct == null ? '' : '<tspan dx="1" class="sh-svg-pctu">%</tspan>') + '</text>';
+        }
+        function mark(y, label, ly) {
+            return '<line x1="57" x2="66" y1="' + y + '" y2="' + y + '" class="sh-svg-mark"/><text x="69" y="' + ((ly == null ? y : ly) + 3.5) + '" class="sh-svg-lbl">' + label + '</text>';
+        }
+        var capY = bottom - fillH, iy = ideal > 0 ? bottom - pos(ideal) * fillH : 0;
+        var VW = compact ? 112 : 126;
+        var stroke = over || (low && !compact) ? 'var(--mac-danger)' : low ? 'var(--mac-warning)' : 'var(--mac-accent2)';
+        return '<svg class="silo-svg' + (compact ? ' ds-svg' : '') + '" viewBox="0 0 ' + VW + ' ' + H + '"' + (compact ? '' : ' width="126" height="' + H + '"') + ' aria-hidden="true">' +
+            '<clipPath id="' + id + '"><path d="' + shape + '"/></clipPath><clipPath id="' + id + 't"><rect x="0" y="' + (bottom - h) + '" width="' + W + '" height="' + Math.max(0, h) + '"/></clipPath>' +
+            '<g clip-path="url(#' + id + ')"><rect width="' + W + '" height="' + H + '" class="sh-svg-bg"/>' + txt('var(--mac-text)') +
+            '<rect y="' + (bottom - h) + '" width="' + W + '" height="' + h + '" fill="' + col + '"/>' +
+            (h > 0 ? '<rect y="' + (bottom - h) + '" width="' + (W / 2) + '" height="' + h + '" class="sh-svg-shine"/>' : '') + txt('var(--mac-bg)', true) + '</g>' +
+            '<path d="' + shape + '" fill="none" stroke="' + stroke + '" stroke-width="' + (over || low ? 2.2 : 1.5) + '"/>' +
+            (cap > 0 ? mark(capY, 'Cap ' + kshort(cap)) : '') +
+            (ideal > 0 ? mark(iy, 'Ideal ' + kshort(ideal), cap > 0 && Math.abs(iy - capY) < 11 ? capY + 11 : iy) : '') +
+            (!cap && !ideal ? '<text x="61" y="' + (capY + 3.5) + '" class="sh-svg-lbl">Cap –</text><text x="61" y="' + (capY + 27.5) + '" class="sh-svg-lbl">Ideal –</text>' : '') +
+            '</svg>';
+    }
+
+    // Bags of every batch by place, from grower_intake_bags.js.
+    function bagSnap() {
+        return (typeof _giBags !== 'undefined' && _giBags.snapshot) ? _giBags.snapshot() : { loaded: false, areas: [], batches: [], moves: [] };
+    }
+
+    // Items per place: { code: [{ b, kg, bags:[no], days }] } (areas by code, '' = not placed yet).
+    function itemsByArea(snap) {
+        var out = {};
+        snap.batches.forEach(function (b) {
+            var per = {};
+            b.bags.forEach(function (x) {
+                var l = x.loc || '';
+                if (l === 'cracked' || l.indexOf('silo:') === 0) { return; }
+                (per[l] = per[l] || { kg: 0, bags: [] });
+                per[l].kg += Number(x.kg) || 0;
+                per[l].bags.push(x.no);
+            });
+            Object.keys(per).forEach(function (l) {
+                (out[l] = out[l] || []).push({ b: b, kg: per[l].kg, bags: per[l].bags, days: daysSince(b.received_date) });
+            });
         });
+        Object.keys(out).forEach(function (l) {
+            out[l].sort(function (a, c) { return String(a.b.received_date || '').localeCompare(String(c.b.received_date || '')); });
+        });
+        return out;
+    }
+
+    function siloItems() {
+        var out = [];
+        (state.overview || []).forEach(function (s) {
+            (s.contents || []).forEach(function (c) {
+                var b = (state.batches || []).filter(function (x) { return String(x.kernel_id) === String(c.kernel_id); })[0];
+                out.push({ silo: s.silo_number, kernel_id: c.kernel_id, batch_number: c.batch_number, grower: supplierOf(c), kg: Number(c.kg) || 0,
+                    bags: c.bags || [], received_date: b ? b.received_date : null });
+            });
+        });
+        return out;
+    }
+
+    function loadCover() {
+        if (!dataFunctions.getNisCover) { state.cover = null; renderTiles(); return; }
+        safe(dataFunctions.getNisCover()).then(function (c) {
+            state.cover = (isOk(c) && c.nis_kg != null) ? c : null;
+            renderTiles();
+        });
+    }
+
+    function chip(lab, val, sub, cls) {
+        return '<div class="stchip ' + (cls || '') + '"><span>' + esc(lab) + '</span><b>' + esc(val) + '</b>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>';
+    }
+
+    // MacView stchips: Total on hand, NIS will last, Waiting to be placed, Drying silos in use, Oldest batch.
+    function renderTiles() {
+        var $t = $('#shTiles');
+        if (!$t.length) { return; }
+        var snap = bagSnap(), by = itemsByArea(snap), tot = 0, bset = {}, bags = 0, oldest = null;
+        Object.keys(by).forEach(function (l) {
+            if (l === '') { return; }
+            by[l].forEach(function (it) { tot += it.kg; bset[it.b.kernel_id] = 1; bags += it.bags.length; if (it.b.received_date && (!oldest || it.b.received_date < oldest)) { oldest = it.b.received_date; } });
+        });
+        siloItems().forEach(function (it) { tot += it.kg; bset[it.kernel_id] = 1; bags += it.bags.length; if (it.received_date && (!oldest || it.received_date < oldest)) { oldest = it.received_date; } });
+        var nb = Object.keys(bset).length;
+        var h = chip('Total on hand', fkg(tot), nb + (nb === 1 ? ' batch' : ' batches') + (bags ? ' · ' + bags + ' bags' : ''), 'grand');
+        var c = state.cover;
+        if (c && c.weeks != null) {
+            var wk = Number(c.weeks);
+            h += chip('NIS will last', wk.toFixed(1) + ' weeks', 'until about ' + fdate(c.until) + ' · ' + (c.working_days != null ? Number(c.working_days).toFixed(1) + ' working days at ' : '') + kg(c.kg_per_working_day, 0) + ' kg/day',
+                'cover ' + (wk < 2 ? 'badc' : wk < 4 ? 'warnc' : 'goodc'));
+        } else {
+            h += chip('NIS will last', '–', c ? 'Set a daily cracking target (Kernel Pipeline Settings) or a cracking budget' : 'Not available', 'cover');
+        }
+        var wait = waitingRows(snap);
+        var wKg = wait.reduce(function (s, r) { return s + r.kg; }, 0);
+        h += chip('Waiting to be placed', fkg(wKg), wait.length + (wait.length === 1 ? ' batch' : ' batches'), wait.length ? 'warnc' : '');
+        var silos = state.overview || [];
+        var used = silos.filter(function (s) { return Number(s.filled_kg) > 0; }).length;
+        h += chip('Drying silos in use', used + ' of ' + silos.length, '');
+        if (oldest) { h += chip('Oldest batch', daysSince(oldest) + ' days', fdate(oldest)); }
+        $t.html(h);
+    }
+
+    // One location card (MacView stockVisual card()).
+    function locCard(name, items, lv, opts) {
+        var v = items.reduce(function (s, x) { return s + x.kg; }, 0), ideal = Number(lv.ideal) || 0, cap = Number(lv.cap) || 0;
+        var over = cap > 0 && v > cap, low = ideal > 0 && v < ideal;
+        var stt = over ? '<div class="silo-st bad">Over capacity by ' + esc(fkg(v - cap)) + '</div>'
+            : low ? '<div class="silo-st bad">' + esc(fkg(ideal - v)) + ' below ideal</div>'
+            : ideal > 0 ? '<div class="silo-st good">At or above ideal</div>' : '';
+        var nb = {}, nbags = 0;
+        items.forEach(function (x) { nb[x.key] = 1; nbags += x.bagsN || 0; });
+        var n = Object.keys(nb).length;
+        var list = items.length ? items.map(function (x) {
+            return '<li class="sb" data-sh-move="' + esc(opts.code == null ? '' : opts.code) + '" data-kernel="' + esc(x.key) + '" title="' + esc(x.title) + '">' +
+                '<div class="sb-top"><b class="mono">' + esc(x.label) + '</b><span class="sb-kg">' + esc(fkg(x.kg)) + '</span></div>' +
+                '<div class="sb-sub">' + x.subHtml + '</div></li>';
+        }).join('') : '<li class="sb-empty">No batches here' + (opts.canMove ? ' · place one here' : '') + '</li>';
+        return '<div class="silo-card"><div class="silo-head"><span class="silo-name">' + esc(name) + '</span>' + (opts.gear || '') + '</div>' +
+            '<div class="silo-unit">' + siloSvg(v, ideal, cap, false) + '<div class="silo-det"><div class="silo-val">' + esc(fkg(v)) + '</div>' +
+            '<div class="silo-sub">' + n + (n === 1 ? ' batch' : ' batches') + (nbags ? ' · ' + nbags + ' bags' : '') + '</div>' + stt + '</div></div>' +
+            '<ul class="silo-batches">' + list + '</ul></div>';
+    }
+
+    function renderLocations() {
+        var $l = $('#shLocations');
+        if (!$l.length) { return; }
+        var snap = bagSnap(), by = itemsByArea(snap), mv = typeof _giBags !== 'undefined' && _giBags.canMove && _giBags.canMove();
+        var silos = state.overview || [], cap = 0, ideal = 0;
+        silos.forEach(function (s) { cap += Number(s.capacity_kg) || 0; ideal += Number(s.ideal_kg) || 0; });
+        var sitems = siloItems().sort(function (a, b) { return Number(a.silo) - Number(b.silo); }).map(function (x) {
+            var d = daysSince(x.received_date);
+            return { key: x.kernel_id, label: macBatchNo.format(x.batch_number || ''), kg: x.kg, bagsN: x.bags.length,
+                title: macBatchNo.format(x.batch_number || '') + ' · ' + (x.grower || ''),
+                subHtml: '<b class="sb-silo">Silo ' + esc(x.silo) + '</b> · ' + esc(x.grower || '') + (x.bags.length ? ' · ' + x.bags.length + (x.bags.length === 1 ? ' bag' : ' bags') : '') + (d != null ? ' · ' + d + 'd' : '') };
+        });
+        var h = locCard('Drying Silos', sitems, { ideal: ideal, cap: cap }, { code: 'silos',
+            gear: '<button type="button" class="silo-gear sh-dryjump" title="See each silo below">&darr;</button>' });
+        snap.areas.forEach(function (a) {
+            var its = (by[a.code] || []).map(function (x) {
+                var total = x.b.bags.length;
+                return { key: x.b.kernel_id, label: macBatchNo.format(x.b.batch_number || ''), kg: x.kg, bagsN: x.bags.length,
+                    title: macBatchNo.format(x.b.batch_number || '') + ' · ' + (x.b.grower_name || '') + (mv ? '\nClick to move it' : ''),
+                    subHtml: esc(x.b.grower_name || '') + ' · ' + x.bags.length + (x.bags.length === 1 ? ' bag' : ' bags') + (x.bags.length < total ? ' of ' + total : '') + (x.days != null ? ' · ' + x.days + 'd' : '') };
+            });
+            h += locCard(a.label, its, { ideal: 0, cap: Number(a.capacity_kg) || 0 }, { code: a.code, canMove: mv,
+                gear: '<button type="button" class="silo-gear sh-areagear" title="Capacity for ' + esc(a.label) + ' (Kernel Pipeline Settings)"><i class="fas fa-gear" aria-hidden="true"></i></button>' });
+        });
+        $l.html(h);
+    }
+
+    // Batches with bags not placed anywhere yet, oldest first (MacView waitingPanel).
+    function waitingRows(snap) {
+        var by = itemsByArea(snap || bagSnap());
+        return (by[''] || []).map(function (x) {
+            return { b: x.b, kg: x.kg, bags: x.bags.length, days: x.days };
+        });
+    }
+
+    function renderWaiting() {
+        var $w = $('#shWaitCard');
+        if (!$w.length) { return; }
+        var snap = bagSnap(), rows = waitingRows(snap), shut = !!state.waitShut;
+        var mv = typeof _giBags !== 'undefined' && _giBags.canMove && _giBags.canMove();
+        var bags = rows.reduce(function (s, r) { return s + r.bags; }, 0), tkg = rows.reduce(function (s, r) { return s + r.kg; }, 0);
+        var h = '<div class="exphead"><button type="button" class="exptog" id="shWaitToggle" aria-expanded="' + !shut + '">' + (shut ? '&#9656;' : '&#9662;') + ' <b>Waiting to be placed</b></button>' +
+            '<span class="muted">' + (rows.length ? rows.length + (rows.length > 1 ? ' batches' : ' batch') + ' · ' + bags + ' bags · ' + esc(fkg(tkg)) : 'Nothing waiting') + '</span></div>';
+        if (!shut) {
+            if (rows.length) {
+                h += '<div class="tablewrap"><table class="table exptable mb-0"><thead><tr><th>Batch #</th><th>Job</th><th>Supplier</th><th>Received</th><th class="text-end">Bags</th><th class="text-end">kg</th><th></th></tr></thead><tbody>' +
+                    rows.map(function (r) {
+                        return '<tr><td><span class="mac-codelink">' + esc(macBatchNo.format(r.b.batch_number || '')) + '</span></td><td>–</td><td>' + esc(r.b.grower_name || '') + '</td>' +
+                            '<td>' + esc(fdate(r.b.received_date)) + (r.days >= 2 ? ' <span class="mac-pill mac-pill-warning">' + r.days + ' days</span>' : '') + '</td>' +
+                            '<td class="text-end">' + esc(r.bags) + '</td><td class="text-end">' + esc(kg(r.kg)) + '</td>' +
+                            '<td class="text-end">' + (mv ? '<button type="button" class="btn btn-sm btn-primary sh-place" data-kernel="' + esc(r.b.kernel_id) + '">Place &#9656;</button>' : '') + '</td></tr>';
+                    }).join('') + '</tbody></table></div>';
+            } else {
+                h += '<div class="muted sh-pad">New deliveries appear here until their bags are placed in a silo, bin or store.</div>';
+            }
+        }
+        $w.html(h);
+    }
+
+    // Open silo / Stop / + Add bags (Allocate bags) / Place: all go through our existing flows.
+    function openAllocate(kernelId, siloNo) {
+        if (kernelId && String(kernelId) !== String(state.batchId)) {
+            state.batchId = kernelId;
+            state.tally = null;
+            loadTally().then(renderTally);
+        }
+        state.allocOpen = true;
+        renderAllocate();
+        applyAllocOpen();
+        if (siloNo != null) {
+            var $s = $('#siloAllocSilo');
+            if ($s.find('option[value="' + Number(siloNo) + '"]:not(:disabled)').length) { $s.val(String(Number(siloNo))); }
+        }
+        showModal('shAllocModal');
+    }
+
+    function showModal(id) {
+        var el = document.getElementById(id);
+        if (!el || typeof bootstrap === 'undefined' || !bootstrap.Modal) { return; }
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    // ---- store records table (MacView "storage" table): one row per batch per place ----
+
+    // Financial year runs April to March: Nov 2026 is YE2027 Q3.
+    function fyLabel(ym) {
+        var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+        var ye = m >= 4 ? y + 1 : y, q = Math.floor(((m + 8) % 12) / 3) + 1;
+        return 'YE' + ye + ' Q' + q;
+    }
+
+    function recordRows() {
+        var snap = bagSnap(), rows = [];
+        var moistById = state.moistById || {};
+        snap.batches.forEach(function (b) {
+            var per = {};
+            b.bags.forEach(function (x) {
+                var l = x.loc || '';
+                if (!l) { return; }
+                var key = l === 'cracked' ? 'cracked' : l;
+                (per[key] = per[key] || { kg: 0, n: 0 });
+                per[key].kg += Number(x.kg) || 0;
+                per[key].n++;
+            });
+            Object.keys(per).forEach(function (l) {
+                var place = l === 'cracked' ? 'Cracked' : l.indexOf('silo:') === 0 ? 'Silo ' + l.slice(5) : (_giBags.areaLabel ? _giBags.areaLabel(l) : l);
+                rows.push({ kernel_id: b.kernel_id, code: l, lot: b.batch_number || '', grower: b.grower_name || '', location: place, kg: per[l].kg, bags: per[l].n,
+                    date: String(b.received_date || '').slice(0, 10), moist: moistById[b.kernel_id] != null ? moistById[b.kernel_id] : null,
+                    released: l === 'cracked', days: daysSince(b.received_date) });
+            });
+        });
+        return rows;
+    }
+
+    function renderRecords() {
+        var $b = $('#shRecBody');
+        if (!$b.length) { return; }
+        var yr = String($('#shRecYear').val() || 'all'), q = String($('#shRecSearch').val() || '').trim().toLowerCase();
+        var all = recordRows();
+        var years = {};
+        all.forEach(function (r) { if (r.date) { years[r.date.slice(0, 4)] = 1; } });
+        var $y = $('#shRecYear');
+        var want = ['all'].concat(Object.keys(years).sort().reverse());
+        if ($y.find('option').length !== want.length) {
+            $y.html(want.map(function (y) { return '<option value="' + esc(y) + '"' + (y === yr ? ' selected' : '') + '>' + (y === 'all' ? 'All years' : esc(y)) + '</option>'; }).join(''));
+        }
+        var rows = all.filter(function (r) {
+            if (yr !== 'all' && r.date.slice(0, 4) !== yr) { return false; }
+            if (!q) { return true; }
+            return (r.lot + ' ' + macBatchNo.format(r.lot) + ' ' + r.grower + ' ' + r.location).toLowerCase().indexOf(q) >= 0;
+        });
+        var dir = state.recAsc ? 1 : -1;
+        rows.sort(function (a, b) { return (a.date < b.date ? -1 : a.date > b.date ? 1 : a.lot.localeCompare(b.lot)) * dir; });
+        var inStore = rows.filter(function (r) { return !r.released; });
+        var locs = {};
+        inStore.forEach(function (r) { locs[r.location] = 1; });
+        $('#shRecTot').html('<span>Lots in store: <b>' + esc(Object.keys(inStore.reduce(function (o, r) { o[r.kernel_id] = 1; return o; }, {})).length) + '</b></span>' +
+            '<span>kg in store: <b>' + esc(fkg(inStore.reduce(function (s, r) { return s + r.kg; }, 0))) + '</b></span>' +
+            '<span>Locations in use: <b>' + esc(Object.keys(locs).length) + '</b></span>');
+        $('#shRecSortArrow').html(state.recAsc ? '&#9652;' : '&#9662;');
+        if (!rows.length) { $b.html('<tr><td colspan="11" class="text-muted text-center">Nothing in store matches.</td></tr>'); return; }
+        var mv = typeof _giBags !== 'undefined' && _giBags.canMove && _giBags.canMove();
+        var h = '', cur = null;
+        rows.forEach(function (r) {
+            var ym = r.date ? r.date.slice(0, 7) : '';
+            if (ym !== cur) {
+                cur = ym;
+                var g = rows.filter(function (x) { return (x.date ? x.date.slice(0, 7) : '') === ym; });
+                var label = ym ? parseDateStr(ym + '-01').toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }) : 'No date';
+                h += '<tr class="mrow"><td><b>' + esc(label) + '</b>' + (ym ? '<span>' + esc(fyLabel(ym)) + '</span>' : '') + '</td><td></td><td></td>' +
+                    '<td class="text-end">' + esc(kg(g.reduce(function (s, x) { return s + x.kg; }, 0))) + '</td><td colspan="7"></td></tr>';
+            }
+            var editable = mv && !r.released && r.code.indexOf('silo:') !== 0;
+            h += '<tr><td class="mono">–</td><td><span class="mac-codelink">' + esc(macBatchNo.format(r.lot)) + '</span></td><td>' + esc(r.location) + '</td>' +
+                '<td class="text-end">' + esc(kg(r.kg)) + '</td><td>' + esc(fdate(r.date)) + '</td>' +
+                '<td class="text-end">' + (r.moist == null ? '–' : esc(Number(r.moist).toFixed(2))) + '</td>' +
+                '<td>–</td><td class="text-end">–</td><td class="text-end">' + (r.days == null ? '–' : esc(r.days)) + '</td>' +
+                '<td>' + (r.released ? '<span class="mac-pill mac-pill-neutral">Released</span>' : '<span class="mac-pill mac-pill-success">In store</span>') + '</td>' +
+                '<td class="text-end">' + (editable ? '<button type="button" class="btn btn-link btn-sm sh-rec-edit" data-code="' + esc(r.code) + '" data-kernel="' + esc(r.kernel_id) + '">Edit</button>' : '') + '</td></tr>';
+        });
+        $b.html(h);
+    }
+
+    // Moisture in, per batch: the intake moisture result (get_supplier_performance), loaded once.
+    function loadMoisture() {
+        if (state.moistLoaded || !dataFunctions.getSupplierPerformance) { return; }
+        state.moistLoaded = true;
+        var snap = bagSnap(), from = null;
+        snap.batches.forEach(function (b) { var d = String(b.received_date || '').slice(0, 10); if (d && (!from || d < from)) { from = d; } });
+        if (!from) { state.moistLoaded = false; return; }
+        dataFunctions.getSupplierPerformance(from, todayStr()).then(function (r) {
+            var byBatch = {};
+            (r && Array.isArray(r.deliveries) ? r.deliveries : []).forEach(function (d) {
+                var k = String(d.batch || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                if (k && d.moisture != null && byBatch[k] == null) { byBatch[k] = Number(d.moisture); }
+            });
+            var m = {};
+            bagSnap().batches.forEach(function (b) {
+                var k = String(b.batch_number || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                if (byBatch[k] != null) { m[b.kernel_id] = byBatch[k]; }
+            });
+            state.moistById = m;
+            renderRecords();
+        }, function () { /* moisture stays a dash */ });
+    }
+
+    // Stores, waiting list and records after the bags (re)load.
+    function renderBags() {
+        renderTiles();
+        renderLocations();
+        renderWaiting();
+        renderRecords();
+        if (typeof _giBags !== 'undefined' && _giBags.renderMoves) { _giBags.renderMoves(); }
+        loadMoisture();
+    }
+
+    // CSV: the store records shown (MacView Download CSV), then the silos.
+    function exportCsv() {
+        var rows = recordRows().map(function (r) {
+            return { lot: macBatchNo.format(r.lot), grower: r.grower, location: r.location, kg: Math.round(r.kg * 100) / 100, bags: r.bags,
+                date: r.date, moist: r.moist == null ? '' : r.moist, days: r.days == null ? '' : r.days, status: r.released ? 'Released' : 'In store' };
+        });
+        if (typeof exportUtils === 'undefined' || !exportUtils.exportToCSV) { Swal.fire('Error', 'Export utility not available', 'error'); return; }
+        exportUtils.exportToCSV(rows, 'stockholding', [
+            { key: 'lot', label: 'Lot' }, { key: 'grower', label: 'Supplier' }, { key: 'location', label: 'Location' }, { key: 'kg', label: 'kg' },
+            { key: 'bags', label: 'Bags' }, { key: 'date', label: 'Date in' }, { key: 'moist', label: 'Moist. in %' }, { key: 'days', label: 'Days' }, { key: 'status', label: 'Status' }
+        ]);
     }
 
     // Ideal level (MacView DRY().ideal, round 4): Ready between ideal and capacity.
@@ -407,6 +768,8 @@ var _siloAllocationGrid = (function () {
     // ------------------------------------------------------------------
 
     function render() {
+        renderTiles();
+        renderLocations();
         renderAllocate();
         renderTally();
         renderSilos();
@@ -633,89 +996,63 @@ var _siloAllocationGrid = (function () {
         $body.html(h);
     }
 
+    // Drying silos card (MacView dryPanel): totals line, then one cell per silo with its tank,
+    // Open silo / Cracking timer + Stop + Opened by mistake, + Add bags and the batches in it.
+    // Clicking a batch in a silo highlights every silo that batch is in (our "Show a batch").
     function renderSilos() {
         var $grid = $('#siloGrid');
-        var $chips = $('#siloBatchChips').empty();
-        var $spread = $('#siloBatchSpread').empty();
         if (state.overview === null) {
             $grid.html('<div class="text-muted">Unavailable until Silo Allocation is set up.</div>');
+            $('#shDrySub, #shDryTot').empty();
             return;
         }
         var spread = batchSpread();
-        var keys = Object.keys(spread).sort(function (a, b) {
-            return String(spread[a].batch_number).localeCompare(String(spread[b].batch_number));
-        });
         if (state.pickedKernel && !spread[state.pickedKernel]) { state.pickedKernel = null; }
         var picked = state.pickedKernel;
-
-        // "Show a batch": one chip per batch sitting in a silo, plus "All silos".
-        if (keys.length) {
-            var ch = '<span class="small fw-semibold text-muted">Show a batch:</span>' +
-                '<button type="button" class="silo-batch-chip' + (picked ? '' : ' is-active') +
-                '" data-kernel="" aria-pressed="' + (picked ? 'false' : 'true') + '">All silos</button>';
-            keys.forEach(function (k) {
-                var b = spread[k], on = picked === k;
-                ch += '<button type="button" class="silo-batch-chip' + (on ? ' is-active' : '') + '" data-kernel="' +
-                    esc(k) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-                    esc(macBatchNo.format(b.batch_number) + (b.supplier ? ' · ' + b.supplier : '') + ' (' + b.silos.length + ')') + '</button>';
-            });
-            $chips.html(ch);
-        }
-        if (picked) {
-            var p = spread[picked];
-            $spread.html('<div class="silo-batch-spread"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>' +
-                '<strong>' + esc(macBatchNo.format(p.batch_number) + (p.supplier ? ' (' + p.supplier + ')' : '')) + '</strong>' +
-                '<span>is in ' + esc(p.silos.length) + ' silo' + (p.silos.length === 1 ? '' : 's') + ': <strong>' +
-                esc(p.silos.join(', ')) + '</strong></span>' +
-                '<span class="text-muted">· ' + esc(kg(p.kg, 0)) + ' kg still in silos</span></div>');
-        }
-
+        var silos = state.overview, n = silos.length, capEach = n ? Number(silos[0].capacity_kg || 0) : 0, idealEach = n ? Number(silos[0].ideal_kg || 0) : 0;
+        var same = silos.every(function (s) { return Number(s.capacity_kg || 0) === capEach && Number(s.ideal_kg || 0) === idealEach; });
+        $('#shDrySub').text(n + ' silos' + (same ? (idealEach ? ' · ideal ' + fkg(idealEach) : '') + ' · capacity ' + fkg(capEach) + ' each' : ' · ideal and capacity per silo'));
+        var tot = 0, ready = 0, empty = 0, over = 0, space = 0, cracking = 0;
+        silos.forEach(function (s) {
+            var cap = Number(s.capacity_kg || 0), f = Number(s.filled_kg || 0), ideal = Number(s.ideal_kg || 0);
+            tot += f;
+            if (!f) { empty++; }
+            if (f > 0 && f >= ideal && (!cap || f <= cap)) { ready++; }
+            if (cap > 0 && f > cap) { over++; }
+            space += Math.max(0, cap - f);
+            if (s.open_run) { cracking++; }
+        });
+        $('#shDryTot').html('<span><b>' + esc(fkg(tot)) + '</b> in the silos</span><span><b class="good">' + ready + '</b> ready (at ideal or more)</span>' +
+            '<span><b>' + empty + '</b> empty</span>' + (cracking ? '<span><b class="good">' + cracking + '</b> cracking now</span>' : '') +
+            (over ? '<span><b class="bad">' + over + '</b> over capacity</span>' : '') + '<span><b>' + esc(fkg(space)) + '</b> space left</span>' +
+            (picked ? '<span class="sh-picked">Showing ' + esc(macBatchNo.format(spread[picked].batch_number)) + ' · in ' + spread[picked].silos.length +
+                (spread[picked].silos.length === 1 ? ' silo' : ' silos') + ' <button type="button" class="btn btn-link btn-sm p-0 silo-batch-chip" data-kernel="">Show all</button></span>' : ''));
         var h = '';
-        state.overview.forEach(function (s) {
-            var cap = Number(s.capacity_kg || 0), filled = Number(s.filled_kg || 0);
-            // pct is the real fill and can pass 100% (overfilled silo); the tank drawing stops at the top.
-            var pct = cap > 0 ? filled / cap * 100 : 0;
-            var tier = siloTier(filled, cap);
+        silos.forEach(function (s) {
+            var cap = Number(s.capacity_kg || 0), v = Number(s.filled_kg || 0), ideal = Number(s.ideal_kg || 0);
             var open = s.open_run || null;
-            var ideal = Number(s.ideal_kg || 0);
-            var ist = idealStatus(filled, ideal, cap);
-            var pill = open ? '<span class="badge bg-success">Cracking</span>'
-                : ist ? '<span class="silo-pill silo-ideal-' + ist.cls + '">' + esc(ist.text) + '</span>'
-                : '<span class="silo-pill">' + SILO_TIER_LABEL[tier] + '</span>';
-            var idealMark = (ideal > 0 && cap > 0) ? '<div class="silo-ideal-line" style="bottom:' + Math.min(100, ideal / cap * 100).toFixed(1) + '%" title="Ideal ' + esc(kg(ideal, 0)) + ' kg"></div>' : '';
-            var mine = false;
-            var contents = (s.contents || []).map(function (c) {
-                var k = String(c.kernel_id), others = spread[k] ? spread[k].silos.length - 1 : 0;
-                var supplier = supplierOf(c);
-                if (picked === k) { mine = true; }
-                return '<button type="button" class="silo-batch-btn" data-kernel="' + esc(k) + '">' +
-                    (supplier ? '<span class="silo-supplier">' + esc(supplier) + '</span>' : '') +
-                    '<span class="silo-meta">' + esc(macBatchNo.format(c.batch_number)) +
-                    ((c.bags && c.bags.length) ? ' (bags ' + esc(c.bags.join(', ')) + ')' : '') + '</span>' +
-                    '<span class="silo-spread">' + (others > 0
-                        ? 'Also in ' + esc(others) + ' other silo' + (others === 1 ? '' : 's')
-                        : 'Only in this silo') + '</span></button>';
-            }).join('') || '<div class="silo-meta">&mdash;</div>';
-            var focus = picked ? (mine ? ' is-picked' : ' is-dimmed') : '';
-            h += '<div class="silo-card silo-tier-' + tier + (open ? ' silo-open' : '') + focus + '">' +
-                '<div class="silo-card-head"><span>Silo ' + esc(s.silo_number) + '</span>' + pill + '</div>' +
-                '<div class="silo-tank" role="img" aria-label="Silo ' + esc(s.silo_number) + ' ' + Math.round(pct) + ' percent full">' +
-                '<div class="silo-level" style="height:' + Math.min(100, pct).toFixed(1) + '%"></div>' +
-                idealMark +
-                '<div class="silo-pct">' + Math.round(pct) + '%</div></div>' +
-                '<div class="silo-meta">' + esc(kg(filled, 0)) + ' / ' + esc(kg(cap, 0)) + ' kg' + (ideal > 0 ? ' · ideal ' + esc(kg(ideal, 0)) : '') + '</div>' +
-                '<div>' + contents + '</div>';
-            if (open) {
-                h += '<div class="silo-timer" data-opened="' + esc(open.opened_at) + '">00:00:00</div>' +
-                    '<button type="button" class="btn btn-primary btn-sm silo-close" data-silo="' +
-                    esc(s.silo_number) + '">Stop cracking ■</button>' +
-                    '<button type="button" class="btn btn-link btn-sm silo-cancel-open" data-silo="' +
-                    esc(s.silo_number) + '">Opened by mistake</button>';
-            } else if (filled > 0) {
-                h += '<button type="button" class="btn btn-outline-secondary btn-sm silo-open-btn" data-silo="' +
-                    esc(s.silo_number) + '">Open silo ▶</button>';
-            }
-            h += '</div>';
+            var st = !v ? '<span class="ds-st muted">Empty</span>'
+                : cap > 0 && v > cap ? '<span class="ds-st bad">Over by ' + esc(kg(v - cap)) + ' kg</span>'
+                : v < ideal ? '<span class="ds-st warn">' + esc(kg(ideal - v)) + ' kg to ideal</span>'
+                : '<span class="ds-st good">Ready</span>';
+            var mine = (s.contents || []).some(function (c) { return String(c.kernel_id) === picked; });
+            var run = open
+                ? '<div class="ds-run"><i></i>Cracking <span class="crk-timer silo-timer" data-opened="' + esc(open.opened_at) + '">00:00:00</span></div>' +
+                  '<button type="button" class="ds-stop silo-close" data-silo="' + esc(s.silo_number) + '">&#9632; Stop</button>' +
+                  '<button type="button" class="ds-undo silo-cancel-open" data-silo="' + esc(s.silo_number) + '" title="Opened by mistake – remove this opening">&#8630; Opened by mistake</button>'
+                : (v > 0 ? '<button type="button" class="ds-open silo-open-btn" data-silo="' + esc(s.silo_number) + '">&#9654; Open silo</button>' : '');
+            var items = (s.contents || []).map(function (c) {
+                var bits = [];
+                if ((s.contents || []).length > 1) { bits.push(kg(c.kg) + ' kg'); }
+                if (c.bags && c.bags.length) { bits.push((c.bags.length > 1 ? 'bags ' : 'bag ') + c.bags.join(', ')); }
+                return '<li class="sb silo-batch-btn" data-kernel="' + esc(c.kernel_id) + '" title="' + esc(macBatchNo.format(c.batch_number) + ' · ' + supplierOf(c) + ' · ' + kg(c.kg) + ' kg') + '">' +
+                    '<b class="mono">' + esc(macBatchNo.format(c.batch_number)) + '</b><span>' + esc(bits.join(' · ')) + '</span></li>';
+            }).join('');
+            h += '<div class="dsilo' + (v ? '' : ' empty') + (open ? ' cracking' : '') + (picked ? (mine ? ' is-picked' : ' is-dimmed') : '') + '">' +
+                '<div class="ds-n">Silo ' + esc(s.silo_number) + '</div>' + run +
+                '<button type="button" class="ds-add sh-addbags" data-silo="' + esc(s.silo_number) + '" title="Add bags to Silo ' + esc(s.silo_number) + '">+ Add bags</button>' +
+                siloSvg(v, ideal, cap, true) + (v ? '<div class="ds-kg">' + esc(fkg(v)) + '</div>' : '') + st +
+                '<ul class="ds-b">' + items + '</ul></div>';
         });
         $grid.html(h || '<div class="text-muted">No silos configured.</div>');
     }
@@ -1604,7 +1941,28 @@ var _siloAllocationGrid = (function () {
             .on('click.siloAlloc', '.silo-close', function () { closeSiloNow(Number($(this).data('silo'))); })
             .on('click.siloAlloc', '.silo-cancel-open', function () { cancelOpen(Number($(this).data('silo'))); })
             .on('click.siloAlloc', '.silo-edit-times', function (e) { e.preventDefault(); editTimes($(this).attr('data-run')); })
-            .on('click.siloAlloc', '#siloRefreshBtn', function () { load(); })
+            .on('click.siloAlloc', '#siloRefreshBtn', function () { load(); if (typeof _giBags !== 'undefined') { _giBags.load(); } })
+            .on('click.siloAlloc', '.sh-place', function () { if (_giBags.placeDialog) { _giBags.placeDialog('', $(this).attr('data-kernel')); } })
+            .on('click.siloAlloc', '.sh-addbags', function () { openAllocate(null, Number($(this).attr('data-silo'))); })
+            .on('click.siloAlloc', '#siloAllocateBtn', function () { openAllocate(null); })
+            .on('click.siloAlloc', '#shCrackBtn', function () { showModal('shCrackModal'); })
+            .on('click.siloAlloc', '#siloCsvBtn', exportCsv)
+            .on('click.siloAlloc', '#shWaitToggle', function () { state.waitShut = !state.waitShut; renderWaiting(); })
+            .on('click.siloAlloc', '[data-sh-move]', function () {
+                var code = String($(this).attr('data-sh-move') || '');
+                if (code === 'silos') { $(this).closest('.silo-card').find('.sh-dryjump').trigger('click'); return; }
+                if (_giBags.placeDialog) { _giBags.placeDialog(code, $(this).attr('data-kernel')); }
+            })
+            .on('click.siloAlloc', '.sh-areagear', function () {
+                if (typeof _appRouter !== 'undefined' && _appRouter.routeTo) { _appRouter.routeTo('kernel-pipeline-settings', true); }
+            })
+            .on('click.siloAlloc', '.sh-rec-edit', function () { if (_giBags.placeDialog) { _giBags.placeDialog($(this).attr('data-code'), $(this).attr('data-kernel')); } })
+            .on('input.siloAlloc change.siloAlloc', '#shRecSearch, #shRecYear', renderRecords)
+            .on('click.siloAlloc', '#shRecSort', function () { state.recAsc = !state.recAsc; renderRecords(); })
+            .on('click.siloAlloc', '.sh-dryjump', function () {
+                var el = document.getElementById('drypanel');
+                if (el && el.scrollIntoView) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            })
             .on('click.siloAlloc', '.silo-period-mode', function () {
                 var m = $(this).attr('data-mode');
                 state.period.mode = m === 'day' || m === 'month' ? m : 'week';
@@ -1724,11 +2082,23 @@ var _siloAllocationGrid = (function () {
             state.pickedKernel = null;
             state.period = { mode: 'week', anchor: todayStr() };
             state.periodRuns = null;
-            state.allocOpen = readAllocOpen();
+            state.allocOpen = true;   // Allocate bags lives in a dialog now (+ Add bags / + New storage record)
+            state.moistLoaded = false;
+            state.waitShut = false;
             bindEvents();
             applyAllocOpen();
             initActivityCalendar();
             load();
+            // Storage areas (moved here from Receiving, 30 Nov 2026): grower_intake_bags.js draws them as tanks.
+            var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('silo-allocation-grid') : null;
+            if (typeof _giBags !== 'undefined') {
+                _giBags.init();
+                if (_giBags.setOnLoad) { _giBags.setOnLoad(function () { if (document.getElementById('siloAllocationModule')) { renderBags(); } }); }
+                _giBags.load();
+                if (handoff && (handoff.placeBags || handoff.storage) && _giBags.openStorage) {
+                    _giBags.openStorage({ placeBags: !!handoff.placeBags, storage: true });
+                }
+            }
         },
         destroy: stopTicker
     };

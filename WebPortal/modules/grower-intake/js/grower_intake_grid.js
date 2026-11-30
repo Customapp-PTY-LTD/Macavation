@@ -128,9 +128,9 @@ var _growerIntakeGrid = function () {
                     scope.bookIn(handoff.bookInProcurementId);
                 });
             }
-            // My Day "Place them" / Silos screen link: open on the Storage areas list (grower_intake_bags.js).
-            if (handoff && (handoff.placeBags || handoff.storage) && typeof _giBags !== 'undefined' && _giBags.openStorage) {
-                _giBags.openStorage({ placeBags: !!handoff.placeBags, storage: true });
+            // Storage areas moved to Stockholding (30 Nov 2026): an old "Place them" link goes there.
+            if (handoff && (handoff.placeBags || handoff.storage) && typeof _appRouter !== 'undefined' && _appRouter.openWith) {
+                _appRouter.openWith('silo-allocation-grid', { placeBags: !!handoff.placeBags, storage: true });
             }
         },
 

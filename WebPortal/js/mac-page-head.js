@@ -20,7 +20,7 @@ var MacPageHead = (function () {
     var PAGES = {
         'batch-journey': [K, 'Batch overview', 'Every batch and the stage it is at. Search a batch, see its stages, or trace any code back to the supplier and on to the customer.'],
         'grower-intake-grid': [K, 'Receiving', 'Every nut-in-shell delivery into the kernel plant: supplier, bags and weight, transport, documents and where it is stored. Each delivery is a traceable batch.'],
-        'silo-allocation-grid': [K, 'Stockholding', 'Where each lot is held in the drying silos, how full each silo is, weeks of nuts on hand, and when each silo was cracked.'],
+        'silo-allocation-grid': [K, 'Stockholding', 'Where each lot is held (silos, drying bins, stores), moisture in and out, and when it was released to production.'],
         'kernel-production-grid': [K, 'Production', 'Cracking, washing, sorting and packing per batch, from ready to crack through to finished stock.'],
         'stock-management-kernel': [K, 'Finished goods', 'Kernel stock on hand by style and batch, with best-before, quality and value.'],
         'shell': [K, 'Shell', 'Shell is weighed bag by bag on the cracking sheet. It is a finished by-product and is sold per bag from here.'],

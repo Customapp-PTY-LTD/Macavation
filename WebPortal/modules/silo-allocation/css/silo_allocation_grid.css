@@ -431,3 +431,125 @@
 .silo-pill.silo-ideal-short { color: var(--mac-warning-text); }
 .silo-pill.silo-ideal-over { color: var(--mac-danger, var(--bs-danger)); }
 .silo-cover { line-height: 1.6; }
+
+/* ================================================================
+   Stockholding exactly like MacView's storage view (30 Nov 2026). Ported from MacView's own CSS
+   (stockvis / stchips / silos / silo-card / drycard / dsilos / waitcard / mrow) onto our tokens:
+   brand = --mac-green (the accent), brand2 = --mac-accent2, line = --mac-border.
+   ================================================================ */
+#siloAllocationModule .muted { color: var(--mac-text-secondary); }
+#siloAllocationModule .mono { font-family: var(--mac-font-mono); font-size: 12.5px; }
+.stockvis { margin-bottom: 16px; }
+.stchips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.stchip { display: flex; flex-direction: column; gap: 2px; background: var(--mac-panel); border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-accent2); border-radius: 14px; padding: 8px 14px; flex: 0 1 auto; }
+.stchip span { font-size: 11px; color: var(--mac-text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.stchip b { font-family: var(--mac-font-serif); font-weight: 400; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.stchip em { font-style: normal; font-size: 11.5px; color: var(--mac-text-secondary); }
+.stchip.grand { border-top-color: var(--mac-green); }
+.stchip.grand b { color: var(--mac-green); }
+.stchip.cover { max-width: 340px; }
+.stchip.goodc { border-top-color: var(--mac-success); }
+.stchip.goodc b { color: var(--mac-success); }
+.stchip.warnc { border-top-color: var(--mac-warning); }
+.stchip.warnc b { color: var(--mac-warning); }
+.stchip.badc { border-top-color: var(--mac-danger); }
+.stchip.badc b { color: var(--mac-danger); }
+
+.stockvis .silos { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+.stockvis .silo-card { position: relative; display: block; flex: 1 1 200px; min-width: 195px; max-width: 340px; background: var(--mac-panel); border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-green); border-radius: 16px; padding: 12px; }
+.stockvis .silo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.stockvis .silo-name { font-weight: 600; font-size: 15px; color: var(--mac-accent2); }
+.stockvis .silo-gear { border: 0; background: transparent; color: var(--mac-text-secondary); font-size: 15px; line-height: 1; padding: 3px 5px; border-radius: 6px; cursor: pointer; transition: transform .25s; }
+.stockvis .silo-gear:hover { color: var(--mac-accent2); transform: rotate(45deg); }
+.stockvis .silo-gear.sh-dryjump:hover { transform: none; }
+.stockvis .silo-unit { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.stockvis .silo-svg { flex: none; display: block; }
+.stockvis .silo-val { font-family: var(--mac-font-serif); font-size: 1.75rem; margin-top: 2px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stockvis .silo-sub { font-size: 13.5px; color: var(--mac-text-secondary); }
+.stockvis .silo-st { font-size: 13.5px; font-weight: 500; margin-top: 4px; }
+.stockvis .silo-st.bad { color: var(--mac-danger); }
+.stockvis .silo-st.good { color: var(--mac-success); }
+.stockvis .silo-batches { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--mac-border); max-height: 240px; overflow-y: auto; }
+.stockvis .silo-batches li.sb { padding: 5px 4px; border-bottom: 1px dashed var(--mac-border); border-radius: 4px; cursor: pointer; }
+.stockvis .silo-batches li.sb:last-child { border-bottom: 0; }
+.stockvis .silo-batches li.sb:hover { background: var(--mac-hover); }
+.stockvis .sb-top { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
+.stockvis .sb-top b { font-weight: 600; white-space: nowrap; }
+.stockvis .sb-kg { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stockvis .sb-sub { font-size: 11px; color: var(--mac-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stockvis .sb-silo { color: var(--mac-accent2); font-weight: 600; }
+.stockvis .silo-batches li.sb-empty { font-style: italic; color: var(--mac-text-secondary); font-size: 11px; padding: 6px; border: 1px dashed var(--mac-border); border-radius: 6px; text-align: center; }
+.stockvis .silo-legend { display: block; font-size: 11.5px; margin: 8px 0 0; color: var(--mac-text-secondary); }
+
+.sh-svg-pct { font-size: 20px; font-weight: 800; letter-spacing: -.8px; }
+.sh-svg-pctu { font-size: 10px; font-weight: 700; }
+.sh-svg-mark { stroke: var(--mac-text-secondary); stroke-width: 2; stroke-linecap: round; }
+.sh-svg-lbl { fill: var(--mac-text-secondary); font-size: 9.5px; }
+.sh-svg-bg { fill: var(--mac-border); opacity: .5; }
+.sh-svg-shine { fill: var(--mac-bag-on-dark); opacity: .07; }
+
+.stockvis .expcard { margin: 18px 0 20px; overflow: hidden; }
+.stockvis .waitcard { border-left: 3px solid var(--mac-warning); }
+.stockvis .exphead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; }
+.stockvis .exptog { all: unset; cursor: pointer; font-size: 15px; }
+.stockvis .exptog b { color: var(--mac-green); font-weight: 500; }
+.stockvis .exptable { font-size: 13px; font-variant-numeric: tabular-nums; }
+.stockvis .exptable td { white-space: nowrap; }
+.stockvis .sh-pad { padding: 10px 16px; }
+
+.stockvis .drycard { margin-top: 0; padding: 14px; position: relative; }
+.stockvis .dry-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.stockvis .dry-h h2 { margin: 0; font-size: 1.05rem; color: var(--mac-accent2); }
+.stockvis .dry-h h2 .muted { font-weight: 400; font-size: .85rem; }
+.stockvis .dry-sub { font-size: 12px; margin-top: 2px; }
+.stockvis .dry-tot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; font-size: 12.5px; color: var(--mac-text-secondary); }
+.stockvis .dry-tot b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
+.stockvis .dry-tot b.good { color: var(--mac-success); }
+.stockvis .dry-tot b.bad { color: var(--mac-danger); }
+.stockvis .dsilos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1300px) { .stockvis .dsilos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stockvis .dsilos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stockvis .silo-card { max-width: none; flex: 1 1 100%; } }
+.stockvis .dsilo { border: 1px solid var(--mac-border); border-radius: 12px; padding: 10px 10px 8px; text-align: center; background: var(--mac-surface-soft); display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; transition: opacity .15s; }
+.stockvis .dsilo.empty { opacity: .75; }
+.stockvis .dsilo.cracking { border-color: var(--mac-success); box-shadow: 0 0 0 1px var(--mac-success) inset; }
+.stockvis .dsilo.is-dimmed { opacity: .35; }
+.stockvis .dsilo.is-picked { border-color: var(--mac-green); box-shadow: 0 0 0 1px var(--mac-green) inset; }
+.stockvis .ds-n { font-size: 12px; font-weight: 600; color: var(--mac-accent2); }
+.stockvis .ds-svg { display: block; width: 112px; height: 112px; margin: 2px auto 0; order: 2; }
+.stockvis .ds-kg { font-family: var(--mac-font-serif); font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; order: 3; }
+.stockvis .ds-st { font-size: 10.5px; font-weight: 600; order: 4; }
+.stockvis .ds-st.good { color: var(--mac-success); }
+.stockvis .ds-st.warn { color: var(--mac-warning); }
+.stockvis .ds-st.bad { color: var(--mac-danger); }
+.stockvis .ds-run { font-size: 10.5px; font-weight: 700; color: var(--mac-success); display: flex; align-items: center; gap: 4px; order: 7; }
+.stockvis .ds-run i { width: 7px; height: 7px; border-radius: 50%; background: var(--mac-success); }
+.stockvis .ds-run .silo-timer { font-family: inherit; font-size: inherit; font-weight: 700; color: inherit; font-variant-numeric: tabular-nums; }
+.stockvis .ds-open, .stockvis .ds-stop { font: inherit; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; cursor: pointer; margin-top: 3px; order: 8; }
+.stockvis .ds-open { border: 1px solid var(--mac-success); background: var(--mac-success-light); color: var(--mac-success); }
+.stockvis .ds-stop { border: 1px solid var(--mac-danger); background: var(--mac-danger-light); color: var(--mac-danger); }
+.stockvis .ds-undo { font: inherit; font-size: 10px; font-weight: 600; border: 0; background: transparent; color: var(--mac-text-secondary); text-decoration: underline; cursor: pointer; margin-top: 2px; order: 8; }
+.stockvis .ds-b { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; order: 10; }
+.stockvis .ds-b li.sb { display: flex; flex-direction: column; align-items: center; gap: 0; font-size: 10.5px; padding: 2px 4px; border-radius: 4px; border-top: 1px dashed var(--mac-border); cursor: pointer; }
+.stockvis .ds-b li.sb:hover { background: var(--mac-hover); }
+.stockvis .ds-b li b { font-weight: 600; white-space: nowrap; font-size: 10.5px; }
+.stockvis .ds-b li span { color: var(--mac-text-secondary); white-space: normal; text-align: center; }
+.stockvis .ds-add { order: 11; margin-top: 4px; font: inherit; font-size: 10.5px; font-weight: 700; border: 1px dashed var(--mac-border); background: transparent; color: var(--mac-green); border-radius: 999px; padding: 2px 9px; cursor: pointer; }
+.stockvis .ds-add:hover { border-color: var(--mac-green); background: var(--mac-hover); }
+.stockvis .sh-picked { color: var(--mac-green); }
+
+.sh-records { overflow: hidden; margin-bottom: 1.5rem; }
+.sh-rec-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--mac-border); }
+.sh-rec-bar .form-select { width: auto; }
+.sh-rec-bar .form-control { flex: 1 1 16rem; min-width: 0; }
+.sh-rec-tot { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--mac-text-secondary); }
+.sh-rec-tot b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
+.sh-rec-table { font-size: 13px; font-variant-numeric: tabular-nums; }
+.sh-rec-table td { white-space: nowrap; }
+.sh-rec-table tr.mrow > td { background: transparent; border-bottom: 0; color: var(--mac-text-secondary); font-size: 12px; font-weight: 600; vertical-align: bottom; }
+.sh-rec-table tr.mrow td b { display: block; color: var(--mac-text); opacity: .75; font-size: 13px; font-weight: 700; }
+.sh-rec-table tr.mrow td span { display: block; font-size: 10.5px; opacity: .8; }
+.sh-rec-table .btn-link { color: var(--mac-text); font-weight: 700; text-decoration: none; }
+.sh-sort { all: unset; cursor: pointer; }
+.sh-modal #siloAllocToggle { display: none; }
+.sh-modal .silo-alloc-card { border-top-width: 1px; }
+.sh-moves { margin: 0; padding: 0 12px 8px; }
