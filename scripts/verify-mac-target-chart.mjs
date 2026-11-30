@@ -59,5 +59,10 @@ const silo = read('WebPortal/modules/silo-allocation/js/silo_allocation_grid.js'
 ok(/getCompanyCalendar\(/.test(silo) && /noCrackingIsOff: true/.test(silo) && /daily_cracking_target_kg/.test(silo), 'Silos uses the daily target and the company calendar (no-cracking days off)');
 ok(/downCell\(r\.downtime_minutes, r\.downtime_reason\)/.test(silo) && /silo-run-day/.test(silo), 'Silos log grouped by day and keeps the Downtime column');
 
+const plog = read('WebPortal/modules/management-dashboard/js/production_log.js');
+ok(/BUDGET_METRIC = 'kernel_sk_packing_kg'/.test(plog) && /getReportPeriodTargets\('monthly'/.test(plog), 'packing budget comes from Budgets (monthly kernel_sk_packing_kg), not a second set of numbers');
+ok(/dayTargetFromMonth\(/.test(plog) && /getCompanyCalendar\(/.test(plog), 'packing daily target = month budget spread over the company calendar working days');
+ok(/id="plogTarget"/.test(read('WebPortal/modules/management-dashboard/html/kernel_dashboard.html')), 'Kernel dashboard has the packing target tiles host');
+
 if (failed) { console.error(`\nverify-mac-target-chart: ${failed} check(s) failed`); process.exit(1); }
 console.log('\nverify-mac-target-chart: all checks passed');
