@@ -2136,6 +2136,25 @@ var _dataFunctions = function () {
             this.clearCachePattern('oil_stock_lots');
             return r;
         },
+        /**
+         * Costs and margins (MacView round 5): one wrapper for the costs functions, each of which checks
+         * "See costs and margins" on the server. Only the names below may be called through it.
+         * Returns the function's own { success, error, ... } answer, or { success:false, error } on a network fault.
+         */
+        costsCall: async function (fn, params, token = null) {
+            const allowed = ['get_costs_settings', 'save_nut_price_sources', 'save_nut_price', 'remove_nut_price',
+                'save_transfer_price', 'remove_transfer_price', 'save_cost_category', 'save_margin_floor',
+                'set_delivery_nut_price', 'get_delivery_nut_cost', 'portal_actor_sees_margins',
+                'get_monthly_costs', 'save_monthly_costs',
+                'get_costs_margins', 'get_batch_margins'];
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown costs function.' };
+            try {
+                const r = this._kpUnwrap(await this.callFunction(fn, params || {}, token, { useCache: false }));
+                return r == null ? { success: false, error: 'No answer from the server.' } : r;
+            } catch (e) {
+                return { success: false, error: (e && e.message) || 'Could not reach the server.' };
+            }
+        },
         /** Budgets screen: one financial year, every budget line x month with actuals (rand lines empty without prices). */
         getBudgetYear: async function (fy, token = null) {
             try {

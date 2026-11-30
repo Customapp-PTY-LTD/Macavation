@@ -956,7 +956,51 @@ var _batchJourneyDetail = (function () {
         h += bagChangesHtml();
         var docs = typeof historyFileLinksHtml === 'function' ? historyFileLinksHtml(dlv.documents) : '';
         if (docs) h += '<div class="small mt-2 mb-0">Documents: ' + docs + '</div>';
+        // Nut price (MacView round 5): filled in after render, only for "See costs and margins".
+        h += '<div id="bjdNutPrice" class="mt-3"></div>';
+        window.setTimeout(loadNutPrice, 0);
         return h;
+    }
+
+    var NUT_SOURCES = { delivery: 'price on this delivery', contract: 'supplier contract price', supplier_list: 'supplier price list', season_default: 'season default price', none: 'no price found' };
+
+    /** Nut price box on the delivery: the price used, where it came from, and a field to type this delivery's own price. */
+    async function loadNutPrice() {
+        var $box = $('#bjdNutPrice');
+        if (!$box.length || !state.kernelId || !window.dataFunctions || !dataFunctions.costsCall) return;
+        var kid = state.kernelId;
+        var r = await dataFunctions.costsCall('get_delivery_nut_cost', { p_kernel_id: kid });
+        if (kid !== state.kernelId || !r || r.success === false) { $box.empty(); return; }   // no switch: show nothing
+        var own = r.delivery_price || {};
+        var priceTxt = r.price_per_kg != null ? 'R ' + Number(r.price_per_kg).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' per kg' : 'Not known yet';
+        var costTxt = r.nut_cost_zar != null ? 'R ' + Number(r.nut_cost_zar).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+        var h = '<h4 class="bjd-subhead">Nut price</h4><dl class="bjd-dl">' +
+            dlItem('Price used', esc(priceTxt) + ' <span class="badge ' + (r.is_final ? 'bg-primary' : 'bg-secondary') + ' ms-1">' + (r.is_final ? 'final' : 'estimated') + '</span>', r.price_per_kg == null) +
+            dlItem('Where it came from', esc(NUT_SOURCES[r.source] || r.source)) +
+            dlItem('Nut cost', esc(costTxt) + (r.kg != null ? ' <span class="text-muted">(' + esc(_common.formatKg(r.kg)) + ' kg wet NIS)</span>' : '')) + '</dl>' +
+            '<div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label class="form-label small mb-0" for="bjdNutPriceIn">This delivery\'s price per kg (R)</label>' +
+            '<input type="text" inputmode="decimal" class="form-control form-control-sm text-end" id="bjdNutPriceIn" value="' + esc(own.price_per_kg != null ? own.price_per_kg : '') + '"></div>' +
+            '<div class="col-6 col-md-3"><div class="form-check mb-1"><input type="checkbox" class="form-check-input" id="bjdNutFinal"' + (own.is_final ? ' checked' : '') + '>' +
+            '<label class="form-check-label small" for="bjdNutFinal">Paid / confirmed (final)</label></div></div>' +
+            '<div class="col-12 col-md-6 d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm" id="bjdNutSave">Save price</button>' +
+            (own.price_per_kg != null ? '<button type="button" class="btn btn-link btn-sm" id="bjdNutClear">Take it off (use the next source)</button>' : '') + '</div></div>' +
+            '<p class="small text-muted mt-1 mb-0">Leave blank to use the contract, price list or season default price from Costs settings.</p>';
+        $box.html(h);
+        $(document).off('.bjdnut')
+            .on('click.bjdnut', '#bjdNutSave', async function () {
+                var raw = String($('#bjdNutPriceIn').val() || '').replace(/\s/g, '').replace(',', '.');
+                var v = raw === '' ? NaN : parseFloat(raw);
+                if (!(v >= 0)) { _common.showToastMessage('Type the price per kg, or use "Take it off".', 'error'); return; }
+                var s = await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: state.kernelId, p_price_per_kg: v, p_is_final: $('#bjdNutFinal').is(':checked'), p_notes: null });
+                if (!s || s.success === false) { _common.showToastMessage((s && s.error) || 'Could not save the price.', 'error'); return; }
+                _common.showToastMessage('Nut price saved.', 'success');
+                loadNutPrice();
+            })
+            .on('click.bjdnut', '#bjdNutClear', async function () {
+                var s = await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: state.kernelId, p_price_per_kg: null, p_is_final: false, p_notes: null });
+                if (!s || s.success === false) { _common.showToastMessage((s && s.error) || 'Could not take the price off.', 'error'); return; }
+                loadNutPrice();
+            });
     }
 
     function optionList(rows, currentId, currentName) {

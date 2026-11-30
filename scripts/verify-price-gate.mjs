@@ -44,9 +44,28 @@ for (const f of files) {
   }
 }
 
+// Round 5 (20261130090000+): costs and margins answer only with "See costs and margins". Each
+// definition of these names must sit in a file that calls portal_actor_sees_margins().
+const MARGINS_FROM = '20261130090000';
+const MARGINS_GATED = [
+  'get_costs_settings', 'save_nut_price_sources', 'save_nut_price', 'remove_nut_price', 'save_transfer_price',
+  'remove_transfer_price', 'save_cost_category', 'save_margin_floor', 'set_delivery_nut_price', 'get_delivery_nut_cost',
+  'get_monthly_costs', 'save_monthly_costs', 'get_costs_margins', 'get_batch_margins',
+];
+for (const f of files) {
+  if (f < MARGINS_FROM) continue;
+  const sql = fs.readFileSync(path.join(DIR, f), 'utf8');
+  for (const fn of MARGINS_GATED) {
+    const re = new RegExp(`FUNCTION\\s+(public\\.)?${fn}\\s*\\(`, 'i');
+    if (re.test(sql) && !/portal_actor_sees_margins\s*\(/.test(sql)) {
+      problems.push(`${f}: defines ${fn} without portal_actor_sees_margins(). Costs and margins must be checked on the server.`);
+    }
+  }
+}
+
 if (problems.length) {
   console.error('price-gate:verify FAILED');
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`price-gate:verify OK (${GATED.length} gated functions checked across migrations from ${GATE.slice(0, 14)})`);
+console.log(`price-gate:verify OK (${GATED.length} price-gated + ${MARGINS_GATED.length} margins-gated functions checked across migrations from ${GATE.slice(0, 14)})`);

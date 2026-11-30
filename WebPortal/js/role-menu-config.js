@@ -585,6 +585,13 @@ var _roleMenuConfig = function () {
                 category: 'budgets',
                 parent: 'budgetsCollapse'
             },
+            'costs-settings': {
+                route: 'costs-settings',
+                icon: 'fas fa-sliders',
+                label: 'Costs settings',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
             'financial-management-grid': {
                 route: 'financial-management-grid',
                 icon: 'fas fa-money-bill-wave',
@@ -705,6 +712,7 @@ var _roleMenuConfig = function () {
             'document-management-grid',
             'sales-forecasting-grid',
             'budgets',
+            'costs-settings',
             'financial-management-grid',
             'palladium-integration-grid',
             'admin-grid',
