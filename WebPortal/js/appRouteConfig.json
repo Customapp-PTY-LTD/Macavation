@@ -767,6 +767,17 @@
                 "css/monthly_costs.css"
             ]
         },
+        "costs-margins": {
+            "description": "Costs & margins",
+            "path": "costs-margins",
+            "html": "html/costs_margins.html",
+            "js": [
+                "js/costs_margins.js"
+            ],
+            "css": [
+                "css/costs_margins.css"
+            ]
+        },
         "shell": {
             "description": "Shell",
             "path": "shell",
