@@ -405,6 +405,9 @@
             "path": "kernel-dispatch",
             "html": "html/kernel_dispatch_grid.html",
             "js": [
+                "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
+                "js/kernel_sales_view.js",
                 "js/kernel_dispatch_grid.js"
             ],
             "css": [

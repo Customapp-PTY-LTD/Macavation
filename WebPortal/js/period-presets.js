@@ -9,10 +9,10 @@
  *   MacPeriods.trend(cur, prev, goodUp)        "↑ 12%" span (goodUp false = rising is bad)
  *   MacPeriods.today()                         SAST date as YYYY-MM-DD
  *
- * MacView period bar (30 Nov 2026): Today, 7 days, 30 days, This month, Week, Quarter, Financial year, Custom.
- * Today / This month / Week / Quarter / Financial year step back with an offset (0 = the current one to date,
- * -1 = the whole one before, ...). Quarters follow the financial year (Q1 = Apr-Jun). The old presets
- * (last-month, last-3, fy, last-fy, last-12, custom) keep their rules unchanged.
+ * MacView period bar (30 Nov 2026), same as Mike's prototype: Today, 7 days, 30 days, This month, Week, Quarter,
+ * Financial year ('ye', the whole April-March year), Custom. Week / Quarter / Financial year step with an offset
+ * (0 = current, -1 = the one before). Quarters follow the financial year (Q1 = Apr-Jun). The old dropdown
+ * presets (this-month, last-month, last-3, fy = year to date, last-fy, last-12, custom) keep their rules.
  */
 var MacPeriods = (function () {
     'use strict';
@@ -24,9 +24,9 @@ var MacPeriods = (function () {
     ];
     var BAR = [
         ['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['this-month', 'This month'],
-        ['week', 'Week'], ['quarter', 'Quarter'], ['fy', 'Financial year'], ['custom', 'Custom']
+        ['week', 'Week'], ['quarter', 'Quarter'], ['ye', 'Financial year'], ['custom', 'Custom']
     ];
-    var STEPS = { today: 1, 'this-month': 1, week: 1, quarter: 1, fy: 1 };
+    var STEPS = { week: 1, quarter: 1, ye: 1 };   // MacView: ‹ › and a picker on these three only
 
     function today() { return new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10); }
     function s2d(s) { return new Date(s + 'T00:00:00Z'); }
@@ -54,35 +54,39 @@ var MacPeriods = (function () {
         }).join('');
     }
 
-    /** The bar-only presets, and the stepped-back forms of This month / Financial year. Null = use the old rules. */
+    /**
+     * MacView's bar periods (periodRange / prevOf in Mike's prototype). Week, Quarter and Financial year ('ye')
+     * are the WHOLE period (offset 0 = the current one, -1 = the one before); a period still running is compared
+     * with the same point of the one before. Null = not a bar preset, use the old rules.
+     */
     function barRange(p, n) {
-        var t = today(), from, to, pFrom, pTo, word, tag = '';
+        var t = today(), from, to, pFrom, pTo, word, months = 0, part;
         n = Math.min(0, Math.round(Number(n) || 0));
-        if (p === 'today') {
-            from = to = addDays(t, n); pFrom = pTo = addDays(from, -1);
-            word = n === 0 ? 'yesterday' : 'the day before'; tag = n === 0 ? 'Today' : (n === -1 ? 'Yesterday' : '');
-        } else if (p === '7d' || p === '30d') {
-            var len = p === '7d' ? 7 : 30;
-            to = t; from = addDays(t, -(len - 1)); pTo = addDays(from, -1); pFrom = addDays(pTo, -(len - 1));
-            word = 'the ' + len + ' days before'; tag = 'Last ' + len + ' days';
-        } else if (p === 'week') {
-            from = addDays(mondayOf(t), 7 * n);
-            if (n === 0) { to = t; pFrom = addDays(from, -7); pTo = addDays(to, -7); word = 'the same days last week'; }
-            else { to = addDays(from, 6); pFrom = addDays(from, -7); pTo = addDays(from, -1); word = 'the week before'; }
-            tag = 'Week ' + isoWeek(from) + ' · ' + fyName(from);
-        } else if (p === 'quarter') {
-            from = addMonths(quarterStart(t), 3 * n);
-            if (n === 0) { to = t; pFrom = addMonths(from, -3); pTo = minS(addDays(pFrom, daysBetween(from, to)), addDays(from, -1)); word = 'the same point last quarter'; }
-            else { to = addDays(addMonths(from, 3), -1); pFrom = addMonths(from, -3); pTo = addDays(from, -1); word = 'the quarter before'; }
-            tag = fyName(from) + ' Q' + fyQuarter(from);
-        } else if (p === 'this-month' && n < 0) {
-            from = addMonths(t, n); to = addDays(addMonths(from, 1), -1); pFrom = addMonths(from, -1); pTo = addDays(from, -1);
-            word = 'the month before';
-        } else if (p === 'fy' && n < 0) {
-            from = addMonths(fyStart(t), 12 * n); to = addDays(addMonths(from, 12), -1); pFrom = addMonths(from, -12); pTo = addDays(from, -1);
-            word = 'the year before'; tag = fyName(from);
-        } else return null;
-        return { from: from, to: to, pFrom: pFrom, pTo: pTo, word: word, tag: tag };
+        if (p === 'today') { from = to = t; word = 'yesterday'; }
+        else if (p === '7d') { to = t; from = addDays(t, -6); word = 'previous 7 days'; }
+        else if (p === '30d') { to = t; from = addDays(t, -29); word = 'previous 30 days'; }
+        else if (p === 'week') { from = addDays(mondayOf(t), 7 * n); to = addDays(from, 6); }
+        else if (p === 'quarter') { from = addMonths(quarterStart(t), 3 * n); to = addDays(addMonths(from, 3), -1); months = 3; }
+        else if (p === 'ye') { from = addMonths(fyStart(t), 12 * n); to = addDays(addMonths(from, 12), -1); months = 12; }
+        else return null;
+        var e = to > t && from <= t ? t : to;
+        part = e < to;
+        if (months) { pFrom = addMonths(from, -months); pTo = minS(addDays(pFrom, daysBetween(from, e)), addDays(from, -1)); }
+        else { var len = daysBetween(from, to) + 1; pFrom = addDays(from, -len); pTo = addDays(e, -len); }
+        if (p === 'week') word = part ? 'same days last week' : 'last week';
+        if (p === 'quarter') word = part ? 'same point last quarter' : 'last quarter';
+        if (p === 'ye') word = part ? 'same point last year' : 'last financial year';
+        return { from: from, to: to, pFrom: pFrom, pTo: pTo, word: word, tag: label(from, to) };
+    }
+
+    /** MacView's periodLabel: "YE2027 · full financial year", "YE2027 Q3", "Week 49 · YE2027", a day, or from – to. */
+    function label(from, to) {
+        var fa = fyStart(from), fb = addDays(addMonths(fa, 12), -1);
+        if (from === fa && to === fb) return fyName(from) + ' · full financial year';
+        if (from === fa && to === today()) return fyName(from) + ' · year to date';
+        if (from === quarterStart(from) && to === addDays(addMonths(from, 3), -1)) return fyName(from) + ' Q' + fyQuarter(from);
+        if (from === mondayOf(from) && to === addDays(from, 6)) return 'Week ' + isoWeek(from) + ' · ' + fyName(from);
+        return from === to ? day(from) : day(from) + ' – ' + day(to);
     }
 
     function range(p, cFrom, cTo, offset) {
@@ -100,7 +104,7 @@ var MacPeriods = (function () {
             var len = daysBetween(from, to);
             pTo = addDays(from, -1); pFrom = addDays(pTo, -len); word = 'the ' + (len + 1) + ' days before';
         } else { from = monthStart(t); to = t; pFrom = addMonths(t, -1); pTo = addDays(pFrom, daysBetween(from, to)); word = 'the same days last month'; }
-        var tag = p === 'fy' ? fyName(from) + ' · year to date' : (p === 'this-month' || !p ? 'This month' : '');
+        var tag = label(from, to);
         return { from: from, to: to, pFrom: pFrom, pTo: pTo, word: word, tag: tag };
     }
 
@@ -122,6 +126,6 @@ var MacPeriods = (function () {
 
     return {
         optionsHtml: optionsHtml, range: range, trend: trend, today: today, day: day, addDays: addDays, fyStart: fyStart, addMonths: addMonths,
-        BAR: BAR, canStep: function (p) { return !!STEPS[p]; }, mondayOf: mondayOf, isoWeek: isoWeek, fyName: fyName
+        BAR: BAR, canStep: function (p) { return !!STEPS[p]; }, mondayOf: mondayOf, isoWeek: isoWeek, fyName: fyName, label: label
     };
 })();

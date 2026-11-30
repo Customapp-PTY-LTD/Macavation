@@ -1,11 +1,11 @@
 /**
  * MacView period bar (30 Nov 2026): the range pill on the left, the period choices on the right
  * (Today, 7 days, 30 days, This month, Week, Quarter, Financial year, Custom). Custom shows two date
- * boxes; Today / This month / Week / Quarter / Financial year get ‹ › to step back and forward.
+ * boxes; Week / Quarter / Financial year get ‹ › and a picker, as in Mike's MacView.
  * Built on js/period-presets.js (MacPeriods) - load that first. Look: .mac-pbar in css/mac-components.css.
  *
  *   var bar = MacPeriodBar.mount(document.getElementById('xPeriod'), {
- *       preset: 'this-month',              // any key of MacPeriods.BAR
+ *       preset: '7d',                      // any key of MacPeriods.BAR
  *       onChange: function (range) { ... } // { from, to, pFrom, pTo, word, tag, preset, offset }
  *   });
  *   bar.range()                            the current range (same shape)
@@ -33,14 +33,25 @@ var MacPeriodBar = (function () {
             return r;
         }
 
+        var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        function mon(s) { return MON[parseInt(s.slice(5, 7), 10) - 1]; }
+        function dm(s) { return parseInt(s.slice(8, 10), 10) + ' ' + mon(s); }
+        /** Option words as in MacView: "Week 49 · 30 Nov – 6 Dec 2026 · now", "YE2027 Q3 · Oct–Dec 2026", "YE2027 · Apr 2026 – Mar 2027". */
+        function pickLabel(p, x, o) {
+            if (p === 'week') return 'Week ' + MacPeriods.isoWeek(x.from) + ' · ' + dm(x.from) + ' – ' + dm(x.to) + ' ' + x.to.slice(0, 4) + (o === 0 ? ' · now' : '');
+            if (p === 'quarter') return x.tag + ' · ' + mon(x.from) + '–' + mon(x.to) + ' ' + x.to.slice(0, 4);
+            return MacPeriods.fyName(x.from) + ' · ' + mon(x.from) + ' ' + x.from.slice(0, 4) + ' – ' + mon(x.to) + ' ' + x.to.slice(0, 4);
+        }
+
         function render() {
             var r = current();
             host.textContent = '';
             var bar = el('div', 'mac-pbar');
 
             var left = el('div', 'mac-pbar-range');
-            left.appendChild(el('span', 'mac-pbar-chip', r.from === r.to ? MacPeriods.day(r.from) : MacPeriods.day(r.from) + ' – ' + MacPeriods.day(r.to)));
-            if (r.tag) left.appendChild(el('span', 'mac-pbar-tag', r.tag));
+            // MacView: the period's name in the pill, then its dates in muted text.
+            left.appendChild(el('span', 'mac-pbar-chip', r.tag || MacPeriods.label(r.from, r.to)));
+            left.appendChild(el('span', 'mac-pbar-tag', r.from === r.to ? MacPeriods.day(r.from) : MacPeriods.day(r.from) + ' – ' + MacPeriods.day(r.to)));
             bar.appendChild(left);
 
             var right = el('div', 'mac-pbar-pick');
@@ -68,6 +79,17 @@ var MacPeriodBar = (function () {
                 var next = el('button', 'btn btn-sm btn-outline-secondary', '›'); next.type = 'button'; next.setAttribute('data-pbar-step', '1'); next.title = 'Next'; next.setAttribute('aria-label', 'Next');
                 next.disabled = st.offset >= 0;
                 n.appendChild(prev); n.appendChild(next);
+                // MacView's picker: pick any week / quarter / financial year back from the current one.
+                var sel = el('select', 'form-select form-select-sm mac-pbar-sel'); sel.setAttribute('data-pbar-pick', ''); sel.setAttribute('aria-label', 'Choose the period');
+                var back = { week: 60, quarter: 12, ye: 4 }[st.preset] || 0;
+                for (var o = 0; o >= -back; o--) {
+                    var x = MacPeriods.range(st.preset, '', '', o);
+                    var opt = el('option', null, pickLabel(st.preset, x, o));
+                    opt.value = String(o);
+                    if (o === st.offset) opt.selected = true;
+                    sel.appendChild(opt);
+                }
+                n.appendChild(sel);
                 right.appendChild(n);
             }
             bar.appendChild(right);
@@ -96,6 +118,7 @@ var MacPeriodBar = (function () {
             }
         }
         function onChange(e) {
+            if (e.target.hasAttribute('data-pbar-pick')) { st.offset = Math.min(0, parseInt(e.target.value, 10) || 0); changed(); return; }
             if (e.target.hasAttribute('data-pbar-from')) st.from = e.target.value;
             else if (e.target.hasAttribute('data-pbar-to')) st.to = e.target.value;
             else return;
