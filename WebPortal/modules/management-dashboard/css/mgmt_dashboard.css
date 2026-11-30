@@ -249,3 +249,12 @@
     .plog-bars-dense { gap: 1px; }
     .plog-bars-dense .plog-bar-label { font-size: 9px; }
 }
+
+/* Sound kernel packed against the packing budget (shared tiles/chart: css/mac-target-chart.css). */
+.plog-target { padding: 0 16px; }
+.plog-bars.plog-bars-chart { display: block; padding: 12px 16px 4px; }
+.plog-table .plog-day-row td { background: var(--mac-bg-tertiary); font-weight: 700; }
+.plog-day-target { font-weight: 600; font-size: .8em; margin-left: .5rem; }
+.plog-day-target.up { color: var(--mac-success); }
+.plog-day-target.mid { color: var(--mac-warning-text, var(--mac-warning)); }
+.plog-day-target.low { color: var(--mac-danger); }

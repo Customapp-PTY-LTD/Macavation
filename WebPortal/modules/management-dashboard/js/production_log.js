@@ -13,6 +13,13 @@
  * Packing has no start / finish times, so it has no time or kg/hour columns.
  * A missing RPC empties this block only, never the rest of the dashboard.
  *
+ * Packing budget (MacView "Sound kernel packed", Mike's spec M:2899-2923): the monthly budget is Budgets'
+ * "Sound kernel packed" line (report_period_targets monthly, metric kernel_sk_packing_kg; no second set of
+ * numbers). It is spread over each month's working days in the company calendar (MacView pkDayTarget /
+ * pkBudget), so a whole month's target is exactly the month budget. Tiles: packed in period against budget,
+ * average per working day, days on target; bars carry the target line (js/mac-target-chart.js, which
+ * escapes everything it writes).
+ *
  * Security: database values reach the DOM through MgmtDashboard.el / textContent only.
  */
 var _productionLog = (function () {
@@ -154,11 +161,63 @@ var _productionLog = (function () {
 
     function detailMode() { return state.mode === 'day' || state.mode === 'week'; }
 
+    // Packing log rows are per batch per day in every mode; Day / Week / Month list them grouped by day.
+    function packedDetail() { return state.mode === 'day' || state.mode === 'week' || state.mode === 'month'; }
+
+    var BUDGET_METRIC = 'kernel_sk_packing_kg';
+
+    /**
+     * Monthly packing budget for every month the period touches (Budgets), plus the company calendar over
+     * those whole months. Resolves { months: {'YYYY-MM': kg}, cal: days[] | null }; never rejects.
+     */
+    function loadBudget(r) {
+        var df = (typeof dataFunctions !== 'undefined') ? dataFunctions : null;
+        var first = r.from.slice(0, 8) + '01', last = monthEnd(r.to);
+        var starts = [];
+        for (var m = first; m <= r.to; m = addMonths(m, 1)) starts.push(m);
+        var budgets = Promise.all(starts.map(function (ms) {
+            if (!df || typeof df.getReportPeriodTargets !== 'function') return Promise.resolve(null);
+            return Promise.resolve(df.getReportPeriodTargets('monthly', ms)).then(function (rows) {
+                var hit = (Array.isArray(rows) ? rows : []).filter(function (x) { return x && x.metric_key === BUDGET_METRIC; })[0];
+                var v = hit ? Number(hit.target_value) : NaN;
+                return isFinite(v) && v > 0 ? v : null;
+            }).catch(function () { return null; });
+        }));
+        var cal = (df && typeof df.getCompanyCalendar === 'function')
+            ? Promise.resolve(df.getCompanyCalendar(first, last)).then(function (c) { return c && Array.isArray(c.days) ? c.days : null; }).catch(function () { return null; })
+            : Promise.resolve(null);
+        return Promise.all([budgets, cal]).then(function (res) {
+            var months = {};
+            starts.forEach(function (ms, i) { if (res[0][i]) months[ms.slice(0, 7)] = res[0][i]; });
+            return { months: months, cal: res[1], from: first, to: last };
+        });
+    }
+
+    /** Target kg per day over the period: month budget / working days in that month x the day's working value. */
+    function packTargets(r, budget) {
+        var C = window.MacTargetChart, out = {};
+        if (!C || !budget) return out;
+        var work = C.workMap(budget.cal, budget.from, budget.to);
+        var monthWork = {};
+        for (var m = budget.from; m <= budget.to; m = addMonths(m, 1)) monthWork[m.slice(0, 7)] = C.sumWork(work, m, monthEnd(m));
+        for (var d = r.from; d <= r.to; d = addDays(d, 1)) {
+            var key = d.slice(0, 7);
+            out[d] = C.dayTargetFromMonth(budget.months[key] || 0, work[d] || 0, monthWork[key] || 0);
+        }
+        out._work = work;
+        return out;
+    }
+
     function load() {
         var seq = ++state.seq;
         var r = range(state.mode, state.anchor);
         var req;
-        if (state.stage === 'packed') req = call('getPackingLog', r.from, r.to, 'rows');
+        if (state.stage === 'packed') {
+            req = Promise.all([call('getPackingLog', r.from, r.to, 'rows'), loadBudget(r)]).then(function (x) {
+                x[0].budget = x[1];
+                return x[0];
+            });
+        }
         else if (detailMode()) req = call('getSiloRunsBetween', r.from, r.to, 'runs');
         else req = call('getCrackingLogDaily', r.from, r.to, 'days');
         syncControls(r);
@@ -244,9 +303,12 @@ var _productionLog = (function () {
     }
 
     function render(r, res) {
-        var totals = $('plogTotals'), bars = $('plogBars');
+        var totals = $('plogTotals'), bars = $('plogBars'), target = $('plogTarget');
         D.clear(totals); D.clear(bars);
+        if (target) { D.clear(target); target.classList.add('d-none'); }
         bars.classList.add('d-none');
+        bars.classList.remove('plog-bars-chart');
+        bars.style.gridTemplateColumns = '';
         $('plogNote').textContent = state.stage === 'packed'
             ? 'Packing shows once the batch\'s job card is approved. Packing has no start or finish times, so there is no kg / hour. Cartons are kg ÷ 11.34.'
             : 'From the Cracking log on the Silos page (closed silo runs, counted on the day the silo closed), which started on 26 Oct 2026. Change run times there.';
@@ -254,7 +316,7 @@ var _productionLog = (function () {
             emptyState('Not available yet', res.error ? String(res.error) : 'The production log functions have not been applied to this database.');
             return;
         }
-        if (state.stage === 'packed') renderPacked(r, res.items);
+        if (state.stage === 'packed') renderPacked(r, res.items, res.budget);
         else renderCracked(r, res.items);
     }
 
@@ -398,54 +460,111 @@ var _productionLog = (function () {
             hs, 'mgmt-total-row');
     }
 
-    function renderPacked(r, rows) {
+    function renderPacked(r, rows, budget) {
         rows = rows.map(function (p) { var c = {}; for (var k in p) c[k] = p[k]; c.day = String(p.day).slice(0, 10); return c; });
+        var C = window.MacTargetChart;
         var t = sumPacked(rows);
+        var today = todayStr();
+        var tg = packTargets(r, budget);
+        var hasBudget = !!(budget && Object.keys(budget.months).length);
+        var byDay = {};
+        rows.forEach(function (p) { byDay[p.day] = (byDay[p.day] || 0) + (+p.sk_kg || 0); });
+        var sumT = function (a, b) { var x = 0; for (var d = a; d <= b; d = addDays(d, 1)) x += tg[d] || 0; return x; };
+
+        // MacView's three tiles (packed against budget, average per working day, days on target).
+        var host = $('plogTarget');
+        if (host && C) {
+            var end = r.to > today ? today : r.to;
+            var work = tg._work || C.workMap(null, r.from, r.to);
+            var wd = r.from <= end ? C.sumWork(work, r.from, end) : 0;
+            var periodTarget = sumT(r.from, r.to);
+            var soFarTarget = r.from <= end ? sumT(r.from, end) : 0;
+            var pct = periodTarget > 0 ? t.sk / periodTarget * 100 : null;
+            var hit = C.daysOnTarget(byDay, tg, r.from, r.to, today);
+            var tiles = [
+                { label: 'Packed in period', value: kg2(t.sk) + ' kg', pct: pct,
+                    subHtml: periodTarget > 0
+                        ? 'Budget ' + C.esc(kg2(periodTarget)) + ' kg · <b class="' + C.pctClass(pct) + '">' + C.esc(Math.round(pct)) + '%</b> · ' + C.esc(cartons(t.skc)) + ' cartons'
+                        : C.esc(hasBudget ? 'No working days in this period' : 'No packing budget in Budgets for this period') },
+                { label: 'Average per working day', value: kg2(wd ? t.sk / wd : 0) + ' kg',
+                    sub: cartons(wd ? t.skc / wd : 0) + ' cartons per day' + (wd && soFarTarget ? ' · target ' + kg2(soFarTarget / wd) + ' kg' : '') },
+                { label: 'Days on target', value: hasBudget ? hit.hit + ' of ' + hit.of : '–', sub: 'working days at or above the daily target' }
+            ];
+            host.innerHTML = C.tilesHtml(tiles);
+            host.classList.remove('d-none');
+        }
         D.setTiles('plogTotals', [
-            totalTile('Sound kernel packed', kg2(t.sk) + ' kg', null, true),
-            totalTile('Cartons', cartons(t.skc), 'sound kernel'),
+            totalTile('Cartons', cartons(t.skc), 'sound kernel, ' + _common.formatKg(11.34) + ' kg each'),
             totalTile('Butter packed', kg2(t.bt) + ' kg', '7/8, high and low oil'),
             totalTile('Batches packed', String(t.batchCount))
         ]);
-        var list = renderBars(r, rows.map(function (p) { return { day: p.day, value: +p.sk_kg || 0 }; }), function (v) { return kg2(v) + ' kg'; });
 
-        if (detailMode()) {
-            // Only the styles packed in this period get a column.
+        // Bars with the budget line: daily for a week or month, weekly for a quarter, monthly for a year.
+        var list = buckets(state.mode, r);
+        if (list.length && C) {
+            var bars = list.map(function (b) {
+                var v = 0, d;
+                for (d = b.from; d <= b.to; d = addDays(d, 1)) v += byDay[d] || 0;
+                var target = sumT(b.from, b.to);
+                return {
+                    from: b.from, to: b.to, daily: b.from === b.to, today: today >= b.from && today <= b.to,
+                    value: b.from > today ? 0 : v, target: target, label: b.short, dayAttr: b.from,
+                    title: b.label + ': ' + kg2(v) + ' kg' + (target ? ' · target ' + kg2(target) + ' kg' : '')
+                };
+            });
+            var monthNow = budget && budget.months[(r.from <= today && r.to >= today ? today : r.from).slice(0, 7)];
+            var hostBars = $('plogBars');
+            hostBars.innerHTML = C.chartHtml(bars, {
+                title: state.mode === 'year' ? 'Each month' : state.mode === 'quarter' ? 'Each week' : 'Each day',
+                legend: hasBudget ? 'Budget spread over working days' + (monthNow ? ' · ' + kg2(monthNow) + ' kg this month' : '') + (budget.cal ? '' : ' (Mon–Fri: calendar unavailable)') : 'No packing budget set in Budgets',
+                fmt: function (v) { return D.kgNum(v); }, barClass: 'plog-chart-day'
+            });
+            hostBars.classList.add('plog-bars-chart');
+            hostBars.classList.remove('d-none');
+        }
+
+        if (packedDetail()) {
+            // Packed log: per batch, grouped by day (MacView). Only the styles packed in this period get a column.
             var styles = SK_STYLES.filter(function (s) { return t.styles[s]; });
-            var hd = [{ text: 'Date' }, { text: 'Batch' }, { text: 'Supplier' }]
+            var hd = [{ text: 'Batch' }, { text: 'Supplier' }, { text: 'Sound kernel (kg)', num: true }, { text: 'Cartons', num: true }]
                 .concat(styles.map(function (s) { return { text: 'Style ' + s + ' (kg)', num: true }; }))
-                .concat([{ text: 'Sound kernel (kg)', num: true }, { text: 'Cartons', num: true }, { text: 'Butter (kg)', num: true }]);
+                .concat([{ text: 'Butter (kg)', num: true }]);
             var body = startTable(hd);
             if (!rows.length) { noneRow(body, hd.length, nothingText('packed')); return; }
-            var lastDay = null, dayRows = [];
-            var subtotal = function () {
-                if (state.mode !== 'week' || !dayRows.length) return;
-                var s = sumPacked(dayRows);
-                addRow(body, [fmtDay(lastDay) + ' total', '', ''].concat(styles.map(function (st) { return kg2(s.styles[st]); }))
-                    .concat([kg2(s.sk), cartons(s.skc), kg2(s.bt)]), hd, 'mgmt-total-row');
-            };
-            rows.forEach(function (p) {
-                if (lastDay !== null && p.day !== lastDay) { subtotal(); dayRows = []; }
-                lastDay = p.day;
-                dayRows.push(p);
-                addRow(body, [p.day, macBatchNo.format(p.batch_number || ''), p.supplier || '–']
-                    .concat(styles.map(function (st) { return kg2(p.by_style && p.by_style[st]); }))
-                    .concat([kg2(p.sk_kg), cartons(p.sk_cartons), kg2(p.bt_kg)]), hd);
+            var days = [];
+            rows.forEach(function (p) { if (days.indexOf(p.day) === -1) days.push(p.day); });
+            days.forEach(function (day) {
+                var dayRows = rows.filter(function (p) { return p.day === day; });
+                var s = sumPacked(dayRows), dt = tg[day] || 0;
+                var head = addRow(body, [fmtDay(day) + ' ' + day.slice(0, 4), '', kg2(s.sk), cartons(s.skc)]
+                    .concat(styles.map(function (st) { return kg2(s.styles[st]); })).concat([kg2(s.bt)]), hd, 'plog-day-row');
+                head.children[0].colSpan = 2;
+                head.removeChild(head.children[1]);
+                if (dt > 0 && C) {
+                    var p100 = s.sk / dt * 100;
+                    head.children[0].appendChild(D.el('span', 'plog-day-target ' + C.pctClass(p100), Math.round(p100) + '% of ' + D.kgNum(dt) + ' kg'));
+                }
+                dayRows.forEach(function (p) {
+                    addRow(body, [macBatchNo.format(p.batch_number || ''), p.supplier || '–', kg2(p.sk_kg), cartons(p.sk_cartons)]
+                        .concat(styles.map(function (st) { return kg2(p.by_style && p.by_style[st]); }))
+                        .concat([kg2(p.bt_kg)]), hd);
+                });
             });
-            subtotal();
             return;
         }
 
-        var hs = [{ text: state.mode === 'quarter' ? 'Week' : state.mode === 'year' ? 'Month' : 'Day' },
-            { text: 'Batches', num: true }, { text: 'Sound kernel (kg)', num: true }, { text: 'Cartons', num: true },
-            { text: 'Butter (kg)', num: true }];
+        var hs = [{ text: state.mode === 'quarter' ? 'Week' : 'Month' },
+            { text: 'Batches', num: true }, { text: 'Sound kernel (kg)', num: true }, { text: 'Budget (kg)', num: true },
+            { text: 'Cartons', num: true }, { text: 'Butter (kg)', num: true }];
         var sbody = startTable(hs);
         if (!rows.length) { noneRow(sbody, hs.length, nothingText('packed')); return; }
         summaryRows(sbody, hs, list, function (b) {
             var s = sumPacked(rows.filter(function (p) { return p.day >= b.from && p.day <= b.to; }));
-            return [String(s.batchCount), kg2(s.sk), cartons(s.skc), kg2(s.bt)];
+            var bt = sumT(b.from, b.to);
+            return [String(s.batchCount), kg2(s.sk), bt ? kg2(bt) : '–', cartons(s.skc), kg2(s.bt)];
         });
-        addRow(sbody, ['Total', String(t.batchCount), kg2(t.sk), cartons(t.skc), kg2(t.bt)], hs, 'mgmt-total-row');
+        var allT = sumT(r.from, r.to);
+        addRow(sbody, ['Total', String(t.batchCount), kg2(t.sk), allT ? kg2(allT) : '–', cartons(t.skc), kg2(t.bt)], hs, 'mgmt-total-row');
     }
 
     // ------------------------------------------------------------------
@@ -462,6 +581,15 @@ var _productionLog = (function () {
         $('plogPrev').addEventListener('click', function () { step(-1); load(); });
         $('plogNext').addEventListener('click', function () { step(1); load(); });
         $('plogToday').addEventListener('click', function () { state.anchor = todayStr(); load(); });
+        // Packing chart bars (rendered as HTML by MacTargetChart) open the bucket they show.
+        $('plogBars').addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.plog-chart-day[data-day]') : null;
+            if (!btn) return;
+            var from = btn.getAttribute('data-day');
+            var b = bucketOf(buckets(state.mode, range(state.mode, state.anchor)), from) || { from: from };
+            if (b.from > todayStr()) return;
+            drill(b);
+        });
         $('plogDate').addEventListener('change', function () {
             var v = $('plogDate').value;
             if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
