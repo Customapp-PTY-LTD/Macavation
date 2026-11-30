@@ -745,6 +745,17 @@
                 "css/budgets.css"
             ]
         },
+        "costs-settings": {
+            "description": "Costs settings",
+            "path": "costs-settings",
+            "html": "html/costs_settings.html",
+            "js": [
+                "js/costs_settings.js"
+            ],
+            "css": [
+                "css/costs_settings.css"
+            ]
+        },
         "shell": {
             "description": "Shell",
             "path": "shell",

@@ -1,0 +1,20 @@
+<!-- Costs settings (MacView round 5, phase 1, 30 Nov 2026). Rendered by js/costs_settings.js from
+     get_costs_settings (migration 20261130090000). Every read and save checks the
+     "See costs and margins" switch on the server. -->
+<div class="module-content" id="cstModule">
+    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center gap-2 pt-3 pb-2 mb-3 border-bottom">
+        <div>
+            <h1 class="h2 mb-0">Costs settings</h1>
+            <div class="small text-muted">What we pay for nuts, the cost categories for the monthly costs, how shared costs are split, transfer prices to the oil plant and the lowest margin we accept.</div>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-csttab="nut" role="tab">Nut prices</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-csttab="cat" role="tab">Cost categories</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-csttab="transfer" role="tab">Transfer prices</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-csttab="floor" role="tab">Margin alerts</button></li>
+    </ul>
+
+    <div id="cstBody"><div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>
+</div>
