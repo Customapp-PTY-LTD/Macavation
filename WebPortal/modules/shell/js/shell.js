@@ -17,7 +17,7 @@ var _shell = (function () {
 
     var NS = '.shl';
     var CUSTOMER_TYPES = ['kernel_customer', 'customer', 'both', 'oil_protein_customer'];
-    var state = { period: 'fy', data: null, range: null, customers: [], editing: null };
+    var state = { data: null, range: null, bar: null, customers: [], editing: null };
 
     function esc(v) { return (typeof _common !== 'undefined' && _common.escapeHtml) ? _common.escapeHtml(v) : String(v == null ? '' : v); }
     function toast(msg, type) { if (typeof _common !== 'undefined' && _common.showToastMessage) _common.showToastMessage(msg, type || 'success'); }
@@ -34,7 +34,7 @@ var _shell = (function () {
     }
 
     async function load() {
-        state.range = MacPeriods.range(state.period, $('#shlFrom').val(), $('#shlTo').val());
+        state.range = state.bar ? state.bar.range() : MacPeriods.range('fy');
         var d = await dataFunctions.getShellOverview();
         if (!d) { $('#shlBody').html('<div class="alert alert-warning">The shell page is not set up on this database yet.</div>'); return; }
         state.data = d;
@@ -172,18 +172,10 @@ var _shell = (function () {
     function init() {
         var $m = $('#shlModule');
         $m.off(NS);
-        $('#shlPeriod').html(MacPeriods.optionsHtml(state.period));
-        $('.shl-custom').toggleClass('d-none', state.period !== 'custom');
-        $m.on('change' + NS, '#shlPeriod', function () {
-            state.period = this.value;
-            $('.shl-custom').toggleClass('d-none', state.period !== 'custom');
-            state.range = MacPeriods.range(state.period, $('#shlFrom').val(), $('#shlTo').val());
-            render();
-        });
-        $m.on('change' + NS, '#shlFrom, #shlTo', function () {
-            if (state.period !== 'custom') return;
-            state.range = MacPeriods.range('custom', $('#shlFrom').val(), $('#shlTo').val());
-            render();
+        // MacView period bar (js/mac-period-bar.js); the shell page opens on the financial year to date.
+        state.bar = MacPeriodBar.mount(document.getElementById('shlPeriodBar'), {
+            preset: 'fy',
+            onChange: function (r) { state.range = r; render(); }
         });
         $m.on('click' + NS, '#shlAdd', function () { openForm(null); });
         $m.on('click' + NS, '[data-shledit]', function () { openForm($(this).attr('data-shledit')); });
