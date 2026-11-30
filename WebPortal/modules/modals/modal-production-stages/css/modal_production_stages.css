@@ -118,3 +118,11 @@
 .ps-crack-dialog .ps-crack-strip b {
     color: var(--mac-text);
 }
+
+/* Washing mass balance (MacView): <2% good, 2-5% warn, >5% bad. Shared maths in js/kernel-shift-maths.js. */
+#productionStagesModal .ps-bal-good { color: var(--mac-success); font-weight: 700; }
+#productionStagesModal .ps-bal-warn { color: var(--mac-warning-text, var(--mac-warning)); font-weight: 700; }
+#productionStagesModal .ps-bal-bad { color: var(--mac-danger); font-weight: 700; }
+#productionStagesModal .ps-wash-balance { font-size: .85rem; margin: -.25rem 0 .75rem; }
+#productionStagesModal .ps-wash-balance .ps-bal-line { margin-top: .2rem; }
+#productionStagesModal .ps-stage-finished .form-check-label { font-weight: 600; }
