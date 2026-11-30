@@ -315,12 +315,17 @@
     margin-left: auto;
     font-weight: 600;
 }
-.silo-period-totals {
+/* Cracking target tiles (shared css/mac-target-chart.css) sit above our run totals row. */
+.silo-period-totals { padding: 0 16px; }
+.silo-period-totals-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 1px;
     background: var(--mac-border);
-    border-bottom: 1px solid var(--mac-border);
+    border: 1px solid var(--mac-border);
+    border-radius: var(--mac-radius-sm);
+    overflow: hidden;
+    margin-bottom: 12px;
 }
 .silo-period-total {
     background: var(--mac-bg-secondary);
@@ -342,11 +347,7 @@
 .silo-period-total small { color: var(--mac-text-secondary); }
 .silo-period-total-main strong { color: var(--mac-green-hover); }
 .silo-period-days {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 8px;
-    align-items: end;
-    padding: 14px 16px;
+    padding: 0 16px 4px;
     border-bottom: 1px solid var(--mac-border);
 }
 .silo-day-bar {
@@ -387,14 +388,19 @@
 }
 .silo-day-bar-today .silo-day-bar-label { font-weight: 700; color: var(--mac-green-hover); }
 .silo-day-bar-future .silo-day-bar-label { color: var(--mac-text-tertiary); }
-.silo-run-subtotal td {
-    background: var(--mac-green-light);
-    font-weight: 600;
-    color: var(--mac-green-hover);
+/* Cracking log grouped by day (MacView): a day row, then that day's runs. */
+.silo-run-day td {
+    background: var(--mac-bg-tertiary);
+    font-weight: 700;
 }
+.silo-run-day:not(:first-child) td { border-top: 3px solid var(--mac-border-strong, var(--mac-border)); }
+.silo-day-target { font-weight: 600; font-size: .8em; margin-left: .5rem; }
+.silo-day-target.up { color: var(--mac-success); }
+.silo-day-target.mid { color: var(--mac-warning-text, var(--mac-warning)); }
+.silo-day-target.low { color: var(--mac-danger); }
 @media (max-width: 575.98px) {
     .silo-period-label { margin-left: 0; width: 100%; }
-    .silo-period-days { gap: 4px; padding: 12px 8px; }
+    .silo-period-days, .silo-period-totals { padding-left: 8px; padding-right: 8px; }
 }
 
 /* Estimated bag weights (migration 20261103090000): weigh estimated bags as they go in */
