@@ -2255,6 +2255,17 @@ var _executiveDashboard = function () {
                     });
                     actions.appendChild(btn);
                     row.appendChild(actions);
+                } else if (it.route && typeof _appRouter !== 'undefined') {
+                    // Margin alerts (round 5) open Costs & margins; only sent to "See costs and margins".
+                    var ractions = document.createElement('div');
+                    ractions.className = 'exec-alert-actions';
+                    var rbtn = document.createElement('button');
+                    rbtn.type = 'button';
+                    rbtn.className = 'btn btn-sm btn-outline-secondary';
+                    rbtn.textContent = 'Open';
+                    rbtn.addEventListener('click', function () { _appRouter.routeTo(it.route, true); });
+                    ractions.appendChild(rbtn);
+                    row.appendChild(ractions);
                 }
                 list.appendChild(row);
             });

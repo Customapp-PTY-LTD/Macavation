@@ -599,6 +599,13 @@ var _roleMenuConfig = function () {
                 category: 'budgets',
                 parent: 'budgetsCollapse'
             },
+            'costs-margins': {
+                route: 'costs-margins',
+                icon: 'fas fa-chart-pie',
+                label: 'Costs & margins',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
             'financial-management-grid': {
                 route: 'financial-management-grid',
                 icon: 'fas fa-money-bill-wave',
@@ -721,6 +728,7 @@ var _roleMenuConfig = function () {
             'budgets',
             'costs-settings',
             'monthly-costs',
+            'costs-margins',
             'financial-management-grid',
             'palladium-integration-grid',
             'admin-grid',
