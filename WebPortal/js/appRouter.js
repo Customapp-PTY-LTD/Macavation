@@ -526,6 +526,11 @@ var _appRouter = function () {
                         _costsSettings.init();
                     }
                 },
+                'monthly-costs': () => {
+                    if (typeof _monthlyCosts !== 'undefined' && _monthlyCosts.init) {
+                        _monthlyCosts.init();
+                    }
+                },
                 'shell': () => {
                     if (typeof _shell !== 'undefined' && _shell.init) {
                         _shell.init();

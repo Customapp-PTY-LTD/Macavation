@@ -1,0 +1,15 @@
+/* Monthly costs (modules/monthly-costs) — MacView round 5. Colours are design tokens only. */
+#mcoModule .mco-scroll { overflow-x: auto; }
+#mcoModule .mco-table { min-width: 1250px; }
+#mcoModule .mco-table th, #mcoModule .mco-table td { white-space: nowrap; vertical-align: middle; }
+#mcoModule .mco-table thead th { position: sticky; top: 0; background: var(--mac-panel); z-index: 1; }
+#mcoModule .mco-table .mco-line { position: sticky; left: 0; background: var(--mac-panel); z-index: 1; min-width: 230px; }
+#mcoModule .mco-cell { width: 96px; text-align: right; font-variant-numeric: tabular-nums; padding: 2px 4px; font-size: .85em; }
+#mcoModule .mco-cell.mco-import { border-color: var(--mac-accent, var(--bs-primary)); }
+#mcoModule .mco-cell.mco-erp { border-style: dashed; }
+#mcoModule .mco-num { text-align: right; font-variant-numeric: tabular-nums; }
+#mcoModule .mco-total { font-weight: 600; border-left: 2px solid var(--bs-border-color); }
+#mcoModule .mco-foot td { font-weight: 600; border-top: 2px solid var(--bs-border-color); }
+#mcoModule .mco-plant { font-size: .78em; color: var(--bs-secondary-color); }
+#mcoModule .mco-future { opacity: .7; }
+#mcoModule .mco-changed { background: var(--mac-accent-soft, var(--bs-warning-bg-subtle)); }
