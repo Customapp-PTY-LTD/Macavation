@@ -133,6 +133,9 @@
                         <button class="view-toggle-btn" data-view="table" id="kpViewTable">
                             <i class="fas fa-list me-1"></i>Table
                         </button>
+                        <button class="view-toggle-btn" data-view="shift" id="kpViewShift" style="display:none" title="Fill in a whole shift: one card per batch in production">
+                            <i class="fas fa-clipboard-list me-1"></i>Shift entry
+                        </button>
                     </div>
                 </div>
             </div>
@@ -141,6 +144,10 @@
 
     <!-- Kanban Board (default view) -->
     <div id="kpKanbanBoard" class="kanban-board"></div>
+
+    <!-- Shift entry (hidden by default): one card per batch in production for a step + date.
+         Saves through the same upsert_kernel_production as the production pop-up (kernel_production_shift_entry.js). -->
+    <div id="kpShiftEntry" class="kp-shift" style="display:none"></div>
 
     <!-- Table View (hidden by default) -->
     <div class="card mb-4 kernel-production-table-card mac-table-actions-card" id="kpTableCard" style="display:none">

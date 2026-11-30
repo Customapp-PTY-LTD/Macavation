@@ -295,7 +295,8 @@
             "html": "html/kernel_production_grid.html",
             "js": [
                 "js/kernel_production_grid.js",
-                "js/kernel_production_batch_actions.js"
+                "js/kernel_production_batch_actions.js",
+                "js/kernel_production_shift_entry.js"
             ],
             "css": [
                 "css/kernel_production_grid.css"

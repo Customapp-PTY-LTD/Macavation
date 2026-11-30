@@ -271,3 +271,51 @@
    a plain href (no cache-bust), so edits here can lag behind the freshly-fetched
    module HTML. Keep that layout in the HTML. */
 
+
+/* ---- Shift entry (MacView's per-step capture: Washing / Sorting & sizing / Packing) ---- */
+#kpShiftEntry .kp-shift-head { margin-bottom: .75rem; }
+#kpShiftEntry .kp-shift-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+#kpShiftEntry .kp-shift-h { font-size: 1.1rem; margin: 0; color: var(--mac-accent2, var(--mac-text)); }
+#kpShiftEntry .kp-shift-sub0 { font-size: .8rem; color: var(--mac-text-secondary); }
+#kpShiftEntry .kp-shift-date { display: flex; gap: .5rem; align-items: center; font-size: .8rem; color: var(--mac-text-secondary); white-space: nowrap; }
+#kpShiftEntry .kp-shift-date input { width: auto; }
+#kpShiftEntry .kp-shift-tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .75rem; }
+#kpShiftEntry .kp-shift-tab { font: inherit; font-size: .85rem; font-weight: 600; padding: .5rem .9rem; border-radius: var(--mac-radius-md); border: 1px solid var(--mac-border); background: transparent; color: var(--mac-text); cursor: pointer; }
+#kpShiftEntry .kp-shift-tab.on { background: var(--mac-accent); border-color: var(--mac-accent); color: var(--mac-on-accent); }
+#kpShiftEntry .kp-shift-note { font-size: .8rem; color: var(--mac-text-secondary); margin: 0 0 .5rem; }
+#kpShiftEntry .kp-shift-card { border: 1px solid var(--mac-border); border-radius: var(--mac-radius-md); padding: .65rem .8rem; margin-bottom: .65rem; background: var(--mac-panel); }
+#kpShiftEntry .kp-shift-card.kp-shift-dirty { border-color: var(--mac-accent); }
+#kpShiftEntry .kp-shift-card.kp-shift-warn { border-color: var(--mac-danger); }
+#kpShiftEntry .kp-shift-ch { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+#kpShiftEntry .kp-shift-code { font-family: var(--mac-font-mono); font-weight: 700; }
+#kpShiftEntry .kp-shift-meta { font-size: .78rem; color: var(--mac-text-secondary); }
+#kpShiftEntry .kp-shift-saved { font-size: .7rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--mac-success-light); color: var(--mac-success); }
+#kpShiftEntry .kp-shift-done { margin-left: auto; display: flex; gap: .4rem; align-items: center; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+#kpShiftEntry .kp-shift-done input { width: 1.2rem; height: 1.2rem; margin: 0; }
+#kpShiftEntry .kp-shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .5rem .9rem; margin-bottom: .4rem; }
+#kpShiftEntry .kp-shift-f { display: flex; flex-direction: column; gap: .15rem; }
+#kpShiftEntry .kp-shift-l { font-size: .75rem; color: var(--mac-text-secondary); font-weight: 600; }
+#kpShiftEntry .kp-shift-pair { display: flex; align-items: center; gap: .3rem; }
+#kpShiftEntry .kp-shift-pair input { width: 5.5rem; text-align: right; font-variant-numeric: tabular-nums; font-size: 1rem; }
+#kpShiftEntry .kp-shift-pair em { font-style: normal; font-size: .72rem; color: var(--mac-text-secondary); }
+#kpShiftEntry .kp-shift-auto { background: var(--mac-bg-tertiary); }
+#kpShiftEntry .kp-shift-hint { font-size: .68rem; color: var(--mac-text-tertiary, var(--mac-text-secondary)); }
+#kpShiftEntry .kp-shift-sub { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--mac-text-secondary); margin: .35rem 0 .3rem; }
+#kpShiftEntry .kp-shift-stys { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; margin-bottom: .4rem; }
+#kpShiftEntry .kp-shift-sty { display: flex; flex-direction: column; gap: .15rem; font-size: .75rem; color: var(--mac-text-secondary); font-weight: 600; }
+#kpShiftEntry .kp-shift-sty input { text-align: right; font-size: 1rem; font-variant-numeric: tabular-nums; }
+#kpShiftEntry .kp-shift-ctnkg { font-style: normal; font-size: .68rem; min-height: .9rem; font-weight: 400; }
+#kpShiftEntry .kp-shift-calc { font-size: .8rem; color: var(--mac-text-secondary); min-height: 1.1rem; }
+#kpShiftEntry .kp-shift-muted { color: var(--mac-text-tertiary, var(--mac-text-secondary)); }
+#kpShiftEntry .kp-bal { font-weight: 700; }
+#kpShiftEntry .kp-bal-good { color: var(--mac-success); }
+#kpShiftEntry .kp-bal-warn { color: var(--mac-warning-text, var(--mac-warning)); }
+#kpShiftEntry .kp-bal-bad { color: var(--mac-danger); }
+#kpShiftEntry .kp-shift-lock { font-size: .78rem; color: var(--mac-text-secondary); margin-top: .3rem; }
+#kpShiftEntry .kp-shift-save { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: .75rem; padding: .6rem 0; background: var(--mac-bg); z-index: 2; }
+#kpShiftEntry .kp-shift-count { font-size: .8rem; color: var(--mac-text-secondary); }
+#kpShiftEntry .kp-shift-empty { padding: 1.25rem; }
+@media (max-width: 575.98px) {
+    #kpShiftEntry .kp-shift-done { margin-left: 0; }
+    #kpShiftEntry .kp-shift-grid { grid-template-columns: 1fr; }
+}

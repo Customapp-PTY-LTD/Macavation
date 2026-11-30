@@ -558,6 +558,10 @@ var _kernelProductionGrid = function () {
             // View toggle
             $('#kpViewKanban').on('click', function () { _kernelProductionGrid.toggleView('kanban'); });
             $('#kpViewTable').on('click', function () { _kernelProductionGrid.toggleView('table'); });
+            // Shift entry uses the production-stages permission, checked here at render time (static data-action-perm
+            // is swept once only and the button lives in module HTML loaded per visit).
+            var canShift = typeof hasAction !== 'function' || hasAction('kernel.production_stages.edit');
+            $('#kpViewShift').toggle(canShift).on('click', function () { _kernelProductionGrid.toggleView('shift'); });
             // Approved jobcards filter (release ready + job card approved only)
             $('#kpApprovedJobcardsFilter').on('change', function () {
                 const scope = _kernelProductionGrid;
@@ -586,17 +590,18 @@ var _kernelProductionGrid = function () {
         toggleView: (view) => {
             const scope = _kernelProductionGrid;
             scope.currentView = view;
+            $('#kpViewKanban').toggleClass('active', view === 'kanban');
+            $('#kpViewTable').toggleClass('active', view === 'table');
+            $('#kpViewShift').toggleClass('active', view === 'shift');
+            $('#kpKanbanBoard').toggle(view === 'kanban');
+            $('#kpTableCard').toggle(view === 'table');
+            $('#kpShiftEntry').toggle(view === 'shift');
             if (view === 'kanban') {
-                $('#kpKanbanBoard').show();
-                $('#kpTableCard').hide();
-                $('#kpViewKanban').addClass('active');
-                $('#kpViewTable').removeClass('active');
                 scope.renderKanban();
+            } else if (view === 'shift') {
+                // Shift entry: one card per batch in production (kernel_production_shift_entry.js).
+                if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show) _kpShiftEntry.show();
             } else {
-                $('#kpKanbanBoard').hide();
-                $('#kpTableCard').show();
-                $('#kpViewTable').addClass('active');
-                $('#kpViewKanban').removeClass('active');
                 scope.renderBatches();
             }
             scope.renderProductionCalendar();
