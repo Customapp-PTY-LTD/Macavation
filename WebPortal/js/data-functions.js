@@ -2706,6 +2706,16 @@ var _dataFunctions = function () {
             }, token);
         },
 
+        /** Find a batch: add several bags of the same weight in one go, optionally placed straight into a
+         *  storage area. All or nothing. Migration 20261130190000. */
+        addKernelBags: async function (kernelId, count, weightKg, description, reason, note, areaCode, token = null) {
+            return this._rpcWrite('add_kernel_bags', {
+                p_kernel_id: kernelId, p_count: parseInt(count, 10), p_weight_kg: Number(weightKg),
+                p_description: description || null, p_reason: reason, p_note: note || null,
+                p_area_code: areaCode || null
+            }, token);
+        },
+
         setNisStorageAreaCapacity: async function (code, capacityKg, token = null) {
             return this._rpcWrite('set_nis_storage_area_capacity', {
                 p_code: code, p_capacity_kg: (capacityKg === '' || capacityKg == null) ? null : Number(capacityKg)

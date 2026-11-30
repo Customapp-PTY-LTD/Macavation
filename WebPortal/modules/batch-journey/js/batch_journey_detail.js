@@ -878,43 +878,98 @@ var _batchJourneyDetail = (function () {
         }).catch(function (err) { showError((err && err.message) || 'Could not remove the bag.'); });
     }
 
+    /** The storage area most of this batch's bags are in now ('' when none are placed), so new bags
+     *  default to sitting with the rest of the truck. */
+    function usualBagArea() {
+        var bl = bagLocsHere();
+        if (!bl || !bl.ok) return '';
+        var counts = {};
+        Object.keys(bl.map).forEach(function (no) {
+            var loc = bl.map[no];
+            if (loc && loc !== 'cracked' && !/^silo:/.test(loc)) counts[loc] = (counts[loc] || 0) + 1;
+        });
+        var best = '';
+        Object.keys(counts).forEach(function (c) { if (!best || counts[c] > counts[best]) best = c; });
+        return best;
+    }
+
     function addBagDialog() {
         var d = df();
         if (!d || typeof d.addKernelBag !== 'function') { showError('This needs the latest portal. Refresh the page and try again.'); return; }
+        var canMany = typeof d.addKernelBags === 'function';
         var snap = captureDeliveryForm();
+        var areas = (state.cfg && Array.isArray(state.cfg.storage_areas)) ? state.cfg.storage_areas : [];
+        var usual = usualBagArea();
+        var areaOpts = '<option value="">Not placed yet</option>' + areas.map(function (a) {
+            return '<option value="' + esc(a.code) + '"' + (a.code === usual ? ' selected' : '') + '>' + esc(a.label || a.code) + '</option>';
+        }).join('');
         var html = '<div class="text-start">' +
-            '<label class="form-label small mb-1" for="bjdBagReason">Why is it being added? <span class="text-danger">*</span></label>' +
+            '<label class="form-label small mb-1" for="bjdBagReason">Why are they being added? <span class="text-danger">*</span></label>' +
             '<select class="form-select mb-3" id="bjdBagReason">' + reasonOptions(BAG_ADD_REASONS) + '</select>' +
-            '<div class="row g-2 mb-3"><div class="col-6"><label class="form-label small mb-1" for="bjdBagKg">Weight (kg) <span class="text-danger">*</span></label>' +
+            '<div class="row g-2 mb-3">' +
+            (canMany ? '<div class="col-4"><label class="form-label small mb-1" for="bjdBagCount">How many bags <span class="text-danger">*</span></label>' +
+                '<input type="number" inputmode="numeric" min="1" max="200" step="1" class="form-control text-end" id="bjdBagCount" value="1"></div>' : '') +
+            '<div class="' + (canMany ? 'col-4' : 'col-6') + '"><label class="form-label small mb-1" for="bjdBagKg">Weight per bag (kg) <span class="text-danger">*</span></label>' +
             '<input type="text" inputmode="decimal" class="form-control text-end js-kg-input" id="bjdBagKg"></div>' +
-            '<div class="col-6"><label class="form-label small mb-1" for="bjdBagDesc">Description</label>' +
+            '<div class="' + (canMany ? 'col-4' : 'col-6') + '"><label class="form-label small mb-1" for="bjdBagDesc">Description</label>' +
             '<input type="text" class="form-control" id="bjdBagDesc" maxlength="200" value="NIS"></div></div>' +
+            (canMany && areas.length ? '<label class="form-label small mb-1" for="bjdBagArea">Put them in</label>' +
+                '<select class="form-select mb-3" id="bjdBagArea">' + areaOpts + '</select>' : '') +
             '<label class="form-label small mb-1" for="bjdBagNote">Note <span class="text-muted" id="bjdBagNoteHint">(optional)</span></label>' +
             '<textarea class="form-control" id="bjdBagNote" rows="2" maxlength="500"></textarea>' +
-            '<p class="small text-muted mt-2 mb-0">It gets the next bag number and starts as "Not placed yet" — place it on Grower Intake. The batch\'s weighed total goes up by its weight. This saves straight away; anything else you typed stays in the form until you save it.</p></div>';
+            '<p class="small fw-semibold mt-2 mb-1" id="bjdBagSum"></p>' +
+            '<p class="small text-muted mb-0">Each bag gets the next bag number. The batch\'s weighed total goes up by their weight. This saves straight away; anything else you typed stays in the form until you save it.</p></div>';
+        function readCount() {
+            if (!canMany) return 1;
+            var raw = $.trim($('#bjdBagCount').val() || '');
+            return /^\d{1,3}$/.test(raw) ? parseInt(raw, 10) : NaN;
+        }
+        function showSum() {
+            var n = readCount();
+            var kg = _common.parseKg($.trim($('#bjdBagKg').val() || ''));
+            if (!(n >= 1) || kg == null || !(kg > 0)) { $('#bjdBagSum').text(''); return; }
+            var area = $('#bjdBagArea').val() || '';
+            $('#bjdBagSum').text('Adds ' + n + ' bag' + (n === 1 ? '' : 's') + ' · ' + _common.formatKg(Math.round(n * kg * 100) / 100) + ' kg' +
+                (area ? ' · into ' + storageAreaLabel(area) : ' · not placed yet'));
+        }
         Swal.fire({
-            title: 'Add a bag',
-            html: html, showCancelButton: true, confirmButtonText: 'Add bag', focusConfirm: false,
+            title: 'Add bags',
+            html: html, showCancelButton: true, confirmButtonText: 'Add', focusConfirm: false,
             didOpen: function () {
                 $('#bjdBagReason').on('change', function () { $('#bjdBagNoteHint').text(this.value === 'other' ? '(required)' : '(optional)'); });
+                $('#bjdBagCount, #bjdBagKg, #bjdBagArea').on('input change', showSum);
             },
             preConfirm: function () {
                 var reason = $('#bjdBagReason').val();
                 var note = $.trim($('#bjdBagNote').val() || '');
                 var kg = _common.parseKg($.trim($('#bjdBagKg').val() || ''));
-                if (!reason) { Swal.showValidationMessage('Choose why the bag is being added.'); return false; }
-                if (kg == null || !(kg > 0)) { Swal.showValidationMessage('Type the bag\'s weight in kg.'); return false; }
-                if (reason === 'other' && !note) { Swal.showValidationMessage('Say where the bag came from.'); return false; }
-                return d.addKernelBag(state.kernelId, Math.round(kg * 100) / 100, $.trim($('#bjdBagDesc').val() || ''), reason, note).then(function (r) {
-                    try { assertOk(r, 'add_kernel_bag'); } catch (e) { Swal.showValidationMessage(e.message); return false; }
-                    return r;
+                var n = readCount();
+                var area = $('#bjdBagArea').val() || '';
+                if (!reason) { Swal.showValidationMessage('Choose why the bags are being added.'); return false; }
+                if (!(n >= 1 && n <= 200)) { Swal.showValidationMessage('Type how many bags to add (1 to 200).'); return false; }
+                if (kg == null || !(kg > 0)) { Swal.showValidationMessage('Type the weight of each bag in kg.'); return false; }
+                if (reason === 'other' && !note) { Swal.showValidationMessage('Say where the bags came from.'); return false; }
+                var desc = $.trim($('#bjdBagDesc').val() || '');
+                var w = Math.round(kg * 100) / 100;
+                var fn = canMany ? 'add_kernel_bags' : 'add_kernel_bag';
+                var call = canMany ? d.addKernelBags(state.kernelId, n, w, desc, reason, note, area)
+                                   : d.addKernelBag(state.kernelId, w, desc, reason, note);
+                return call.then(function (r) {
+                    try { assertOk(r, fn); } catch (e) { Swal.showValidationMessage(e.message); return false; }
+                    return { r: r, fn: fn };
                 });
             }
         }).then(function (res) {
             if (!res || !res.isConfirmed || !res.value) return;
-            var inner = assertOk(res.value, 'add_kernel_bag');
-            return afterBagChange(res.value, 'add_kernel_bag', 'Bag ' + (inner && inner.bag_no != null ? inner.bag_no + ' ' : '') + 'added', snap);
-        }).catch(function (err) { showError((err && err.message) || 'Could not add the bag.'); });
+            var inner = assertOk(res.value.r, res.value.fn);
+            var msg;
+            if (inner && inner.added > 1) msg = inner.added + ' bags added (' + inner.first_bag_no + ' to ' + inner.last_bag_no + ')';
+            else {
+                var no = inner && (inner.bag_no != null ? inner.bag_no : inner.first_bag_no);
+                msg = 'Bag ' + (no != null ? no + ' ' : '') + 'added';
+            }
+            return afterBagChange(res.value.r, res.value.fn, msg, snap);
+        }).catch(function (err) { showError((err && err.message) || 'Could not add the bags.'); });
     }
 
     function deliveryViewHtml() {
@@ -1081,9 +1136,9 @@ var _batchJourneyDetail = (function () {
         h += '</tbody><tfoot><tr class="fw-semibold"><td colspan="2">Weighed total (becomes wet NIS weighed)</td><td class="text-end" id="bjdBagsTotal"></td><td' +
             (canChangeBags() ? ' colspan="2"' : '') + '></td></tr></tfoot></table></div>';
         if (canChangeBags()) {
-            h += '<button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="bag-add"><i class="fas fa-plus me-1"></i>Add a bag</button>';
+            h += '<button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="bag-add"><i class="fas fa-plus me-1"></i>Add bags</button>';
         }
-        h += '<p class="small text-muted mt-2 mb-0">Spilled, wet or extra bag? Use Remove or Add a bag: each asks for a reason and saves straight away. ' +
+        h += '<p class="small text-muted mt-2 mb-0">Spilled, wet or extra bag? Use Remove or Add bags (one or many at once): each asks for a reason and saves straight away. ' +
             'A bag in a silo has to be undone on the Silos screen first. ' +
             'Save delivery saves the rest of this form: the weighed total (wet NIS) is the sum of the bags, and only bags not yet placed can be re-weighed here. Documents are kept as they are.</p>';
         return h;
