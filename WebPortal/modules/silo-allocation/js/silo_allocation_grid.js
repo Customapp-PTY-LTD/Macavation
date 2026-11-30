@@ -26,8 +26,12 @@ var _siloAllocationGrid = (function () {
         overview: null,   // array of silos, or null when the RPC failed
         batches: null,    // array of batches, or null when the RPC failed
         runs: null,       // array of runs, or null when the RPC failed
-        period: { mode: 'week', anchor: null }, // Cracking log pick: 'day' | 'week', any date in it
-        periodRuns: null, // closed runs in the picked day / week, or null when unavailable
+        period: { mode: 'week', anchor: null }, // Cracking log pick: 'day' | 'week' | 'month', any date in it
+        periodRuns: null, // closed runs in the picked day / week / month, or null when unavailable
+        chartRuns: null,  // closed runs in the chart range (the week of a picked day, else the period)
+        crackTarget: null, // daily cracking target kg (Kernel Pipeline Settings), null when not set
+        calDays: null,    // company calendar days for the chart range (get_company_calendar), null = Mon-Fri fallback
+        calKey: null,
         tally: null,      // pre-sizer tally of the selected batch, or null when unavailable
         batchId: null,
         pickedKernel: null, // "Show a batch" on the Silos card: kernel_id, or null for all silos
@@ -120,6 +124,12 @@ var _siloAllocationGrid = (function () {
     }
 
     // 'YYYY-MM-DD' -> "Mon 26 Oct"
+    // 'YYYY-MM-DD' -> local Date (midnight).
+    function parseDateStr(dateStr) {
+        var p = String(dateStr || '').split('-');
+        return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+
     function fmtDay(dateStr) {
         var p = String(dateStr || '').split('-');
         if (p.length !== 3) { return String(dateStr || ''); }
@@ -142,12 +152,18 @@ var _siloAllocationGrid = (function () {
         return addDaysStr(dateStr, -((d.getDay() + 6) % 7));
     }
 
-    // The picked day or week as { from, to } ('YYYY-MM-DD', inclusive).
+    // The picked day, week or month as { from, to } ('YYYY-MM-DD', inclusive).
     function periodRange() {
         var a = state.period.anchor || todayStr();
         if (state.period.mode === 'day') { return { from: a, to: a }; }
+        if (state.period.mode === 'month') { return MacTargetChart.monthOf(a); }
         var from = mondayOf(a);
         return { from: from, to: addDaysStr(from, 6) };
+    }
+
+    // Range the target chart shows: the week of a picked day, otherwise the period itself.
+    function chartRange() {
+        return state.period.mode === 'day' ? MacTargetChart.weekOf(state.period.anchor || todayStr()) : periodRange();
     }
 
     // Supplier of a batch in a silo: from the overview (migration 20261027090000), else from the
@@ -303,8 +319,13 @@ var _siloAllocationGrid = (function () {
             safe(dataFunctions.getSiloOverview()),
             safe(dataFunctions.getSiloAllocationBatches()),
             safe(dataFunctions.getSiloRuns(50)),
-            loadPeriodRuns()
+            loadPeriodRuns(),
+            safe(dataFunctions.getKernelPipelineConfig())
         ]).then(function (res) {
+            // Daily cracking target (Kernel Pipeline Settings, migration 20261013110000); whole kg or not set.
+            var st = res[4] && res[4].settings ? res[4].settings : {};
+            var tg = parseFloat(st.daily_cracking_target_kg);
+            state.crackTarget = isFinite(tg) && tg > 0 ? tg : null;
             state.overview = (isOk(res[0]) && Array.isArray(res[0].silos)) ? res[0].silos : null;
             state.batches = (isOk(res[1]) && Array.isArray(res[1].batches)) ? sortBatchesOldestFirst(res[1].batches) : null;
             state.runs = (isOk(res[2]) && Array.isArray(res[2].runs)) ? res[2].runs : null;
@@ -322,15 +343,26 @@ var _siloAllocationGrid = (function () {
     // Runs in the picked day / week. Database without migration 20261029090000: the last 500 runs,
     // filtered here, so recent weeks still work.
     function loadPeriodRuns() {
-        var range = periodRange();
-        var key = state.period.mode + ':' + range.from;
+        var period = periodRange();
+        var range = chartRange();
+        var key = state.period.mode + ':' + period.from;
         function keep(runs) {
             // Ignore a late answer for a period that is no longer picked.
             var now = periodRange();
             if (state.period.mode + ':' + now.from !== key) { return; }
-            state.periodRuns = runs;
+            state.chartRuns = runs;
+            state.periodRuns = runs === null ? null : runs.filter(function (run) {
+                var d = localDate(run.closed_at || run.opened_at);
+                return d >= period.from && d <= period.to;
+            });
         }
-        return safe(dataFunctions.getSiloRunsBetween(range.from, range.to)).then(function (r) {
+        // Company calendar for the chart range (best-effort: without it, Monday-Friday count as working days).
+        var calKey = range.from + ':' + range.to;
+        var cal = state.calKey === calKey ? Promise.resolve() : safe(dataFunctions.getCompanyCalendar(range.from, range.to)).then(function (c) {
+            state.calDays = c && Array.isArray(c.days) ? c.days : null;
+            state.calKey = c && Array.isArray(c.days) ? calKey : null;
+        });
+        return cal.then(function () { return safe(dataFunctions.getSiloRunsBetween(range.from, range.to)); }).then(function (r) {
             if (isOk(r) && Array.isArray(r.runs)) { keep(r.runs); return; }
             console.warn('[Silo Allocation] get_silo_runs_between unavailable, filtering recent runs:', errText(r, ''));
             return safe(dataFunctions.getSiloRuns(500)).then(function (r2) {
@@ -691,15 +723,18 @@ var _siloAllocationGrid = (function () {
     // Reflect state.period in the picker controls.
     function syncPeriodControls() {
         var week = state.period.mode === 'week';
+        var month = state.period.mode === 'month';
         var range = periodRange(), today = todayStr();
         $('.silo-period-mode').each(function () {
             var on = $(this).attr('data-mode') === state.period.mode;
             $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
         });
         $('#siloPeriodDate').attr('max', today).val(state.period.anchor || today);
-        $('#siloPeriodToday').text(week ? 'This week' : 'Today');
+        $('#siloPeriodToday').text(month ? 'This month' : week ? 'This week' : 'Today');
         $('#siloPeriodNext').prop('disabled', range.to >= today);
-        $('#siloPeriodLabel').text(week
+        $('#siloPeriodLabel').text(month
+            ? parseDateStr(range.from).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })
+            : week
             ? 'Week of ' + fmtDay(range.from) + ' – ' + fmtDay(range.to)
             : fmtDay(range.from) + (range.from === today ? ' (today)' : ''));
     }
@@ -747,6 +782,28 @@ var _siloAllocationGrid = (function () {
         return { minutes: m, reason: String($('#' + prefix + 'DownWhy').val() || '').trim() };
     }
 
+    // kg cracked per day (closed runs, SA day of the stop time).
+    function kgByDay(runs) {
+        var out = {};
+        (runs || []).forEach(function (r) {
+            if (!r.closed_at) { return; }
+            var d = localDate(r.closed_at);
+            out[d] = (out[d] || 0) + (Number(r.volume_kg) || 0);
+        });
+        return out;
+    }
+
+    // Target per day over the chart range: daily target x the day's working value (company calendar;
+    // "no cracking" days count 0). Empty when no daily target is set.
+    function targetByDay() {
+        var range = chartRange(), out = {};
+        if (!state.crackTarget) { return out; }
+        var work = MacTargetChart.workMap(state.calDays, range.from, range.to, { noCrackingIsOff: true });
+        Object.keys(work).forEach(function (d) { out[d] = state.crackTarget * work[d]; });
+        return out;
+    }
+
+    // MacView's Cracking card: three tiles against the target, our run totals, then daily bars with a target line.
     function renderPeriodTotals() {
         var $tot = $('#siloPeriodTotals'), $days = $('#siloPeriodDays');
         if (state.periodRuns === null) {
@@ -754,33 +811,59 @@ var _siloAllocationGrid = (function () {
             $days.addClass('d-none').html('');
             return;
         }
+        var M = MacTargetChart;
         var t = runTotals(state.periodRuns);
-        $tot.html(
-            '<div class="silo-period-total silo-period-total-main"><span>Total cracked</span><strong>' + esc(kg(t.kg)) + ' kg</strong></div>' +
+        var period = periodRange(), range = chartRange(), today = todayStr();
+        var tgDay = targetByDay();
+        var byDay = kgByDay(state.chartRuns);
+        var work = M.workMap(state.calDays, range.from, range.to, { noCrackingIsOff: true });
+        var end = period.to > today ? today : period.to;
+        var wdSoFar = period.from <= end ? M.sumWork(work, period.from, end) : 0;
+        var wdAll = M.sumWork(work, period.from, period.to);
+        var periodTarget = 0, d;
+        for (d = period.from; d <= period.to; d = addDaysStr(d, 1)) { periodTarget += tgDay[d] || 0; }
+        var hit = M.daysOnTarget(byDay, tgDay, period.from, period.to, today);
+        var tiles;
+        if (state.crackTarget) {
+            var pct = periodTarget > 0 ? t.kg / periodTarget * 100 : null;
+            tiles = [
+                { label: 'Cracked in period', value: kg(t.kg) + ' kg', pct: pct,
+                    subHtml: periodTarget > 0
+                        ? 'Target ' + esc(kg(periodTarget)) + ' kg · <b class="' + M.pctClass(pct) + '">' + esc(Math.round(pct)) + '%</b> · ' + esc(wdAll) + ' working day' + (wdAll === 1 ? '' : 's')
+                        : 'No working days in this period' },
+                { label: 'Average per working day', value: kg(wdSoFar ? t.kg / wdSoFar : 0) + ' kg', sub: 'Target ' + kg(state.crackTarget) + ' kg per day' },
+                { label: 'Days on target', value: hit.hit + ' of ' + hit.of, sub: 'working days at or above the daily target' }
+            ];
+        } else {
+            tiles = [
+                { label: 'Cracked in period', value: kg(t.kg) + ' kg', sub: 'No daily target set (Kernel Pipeline Settings)' },
+                { label: 'Average per working day', value: kg(wdSoFar ? t.kg / wdSoFar : 0) + ' kg', sub: wdSoFar + ' working day(s) so far' }
+            ];
+        }
+        $tot.html(M.tilesHtml(tiles) +
+            '<div class="silo-period-totals-row">' +
             '<div class="silo-period-total"><span>Cracking time</span><strong>' + esc(fmtDuration(t.min)) + '</strong></div>' +
             '<div class="silo-period-total"><span>Average kg / hour</span><strong>' + (t.kgh == null ? '&mdash;' : esc(kg(t.kgh))) + '</strong></div>' +
             '<div class="silo-period-total"><span>Silo runs</span><strong>' + esc(t.runs) + '</strong><small>' + esc(t.emptied) + ' emptied</small></div>' +
-            '<div class="silo-period-total"><span>Downtime</span><strong>' + (t.down > 0 ? esc(fmtDuration(t.down)) : 'None') + '</strong></div>');
-        if (state.period.mode !== 'week') { $days.addClass('d-none').html(''); return; }
-        var range = periodRange(), today = todayStr(), days = [], max = 1, i;
-        for (i = 0; i < 7; i++) {
-            var d = addDaysStr(range.from, i);
-            var dayKg = runTotals(state.periodRuns.filter(function (r) { return localDate(r.closed_at) === d; })).kg;
-            days.push({ date: d, kg: dayKg });
-            if (dayKg > max) { max = dayKg; }
-        }
-        var h = '';
-        days.forEach(function (x) {
-            var future = x.date > today;
-            var pct = Math.round(x.kg / max * 1000) / 10;
-            var label = fmtDay(x.date).split(' ').slice(0, 2).join(' ');
-            h += '<button type="button" class="silo-day-bar' + (x.date === today ? ' silo-day-bar-today' : '') +
-                (future ? ' silo-day-bar-future' : '') + '" data-day="' + esc(x.date) + '" aria-label="Show ' + esc(fmtDay(x.date)) + '">' +
-                '<span class="silo-day-bar-kg">' + (x.kg > 0 ? esc(kg(x.kg, 0)) : (future ? '' : '0')) + '</span>' +
-                '<span class="silo-day-bar-track"><span class="silo-day-bar-fill" style="height:' + pct + '%"></span></span>' +
-                '<span class="silo-day-bar-label">' + esc(label) + (x.date === today ? ' · today' : '') + '</span></button>';
+            '<div class="silo-period-total"><span>Downtime</span><strong>' + (t.down > 0 ? esc(fmtDuration(t.down)) : 'None') + '</strong></div></div>');
+        // Daily bars over the chart range (a picked day shows its week); click a bar to see that day.
+        var bars = M.buckets(range.from, range.to, today).map(function (bk) {
+            var v = byDay[bk.from] || 0, tg = tgDay[bk.from] || 0;
+            var label = state.period.mode === 'month' ? String(parseDateStr(bk.from).getDate()) : fmtDay(bk.from).split(' ').slice(0, 2).join(' ');
+            return {
+                from: bk.from, to: bk.to, daily: true,
+                today: state.period.mode === 'day' ? bk.from === period.from : bk.today,
+                value: bk.from > today ? 0 : v, target: tg, label: label, dayAttr: bk.from,
+                title: fmtDay(bk.from) + ': ' + kg(v) + ' kg' + (tg ? ' · target ' + kg(tg) + ' kg' : ' · no target (not a cracking day)')
+            };
         });
-        $days.removeClass('d-none').html(h);
+        $days.removeClass('d-none').html(M.chartHtml(bars, {
+            title: state.period.mode === 'month' ? 'Each day this month' : 'Each day this week',
+            legend: state.crackTarget
+                ? 'Target ' + kg(state.crackTarget) + ' kg per working day' + (state.calDays ? ' (company calendar)' : ' (Mon–Fri: calendar unavailable)')
+                : 'No daily target set',
+            fmt: function (v) { return kg(v, 0); }, barClass: 'silo-chart-day'
+        }));
     }
 
     function renderRuns() {
@@ -816,21 +899,23 @@ var _siloAllocationGrid = (function () {
         (state.overview || []).forEach(function (s) {
             (s.contents || []).forEach(function (c) { var g = supplierOf(c); if (g) { growerByBatch[String(c.batch_number)] = g; } });
         });
-        var week = state.period.mode === 'week';
-        var h = '', lastDay = null, dayRuns = [];
-        function subtotal() {
-            if (!week || !dayRuns.length) { return ''; }
-            var t = runTotals(dayRuns);
-            return '<tr class="silo-run-subtotal"><td colspan="4">' + esc(fmtDay(lastDay)) + ' total</td><td class="text-end">' +
-                esc(kg(t.kg)) + '</td><td></td><td class="text-end silo-col">' + esc(fmtDuration(t.min)) + '</td><td class="text-end">' +
+        var tgDay = targetByDay();
+        var h = '';
+        // Grouped by day like MacView: a day row (date, kg against that day's target, time, kg/h, downtime), then its runs.
+        function dayHeader(day) {
+            var runs = state.periodRuns.filter(function (x) { return localDate(x.closed_at || x.opened_at) === day; });
+            var t = runTotals(runs), tg = tgDay[day] || 0;
+            var vs = tg ? ' <span class="silo-day-target ' + MacTargetChart.pctClass(t.kg / tg * 100) + '">' + esc(Math.round(t.kg / tg * 100)) + '% of ' + esc(kg(tg, 0)) + ' kg</span>' : '';
+            return '<tr class="silo-run-day"><td colspan="4">' + esc(parseDateStr(day).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })) + vs +
+                '</td><td class="text-end">' + esc(kg(t.kg)) + '</td><td></td><td class="text-end silo-col">' + esc(fmtDuration(t.min)) + '</td><td class="text-end">' +
                 (t.kgh == null ? '&mdash;' : esc(kg(t.kgh))) + '</td><td class="text-end">' + downCell(t.down, null) + '</td><td></td></tr>';
         }
+        var lastDay = null;
         state.periodRuns.forEach(function (r) {
             var when = r.closed_at || r.opened_at;
             var day = localDate(when);
-            if (lastDay !== null && day !== lastDay) { h += subtotal(); dayRuns = []; }
+            if (day !== lastDay) { h += dayHeader(day); }
             lastDay = day;
-            dayRuns.push(r);
             var batches = Array.isArray(r.batch_numbers) ? r.batch_numbers.join(', ') : (r.batch_numbers || '');
             var growers = r.grower_names;
             if (growers == null) {
@@ -850,8 +935,7 @@ var _siloAllocationGrid = (function () {
                 downCell(r.downtime_minutes, r.downtime_reason) + '</td><td class="silo-col">' +
                 '<a href="#" class="silo-edit-times" data-run="' + esc(r.id) + '">Edit times</a></td></tr>';
         });
-        h += subtotal();
-        $body.html(h || '<tr><td colspan="10" class="text-muted">Nothing cracked ' + (week ? 'this week' : 'on this day') + '.</td></tr>');
+        $body.html(h || '<tr><td colspan="10" class="text-muted">Nothing cracked ' + (state.period.mode === 'day' ? 'on this day' : 'in this ' + state.period.mode) + '.</td></tr>');
     }
 
     // ------------------------------------------------------------------
@@ -1522,12 +1606,20 @@ var _siloAllocationGrid = (function () {
             .on('click.siloAlloc', '.silo-edit-times', function (e) { e.preventDefault(); editTimes($(this).attr('data-run')); })
             .on('click.siloAlloc', '#siloRefreshBtn', function () { load(); })
             .on('click.siloAlloc', '.silo-period-mode', function () {
-                state.period.mode = $(this).attr('data-mode') === 'day' ? 'day' : 'week';
+                var m = $(this).attr('data-mode');
+                state.period.mode = m === 'day' || m === 'month' ? m : 'week';
                 reloadPeriod();
             })
             .on('click.siloAlloc', '#siloPeriodPrev, #siloPeriodNext', function () {
-                var step = state.period.mode === 'week' ? 7 : 1;
-                var next = addDaysStr(state.period.anchor || todayStr(), this.id === 'siloPeriodPrev' ? -step : step);
+                var back = this.id === 'siloPeriodPrev';
+                var next;
+                if (state.period.mode === 'month') {
+                    var cur = MacTargetChart.monthOf(state.period.anchor || todayStr());
+                    next = back ? MacTargetChart.monthOf(addDaysStr(cur.from, -1)).from : addDaysStr(cur.to, 1);
+                } else {
+                    var step = state.period.mode === 'week' ? 7 : 1;
+                    next = addDaysStr(state.period.anchor || todayStr(), back ? -step : step);
+                }
                 state.period.anchor = next > todayStr() ? todayStr() : next;
                 reloadPeriod();
             })
@@ -1541,7 +1633,7 @@ var _siloAllocationGrid = (function () {
                 state.period.anchor = todayStr();
                 reloadPeriod();
             })
-            .on('click.siloAlloc', '.silo-day-bar', function () {
+            .on('click.siloAlloc', '.silo-day-bar, .silo-chart-day', function () {
                 state.period = { mode: 'day', anchor: String($(this).attr('data-day') || todayStr()) };
                 reloadPeriod();
             })
