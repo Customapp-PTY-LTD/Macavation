@@ -473,10 +473,10 @@ hr { border-color: var(--mac-border); opacity: 1; }
 .mac-pbar-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mac-pbar-chip {
     display: inline-block;
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 11.5px;
+    font-weight: 700;
     letter-spacing: .03em;
-    padding: 3px 10px;
+    padding: 2px 10px;
     border-radius: 999px;
     border: 1px solid var(--mac-accent2);
     color: var(--mac-accent2);
@@ -486,4 +486,50 @@ hr { border-color: var(--mac-border); opacity: 1; }
 .mac-pbar-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mac-pbar-extra { display: inline-flex; align-items: center; gap: 6px; }
 .mac-pbar-extra input[type="date"] { width: auto; }
+.mac-pbar-extra .mac-pbar-sel { width: auto; max-width: 100%; font-weight: 600; }
 .mac-pbar-extra .btn.btn-sm { padding: 3px 10px; font-size: 14px; line-height: 1.2; }
+
+/* ---------- MacView section card (.crkcard) - Shell, Sales (30 Nov 2026) ----------
+   One card per section: a title + muted line, tiles, sub-sections split by a hairline, compact tables.
+   Copied from Mike's prototype: .crk-h, .crk-tiles/.crk-tile, .wk-bar, .trd-r, .sl-grid/.sl-mini, .crk-sub, .crk-log. */
+.card.mac-crkcard { padding: 14px; margin-bottom: 14px; }
+.mac-crk-h { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px; }
+.mac-crk-h h2 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--mac-accent2); }
+.mac-crk-h .text-muted { font-size: 12px; }
+.mac-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+.mac-tile { border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-green); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.mac-tile > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mac-text-secondary); }
+.mac-tile > b { display: block; font-family: var(--mac-font-serif); font-weight: 400; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.mac-tile > small { display: block; font-size: 11.5px; color: var(--mac-text-secondary); }
+.mac-tile > small b.up { color: var(--mac-success); }
+.mac-tile > small b.mid { color: var(--mac-warning); }
+.mac-tile > small b.down { color: var(--mac-danger); }
+.mac-wk-bar { height: 6px; background: var(--mac-border); border-radius: 3px; overflow: hidden; margin: 6px 0 4px; }
+.mac-wk-bar i { display: block; height: 100%; }
+.mac-wk-bar i.up { background: var(--mac-success); }
+.mac-wk-bar i.mid { background: var(--mac-warning); }
+.mac-wk-bar i.down { background: var(--mac-danger); }
+.mac-trd-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--mac-text-secondary); margin: 4px 0 2px; }
+.mac-trd { font-weight: 700; white-space: nowrap; }
+.mac-trd.up { color: var(--mac-success); }
+.mac-trd.down { color: var(--mac-danger); }
+.mac-trd.flat { color: var(--mac-text-secondary); }
+.mac-sl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 4px; }
+.mac-sl-grid > * { min-width: 0; }
+@media (max-width: 900px) { .mac-sl-grid { grid-template-columns: 1fr; } }
+.mac-mini { border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-green); border-radius: var(--mac-radius-card); padding: 10px 12px; overflow-x: auto; }
+.mac-mini h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--mac-accent2); }
+.mac-sl-t { width: 100%; font-size: 12.5px; }
+.mac-sl-t td { padding: 4px 6px; border-bottom: 1px solid var(--mac-border); white-space: nowrap; }
+.mac-crk-sub { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--mac-border); }
+.mac-crk-sub h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--mac-accent2); }
+.mac-crk-sub .text-muted { font-size: 12px; }
+.mac-tablewrap { overflow: auto; margin-top: 10px; }
+.mac-tablewrap thead th { position: sticky; top: 0; z-index: 2; }
+.mac-crk-log .num, .mac-sl-t .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mac-crk-log tr.mac-crk-day > td { background: var(--mac-surface-soft); font-weight: 700; color: var(--mac-text); border-top: 1px solid var(--mac-border); }
+.mac-crk-log tr.mac-crk-day > td:first-child { text-transform: uppercase; letter-spacing: .04em; font-size: 12.5px; }
+.mac-crk-log tr.mac-crk-gap > td { height: 14px; padding: 0; border: 0; background: transparent; }
+.mac-crk-log td.mac-empty-cell { padding: 14px; }
+.mac-mono { font-family: var(--mac-font-mono); font-size: 12px; }
+.mac-code-cell { font-size: 11.5px; }

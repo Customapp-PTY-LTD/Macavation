@@ -34,7 +34,7 @@ var _shell = (function () {
     }
 
     async function load() {
-        state.range = state.bar ? state.bar.range() : MacPeriods.range('fy');
+        state.range = state.bar ? state.bar.range() : MacPeriods.range('7d');
         var d = await dataFunctions.getShellOverview();
         if (!d) { $('#shlBody').html('<div class="alert alert-warning">The shell page is not set up on this database yet.</div>'); return; }
         state.data = d;
@@ -42,11 +42,12 @@ var _shell = (function () {
         render();
     }
 
+    /** MacView .crk-tile: label, big number, small line (sub is already-escaped HTML). */
     function tile(label, value, sub) {
-        return '<div class="col-6 col-md-3"><div class="card h-100"><div class="card-body p-2"><div class="small text-muted">' + esc(label) + '</div>' +
-            '<div class="fs-5 fw-semibold">' + value + '</div>' + (sub ? '<div class="small text-muted">' + sub + '</div>' : '') + '</div></div></div>';
+        return '<div class="mac-tile"><span>' + esc(label) + '</span><b>' + value + '</b><small>' + sub + '</small></div>';
     }
 
+    /** Same sections, order, titles and columns as MacView's viewShell (Mike's prototype). */
     function render() {
         var D = state.data, p = state.range, R = prices();
         if (!D || !p) return;
@@ -57,35 +58,33 @@ var _shell = (function () {
         var pkg = sales.reduce(function (a, s) { return a + (Number(s.kg) || 0); }, 0);
         var pv = sales.reduce(function (a, s) { return a + (Number(s.value) || 0); }, 0);
 
-        var h = '<div class="row g-2 mb-3">' +
+        var h = '<div class="card mac-crkcard"><div class="mac-crk-h"><div><h2>Shell stock</h2><div class="text-muted small">Weighed on the cracking sheet</div></div></div>' +
+            '<div class="mac-tiles">' +
             tile('Bags on hand', esc(H.bags), esc(kgTxt(H.kg)) + (H.bags ? ' · ≈ ' + esc(kgTxt(H.kg / H.bags)) + ' a bag' : '')) +
-            tile('Bags weighed in, all time', esc(all.bags), esc(kgTxt(all.kg))) +
-            tile('Sold in the period', esc(pb + ' bag' + (pb === 1 ? '' : 's')), esc(kgTxt(pkg)) + ' · ' + esc(day(p.from)) + ' to ' + esc(day(p.to))) +
-            (R ? tile('Sales value in the period', esc(money(pv)), 'excl. VAT' + (pb ? ' · ' + esc(money(pv / pb)) + ' a bag' : '')) : '') +
+            tile('Bags weighed in, all time', esc(all.bags), esc(kgTxt(all.kg)) + ' in total') +
+            tile('Sold in the period', esc(pb) + ' bags', R ? esc(money(pv)) + ' excl. VAT' + (pb ? ' · ' + esc(money(pv / pb)) + ' a bag' : '') : esc(kgTxt(pkg))) +
             '</div>';
 
-        h += '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Stock by batch</strong>' +
-            '<span class="small text-muted">weighed on the cracking sheet · the oldest bags are sold first</span></div>' +
-            '<div class="table-responsive shl-scroll"><table class="table table-sm mb-0 shl-table"><thead><tr><th>Batch</th><th>Weighed</th>' +
-            '<th class="text-end">Bags</th><th class="text-end">Kg</th><th class="text-end">Bags left</th><th class="text-end">Kg left</th></tr></thead><tbody>' +
+        h += '<div class="mac-crk-sub"><h3>Stock by batch</h3><span class="text-muted">Oldest bags are sold first</span></div>' +
+            '<div class="mac-tablewrap" style="max-height:340px"><table class="table mac-crk-log mb-0"><thead><tr><th>Batch</th><th>Weighed</th>' +
+            '<th class="num">Bags</th><th class="num">kg</th><th class="num">Bags left</th><th class="num">kg left</th></tr></thead><tbody>' +
             ((D.batches || []).map(function (b) {
-                return '<tr' + (b.gone ? ' class="text-muted"' : '') + '><td class="text-nowrap">' + esc(typeof macBatchNo !== 'undefined' ? macBatchNo.format(b.batch) : b.batch) +
+                return '<tr' + (b.gone ? ' class="text-muted"' : '') + '><td class="text-nowrap"><span class="mac-codelink">' + esc(typeof macBatchNo !== 'undefined' ? macBatchNo.format(b.batch) : b.batch) + '</span>' +
                     (b.gone ? ' <span class="badge text-bg-secondary" title="Dispatched or written off in the Shell waste menu on Stock on Hand">dispatched earlier</span>' : '') + '</td>' +
-                    '<td>' + esc(day(b.day) || '—') + '</td><td class="text-end">' + esc(b.bags) + '</td><td class="text-end">' + esc(_common.formatKg(b.kg)) + '</td>' +
-                    '<td class="text-end"><strong>' + esc(b.gone ? 0 : b.left) + '</strong></td><td class="text-end">' + esc(_common.formatKg(b.gone ? 0 : b.left_kg)) + '</td></tr>';
-            }).join('') || '<tr><td colspan="6" class="text-center text-muted py-4">No shell weighed yet. Shell bags are entered on the cracking sheet (Production stages).</td></tr>') +
-            '</tbody></table></div></div>';
+                    '<td>' + esc(day(b.day) || '—') + '</td><td class="num">' + esc(b.bags) + '</td><td class="num">' + esc(_common.formatKg(b.kg)) + '</td>' +
+                    '<td class="num"><b>' + esc(b.gone ? 0 : b.left) + '</b></td><td class="num">' + esc(_common.formatKg(b.gone ? 0 : b.left_kg)) + '</td></tr>';
+            }).join('') || '<tr><td colspan="6" class="text-muted mac-empty-cell">No shell weighed yet. Shell bags are entered on the cracking sheet (Production).</td></tr>') +
+            '</tbody></table></div>';
 
-        h += '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Shell sales</strong>' +
-            '<span class="small text-muted">in the period' + (R ? ' · price per bag excl. VAT' : '') + '</span></div>' +
-            '<div class="table-responsive shl-scroll"><table class="table table-sm table-hover mb-0 shl-table"><thead><tr><th>Date</th><th>Customer</th><th>Invoice</th>' +
-            '<th class="text-end">Bags</th><th class="text-end">Kg</th>' + (R ? '<th class="text-end">R / bag</th><th class="text-end">Value</th>' : '') + '<th></th></tr></thead><tbody>' +
+        h += '<div class="mac-crk-sub"><h3>Shell sales</h3><span class="text-muted">' + (R ? 'VAT excluded · price per bag' : 'bags sold') + '</span></div>' +
+            '<div class="mac-tablewrap" style="max-height:340px"><table class="table mac-crk-log mb-0"><thead><tr><th>Date</th><th>Customer</th><th>Invoice</th>' +
+            '<th class="num">Bags</th>' + (R ? '<th class="num">R / bag</th><th class="num">Value</th>' : '') + '<th></th></tr></thead><tbody>' +
             (sales.map(function (s) {
-                return '<tr><td>' + esc(day(s.date)) + '</td><td>' + esc(s.customer) + (!s.customer_id ? ' <span class="badge text-bg-warning" title="Not on the customer list">not on the list</span>' : '') +
-                    '</td><td class="text-nowrap">' + esc(s.invoice || '—') + '</td><td class="text-end">' + esc(s.bags) + '</td><td class="text-end">' + esc(s.kg != null ? '≈ ' + _common.formatKg(s.kg) : '—') + '</td>' +
-                    (R ? '<td class="text-end">' + esc(money(s.price)) + '</td><td class="text-end">' + esc(money(s.value)) + '</td>' : '') +
+                return '<tr><td>' + esc(day(s.date)) + '</td><td>' + esc(s.customer || '–') + (!s.customer_id ? ' <span class="badge text-bg-warning" title="Not on the customer list">not on the list</span>' : '') +
+                    '</td><td class="mac-mono">' + esc(s.invoice || '') + '</td><td class="num">' + esc(s.bags) + '</td>' +
+                    (R ? '<td class="num">' + esc(money(s.price)) + '</td><td class="num">' + esc(money(s.value)) + '</td>' : '') +
                     '<td class="text-end">' + (canSell() ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-shledit="' + esc(s.id) + '">Edit</button>' : '') + '</td></tr>';
-            }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">No shell sales in this period.</td></tr>') +
+            }).join('') || '<tr><td colspan="7" class="text-muted mac-empty-cell">No shell sales in this period.</td></tr>') +
             '</tbody></table></div></div>';
         $('#shlBody').html(h);
     }
@@ -172,9 +171,9 @@ var _shell = (function () {
     function init() {
         var $m = $('#shlModule');
         $m.off(NS);
-        // MacView period bar (js/mac-period-bar.js); the shell page opens on the financial year to date.
+        // MacView period bar (js/mac-period-bar.js); opens on the last 7 days, as MacView does.
         state.bar = MacPeriodBar.mount(document.getElementById('shlPeriodBar'), {
-            preset: 'fy',
+            preset: '7d',
             onChange: function (r) { state.range = r; render(); }
         });
         $m.on('click' + NS, '#shlAdd', function () { openForm(null); });
