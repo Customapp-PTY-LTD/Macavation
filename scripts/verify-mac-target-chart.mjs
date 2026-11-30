@@ -60,8 +60,9 @@ ok(/getCompanyCalendar\(/.test(silo) && /noCrackingIsOff: true/.test(silo) && /d
 ok(/downCell\(r\.downtime_minutes, r\.downtime_reason\)/.test(silo) && /silo-run-day/.test(silo), 'Silos log grouped by day and keeps the Downtime column');
 
 const plog = read('WebPortal/modules/management-dashboard/js/production_log.js');
-ok(/BUDGET_METRIC = 'kernel_sk_packing_kg'/.test(plog) && /getReportPeriodTargets\('monthly'/.test(plog), 'packing budget comes from Budgets (monthly kernel_sk_packing_kg), not a second set of numbers');
-ok(/dayTargetFromMonth\(/.test(plog) && /getCompanyCalendar\(/.test(plog), 'packing daily target = month budget spread over the company calendar working days');
+const kpb = read('WebPortal/js/kernel-pack-budget.js');
+ok(/METRIC = 'kernel_sk_packing_kg'/.test(kpb) && /getReportPeriodTargets\('monthly'/.test(kpb) && /KernelPackBudget\.load\(/.test(plog), 'packing budget comes from Budgets (monthly kernel_sk_packing_kg), not a second set of numbers');
+ok(/dayTargetFromMonth\(/.test(kpb) && /getCompanyCalendar\(/.test(kpb), 'packing daily target = month budget spread over the company calendar working days');
 ok(/id="plogTarget"/.test(read('WebPortal/modules/management-dashboard/html/kernel_dashboard.html')), 'Kernel dashboard has the packing target tiles host');
 
 if (failed) { console.error(`\nverify-mac-target-chart: ${failed} check(s) failed`); process.exit(1); }

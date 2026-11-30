@@ -55,6 +55,11 @@ ok(M.bathCheck(cracking, washing, '2026-11-30', { qty_in: '350' }).over === fals
 ok(M.bathCheck(cracking, washing, '2026-11-30', { qty_in: '450' }).over === true, '1100 of 1000 cracked is flagged (over 105%)');
 ok(M.bathCheck([], washing, '2026-11-30', { qty_in: '450' }).over === false, 'no cracking recorded = no flag');
 
+ok(JSON.stringify(M.shellBags({ shell_qty2: '40', shell_qty1: '850', shell_qty3: '' })) === '[850,40]', 'shell bags read in bag order from the cracking sheet');
+const ws = M.withShellBags({ date: 'd', volume_cracked: '4000', shell_bag1: 'A', shell_qty1: '1', shell_qty5: '9', shell_total: '1' }, 'd', [850, 40.5]);
+ok(ws.volume_cracked === '4000' && ws.shell_bag1 === 'A' && ws.shell_bag2 === '2' && ws.shell_qty2 === '40.5' && ws.shell_total === '890.5' && !('shell_qty5' in ws), 'shell bags replaced, rest of the cracking sheet kept');
+const mbx = M.washMassBalance([{ date: 'a', volume_cracked: '1000', shell_qty1: '300' }], [{ date: 'a', qty_in: '500', waste_compost: '50' }], 'b', { qty_in: '100' }, 20);
+ok(mbx.inKg === 600 && mbx.wasteKg === 370 && mbx.unaccountedKg === 30 && mbx.cls === 'warn', 'MacView mass balance: cracked = kernel in + waste (shell bags, fines, compost)');
 ok(M.entryFor(washing, '2026-11-30') === washing[1], 'entryFor matches dates with a time part');
 ok(M.sameEntry({ a: 1, b: '2' }, { b: '2', a: 1 }) && !M.sameEntry({ a: 1 }, { a: 2 }) && M.sameEntry(null, undefined), 'sameEntry ignores key order');
 ok(M.hasData({ date: 'x', finished: false, a: '' }) === false && M.hasData({ date: 'x', a: '0' }) === true, 'hasData follows the pop-up rule');
@@ -79,8 +84,10 @@ ok((routes['kernel-production-grid'].js || []).includes('js/kernel_production_sh
 const index = read('WebPortal/index.html');
 ok(/<script src="js\/kernel-shift-maths\.js\?v=[^"]+"><\/script>/.test(index), 'index.html loads kernel-shift-maths.js');
 const se = read('WebPortal/modules/kernel-production/js/kernel_production_shift_entry.js');
-ok(/upsertKernelProduction\(j\.row\.batch\.id, opts\)/.test(se) && /opts\[step\.optKey\] = j\.entry/.test(se), 'Shift entry saves through upsertKernelProduction with only the chosen stage');
-ok(!/crackingData/.test(se) && !/jobCardData|finishProduction:\s*true|upsertKernelJobCard|releaseBatchToStock/.test(se), 'Shift entry never touches cracking, job cards, finish or stock release');
+ok(/upsertKernelProduction\(j\.row\.batch\.id, opts\)/.test(se) && /opts\[S\.optKey\] = j\.entry/.test(se), 'Shift entry saves through upsertKernelProduction with only the chosen stage');
+ok((se.match(/crackingData/g) || []).length === 1 && /crackingData: j\.crack/.test(se) && /withShellBags\(/.test(se), 'the only cracking write is the shell bags (the cracking sheet\'s own fields)');
+ok(/autoCreateShellLotFromProduction\(j\.row\.batch\.batch_number, j\.shellKg, 'Shift entry', null, date\)/.test(se), 'shell bags are booked into shell stock the way the pop-up does');
+ok(!/jobCardData|finishProduction:\s*true|upsertKernelJobCard|releaseBatchToStock/.test(se), 'Shift entry never touches job cards, finish or stock release');
 ok(/hasAction\('kernel\.production_stages\.edit'\)/.test(se), 'Shift entry checks the production-stages permission at render time');
 ok(/sameEntry\(/.test(se) && /Someone else changed these/.test(se), 'Shift entry warns before overwriting a batch-day changed since load');
 
