@@ -299,6 +299,32 @@ var _giBags = (function () {
         });
     }
 
+    /** Released batches whose bags are all cracked (or that have none): the table's "In production" rows. */
+    function productionBatches() {
+        if (!state.loaded) return [];
+        return state.batches.filter(function (b) {
+            return b.status === 'production' && !b.bags.some(function (x) { return x.loc !== 'cracked'; });
+        }).map(function (b) {
+            return {
+                id: b.kernel_id, batch_number: b.batch_number, grower_name: b.grower_name, received_date: b.received_date,
+                wet_nis_received_kg: b.wet_nis_received_kg, actual_wet_nis_kg: b.actual_wet_nis_kg, status: 'production',
+                _released: true, _inProduction: true
+            };
+        });
+    }
+
+    /** One batch's bags for the Receiving table: count, kg not cracked yet, bags with no place, and
+     *  where the rest are ('' when unknown). null until the bags have loaded or when none are recorded. */
+    function batchStats(kernelId) {
+        var b = state.loaded ? state.byId[kernelId] : null;
+        if (!b || !b.bags.length) return null;
+        var stockKg = 0, notPlaced = 0, places = [];
+        b.bags.forEach(function (x) { if (x.loc !== 'cracked') stockKg += Number(x.kg) || 0; if (!x.loc) notPlaced++; });
+        groups(b).forEach(function (g) { if (g.key && g.key !== 'cracked') places.push(g.label); });
+        return { bags: b.bags.length, stockKg: stockKg, notPlaced: notPlaced, places: places,
+                 allCracked: !b.bags.some(function (x) { return x.loc !== 'cracked'; }) };
+    }
+
     // ------------------------------------------------------------------ moving bags
 
     function toastUndo(message, undo) {
@@ -671,8 +697,7 @@ var _giBags = (function () {
             if (!isUuid(id) || !state.byId[id]) return;
             state.open[id] = true;
             if (!state.sel[id]) initSel(state.byId[id]);
-            $('#searchIntakeBatchesInput').val('');
-            $('#filterIntakeBatchStatus').val('');
+            if (typeof _growerIntakeGrid !== 'undefined' && _growerIntakeGrid.resetFilters) _growerIntakeGrid.resetFilters();
             rerenderGrid();
             var el = document.querySelector('#giKanbanBoard [data-batch-id="' + id + '"], #intakeBatchesTableBody [data-batch-id="' + id + '"]');
             if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -743,6 +768,9 @@ var _giBags = (function () {
         tableToggle: tableToggle,
         tableRow: tableRow,
         releasedBatches: releasedBatches,
+        productionBatches: productionBatches,
+        batchStats: batchStats,
+        isLoaded: function () { return state.loaded; },
         renderStorage: renderStorage,
         noDragSelector: '.gib-panel, .gib-toggle'
     };
