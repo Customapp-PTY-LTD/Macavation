@@ -625,13 +625,17 @@ var _modal_production_stages = (function () {
             }
             var detail = scope._loadedKernelDetail;
             var date = toISO($('#ps_wash_date').val() || '') || '';
-            if (detail && date) {
-                var chk = M.bathCheck(detail.cracking_data, detail.washing_data, date, entry);
-                if (chk.over) {
-                    $note.append($('<div class="ps-bal-line ps-bal-bad"></div>').text(
-                        'More than was cracked: kernel into the bath plus waste comes to ' + _common.formatKg(chk.accountedKg) +
-                        ' kg over all washing days, but only ' + _common.formatKg(chk.crackedKg) +
-                        ' kg has been cracked for this batch. Check the crate counts and waste weights.'));
+            if (detail && date && M.washMassBalance) {
+                // MacView: NIS cracked = kernel into the bath + waste (shell bags on the Cracking tab, shell fines, compost), all washing to date.
+                var shellToday = _common.parseKg($('#ps_crack_shell_total').val());
+                var mb = M.washMassBalance(detail.cracking_data, detail.washing_data, date, entry, shellToday);
+                if (mb.crackedKg > 0 && (mb.inKg > 0 || mb.wasteKg > 0)) {
+                    $note.append($('<div></div>').addClass('ps-bal-line ps-bal-' + mb.cls).text(
+                        'All washing to date: ' + _common.formatKg(mb.crackedKg) + ' kg cracked = kernel in ' + _common.formatKg(mb.inKg) +
+                        ' kg + waste ' + _common.formatKg(mb.wasteKg) + ' kg · ' +
+                        (mb.unaccountedKg > 0 ? _common.formatKg(mb.unaccountedKg) + ' kg not yet accounted for'
+                            : mb.unaccountedKg < 0 ? _common.formatKg(-mb.unaccountedKg) + ' kg more than was cracked' : 'balances') +
+                        ' (' + mb.pct.toFixed(1) + '%).'));
                 }
             }
         },
@@ -695,6 +699,7 @@ var _modal_production_stages = (function () {
                 if (q != null) { any = true; sum += q; }
             });
             $('#ps_crack_shell_total').val(any ? scope._kg2(sum) : '');
+            if (scope.renderWashBalance) scope.renderWashBalance();
         },
 
         _currentBatchNumber: () => ($('#productionStagesBatchNumber').text() || '').trim(),

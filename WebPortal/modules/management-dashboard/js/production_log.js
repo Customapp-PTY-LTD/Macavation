@@ -164,48 +164,12 @@ var _productionLog = (function () {
     // Packing log rows are per batch per day in every mode; Day / Week / Month list them grouped by day.
     function packedDetail() { return state.mode === 'day' || state.mode === 'week' || state.mode === 'month'; }
 
-    var BUDGET_METRIC = 'kernel_sk_packing_kg';
-
-    /**
-     * Monthly packing budget for every month the period touches (Budgets), plus the company calendar over
-     * those whole months. Resolves { months: {'YYYY-MM': kg}, cal: days[] | null }; never rejects.
-     */
+    // Packing budget + daily targets: shared with Shift entry (js/kernel-pack-budget.js, Budgets' kernel_sk_packing_kg).
     function loadBudget(r) {
-        var df = (typeof dataFunctions !== 'undefined') ? dataFunctions : null;
-        var first = r.from.slice(0, 8) + '01', last = monthEnd(r.to);
-        var starts = [];
-        for (var m = first; m <= r.to; m = addMonths(m, 1)) starts.push(m);
-        var budgets = Promise.all(starts.map(function (ms) {
-            if (!df || typeof df.getReportPeriodTargets !== 'function') return Promise.resolve(null);
-            return Promise.resolve(df.getReportPeriodTargets('monthly', ms)).then(function (rows) {
-                var hit = (Array.isArray(rows) ? rows : []).filter(function (x) { return x && x.metric_key === BUDGET_METRIC; })[0];
-                var v = hit ? Number(hit.target_value) : NaN;
-                return isFinite(v) && v > 0 ? v : null;
-            }).catch(function () { return null; });
-        }));
-        var cal = (df && typeof df.getCompanyCalendar === 'function')
-            ? Promise.resolve(df.getCompanyCalendar(first, last)).then(function (c) { return c && Array.isArray(c.days) ? c.days : null; }).catch(function () { return null; })
-            : Promise.resolve(null);
-        return Promise.all([budgets, cal]).then(function (res) {
-            var months = {};
-            starts.forEach(function (ms, i) { if (res[0][i]) months[ms.slice(0, 7)] = res[0][i]; });
-            return { months: months, cal: res[1], from: first, to: last };
-        });
+        return window.KernelPackBudget ? KernelPackBudget.load(r.from, r.to) : Promise.resolve(null);
     }
-
-    /** Target kg per day over the period: month budget / working days in that month x the day's working value. */
     function packTargets(r, budget) {
-        var C = window.MacTargetChart, out = {};
-        if (!C || !budget) return out;
-        var work = C.workMap(budget.cal, budget.from, budget.to);
-        var monthWork = {};
-        for (var m = budget.from; m <= budget.to; m = addMonths(m, 1)) monthWork[m.slice(0, 7)] = C.sumWork(work, m, monthEnd(m));
-        for (var d = r.from; d <= r.to; d = addDays(d, 1)) {
-            var key = d.slice(0, 7);
-            out[d] = C.dayTargetFromMonth(budget.months[key] || 0, work[d] || 0, monthWork[key] || 0);
-        }
-        out._work = work;
-        return out;
+        return window.KernelPackBudget ? KernelPackBudget.targets(r.from, r.to, budget) : {};
     }
 
     function load() {

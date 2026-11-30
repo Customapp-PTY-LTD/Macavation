@@ -150,6 +150,7 @@
         var waste = sumOf([num(e.waste_shellfines), num(e.waste_compost)]);
         e.waste_total = waste ? str(waste) : '';
         e.finished = typed.finished === true;
+        if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
     }
 
@@ -170,6 +171,7 @@
         e.butter_crates = btC ? str(btC) : '';
         e.butter_qty = btK ? str(btK) : '';
         e.finished = typed.finished === true;
+        if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
     }
 
@@ -189,6 +191,7 @@
         e.totals_cartons = (sk + bt) ? str(sk + bt) : '';
         e.totals_qty = (sk + bt) ? str((sk + bt) * KG_PER_CARTON) : '';
         e.finished = typed.finished === true;
+        if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
     }
 
@@ -259,6 +262,73 @@
         return { crackedKg: r2(cracked), accountedKg: r2(acc), over: cracked > 0 && acc > cracked * 1.05 };
     }
 
+    /** Shell bag kg on a cracking-sheet entry (shell_qty1..N, in bag order); blanks dropped. */
+    function shellBags(crackEntry) {
+        if (!crackEntry) return [];
+        var n = [];
+        Object.keys(crackEntry).forEach(function (k) {
+            var m = /^shell_qty(\d+)$/.exec(k);
+            if (m) n.push(+m[1]);
+        });
+        n.sort(function (a, b) { return a - b; });
+        var out = [];
+        n.forEach(function (i) { var v = num(crackEntry['shell_qty' + i]); if (v != null && v > 0) out.push(v); });
+        return out;
+    }
+    function shellKg(crackEntry) { return shellBags(crackEntry).reduce(function (t, v) { return t + v; }, 0); }
+
+    /**
+     * Cracking-sheet entry with its shell bags replaced (the pop-up's own fields: shell_bagN label,
+     * shell_batchN, shell_qtyN kg, shell_total). Everything else on the sheet is kept as stored.
+     */
+    function withShellBags(existing, date, bagsKg) {
+        var e = {};
+        var old = existing && typeof existing === 'object' ? existing : {};
+        Object.keys(old).forEach(function (k) { if (!/^shell_(bag|qty|batch)\d+$/.test(k) && k !== 'shell_total') e[k] = old[k]; });
+        e.date = date;
+        var t = 0;
+        (bagsKg || []).forEach(function (v, i) {
+            var n = i + 1;
+            e['shell_bag' + n] = old['shell_bag' + n] != null && String(old['shell_bag' + n]).trim() !== '' ? old['shell_bag' + n] : String(n);
+            e['shell_batch' + n] = old['shell_batch' + n] != null ? old['shell_batch' + n] : '';
+            e['shell_qty' + n] = str(v);
+            t += v;
+        });
+        e.shell_total = (bagsKg || []).length ? str(t) : '';
+        return e;
+    }
+
+    /**
+     * MacView's washing mass balance for one batch, all washing to date (this date's washing replaced by
+     * `entry`, this date's shell bags by `todayShellKg`): NIS cracked = kernel into the bath + waste
+     * (shell bags from the cracking sheet, shell fines, compost). unaccounted = cracked - accounted;
+     * cls colours |unaccounted| / cracked; over = accounted above 105% of cracked.
+     */
+    function washMassBalance(crackingArr, washingArr, date, entry, todayShellKg) {
+        var cracked = crackedTotal(crackingArr);
+        var inKg = 0, waste = 0;
+        (Array.isArray(washingArr) ? washingArr : []).forEach(function (w) {
+            var d = w && w.date ? String(w.date).slice(0, 10) : '';
+            if (d === date) return;
+            inKg += num(w.qty_in) || 0;
+            waste += (num(w.waste_shellfines) || 0) + (num(w.waste_compost) || 0);
+        });
+        (Array.isArray(crackingArr) ? crackingArr : []).forEach(function (c) {
+            var d = c && c.date ? String(c.date).slice(0, 10) : '';
+            if (d !== date) waste += shellKg(c);
+        });
+        if (entry) {
+            inKg += num(entry.qty_in) || 0;
+            waste += (num(entry.waste_shellfines) || 0) + (num(entry.waste_compost) || 0);
+        }
+        waste += todayShellKg != null ? (num(todayShellKg) || 0) : shellKg(entryFor(crackingArr, date));
+        var acc = inKg + waste, un = cracked - acc;
+        return {
+            crackedKg: r2(cracked), inKg: r2(inKg), wasteKg: r2(waste), accountedKg: r2(acc), unaccountedKg: r2(un),
+            pct: cracked ? r2(Math.abs(un) / cracked * 100) : null, cls: balanceClass(un, cracked), over: cracked > 0 && acc > cracked * 1.05
+        };
+    }
+
     return {
         KG_PER_CARTON: KG_PER_CARTON,
         WASH_PAIRS: WASH_PAIRS, WASH_WASTE: WASH_WASTE,
@@ -268,6 +338,7 @@
         buildWashing: buildWashing, buildSorting: buildSorting, buildPacking: buildPacking,
         entryFor: entryFor, sameEntry: sameEntry, hasData: hasData,
         crackKg: crackKg, crackedTotal: crackedTotal,
-        balanceClass: balanceClass, washBalance: washBalance, bathCheck: bathCheck
+        balanceClass: balanceClass, washBalance: washBalance, bathCheck: bathCheck,
+        shellBags: shellBags, shellKg: shellKg, withShellBags: withShellBags, washMassBalance: washMassBalance
     };
 }));
