@@ -198,3 +198,11 @@
 #kernelStockValueSummary .ks-pr-tile { background: var(--mac-bg-secondary); border-color: var(--mac-border); color: var(--mac-text); }
 #kernelStockValueSummary .ks-pr-tile.ks-tile-warn { border-color: var(--mac-warning); }
 #kernelStockValueSummary .ks-pr-tile.ks-tile-bad { border-color: var(--mac-danger); }
+
+/* Grouped by style (MacView "Stock by batch"): a head row per style, its batches below. */
+.ks-grouped-table td, .ks-grouped-table th { white-space: nowrap; }
+.ks-grouped-table th.text-end, .ks-grouped-table td.text-end { font-variant-numeric: tabular-nums; }
+.ks-grouped-table .ks-grouped-head td { background: var(--mac-bg-tertiary); font-weight: 700; }
+.ks-grouped-table tbody.ks-grouped-style + tbody.ks-grouped-style .ks-grouped-head td { border-top: 3px solid var(--mac-border-strong, var(--mac-border)); }
+.ks-grouped-style-name { font-family: var(--mac-font-mono); margin-right: .75rem; }
+.ks-grouped-meta { font-weight: 400; font-size: .85em; color: var(--mac-text-secondary); }
