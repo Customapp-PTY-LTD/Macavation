@@ -118,7 +118,9 @@ var _budgets = (function () {
             if (l.group !== group) {
                 group = l.group;
                 h += '<tr class="bud-group"><td class="bud-line" colspan="1">' + esc(group) + '</td><td colspan="13">' +
-                    (group === 'Costs' ? '<span class="text-muted text-lowercase fw-normal">budgets only for now; actual costs come once we know where they are recorded</span>' : '') + '</td></tr>';
+                    (group === 'Costs' ? '<span class="text-muted text-lowercase fw-normal">' + (D.sees_margins
+                        ? 'actual costs come from finance &gt; monthly costs; raw material from the nut prices'
+                        : 'actual costs show for roles with "see costs and margins"') + '</span>' : '') + '</td></tr>';
             }
             h += '<tr><td class="bud-line">' + esc(l.label) + '</td>' + (l.months || []).map(function (m) { return cell(l, m); }).join('');
             if (l.hidden) {

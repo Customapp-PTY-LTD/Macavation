@@ -756,6 +756,17 @@
                 "css/costs_settings.css"
             ]
         },
+        "monthly-costs": {
+            "description": "Monthly costs",
+            "path": "monthly-costs",
+            "html": "html/monthly_costs.html",
+            "js": [
+                "js/monthly_costs.js"
+            ],
+            "css": [
+                "css/monthly_costs.css"
+            ]
+        },
         "shell": {
             "description": "Shell",
             "path": "shell",

@@ -592,6 +592,13 @@ var _roleMenuConfig = function () {
                 category: 'budgets',
                 parent: 'budgetsCollapse'
             },
+            'monthly-costs': {
+                route: 'monthly-costs',
+                icon: 'fas fa-table-cells',
+                label: 'Monthly costs',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
             'financial-management-grid': {
                 route: 'financial-management-grid',
                 icon: 'fas fa-money-bill-wave',
@@ -713,6 +720,7 @@ var _roleMenuConfig = function () {
             'sales-forecasting-grid',
             'budgets',
             'costs-settings',
+            'monthly-costs',
             'financial-management-grid',
             'palladium-integration-grid',
             'admin-grid',
