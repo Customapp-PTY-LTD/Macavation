@@ -383,6 +383,7 @@ var _stockManagementGrid = function () {
                     } else if (modalEl) modalEl.classList.add('show');
                 });
                 $('#stockHistoryBtn').off('click').on('click', function () {
+                    scope.hideKernelAllLines();
                     scope.openStockHistoryModal();
                 });
                 $('#stockHistoryStream, #stockHistoryEventType, #stockHistoryDateFrom, #stockHistoryDateTo')
@@ -425,10 +426,12 @@ var _stockManagementGrid = function () {
                     scope.setKernelAdjustMode(!scope.kernelAdjustMode);
                 });
                 // Finished goods (MacView viewKStock) is the page; "All lines" swaps in the batch x style grid.
-                $('#kernelAllLinesBtn').off('click.ksLayout').on('click.ksLayout', function () {
-                    scope.setKernelStockLayout(scope.kernelStockLayout === 'grid' ? 'grouped' : 'grid');
+                // "All lines" (and the On lab hold tile's "release" link) open the batch x style grid pop-up.
+                $('#kernelAllLinesBtn').off('click.ksLayout').on('click.ksLayout', function () { scope.openKernelAllLines(); });
+                $('#fgTiles').off('click.fg').on('click.fg', '.js-fg-open-lines', function (e) { e.preventDefault(); scope.openKernelAllLines(); });
+                $('#kernelAllLinesModal').off('hidden.bs.modal.fg').on('hidden.bs.modal.fg', function () {
+                    if (scope.kernelAdjustMode) scope.setKernelAdjustMode(false);
                 });
-                $('#fgRefreshBtn').off('click.fg').on('click.fg', function () { scope.loadKernelBatches(true); });
                 $('#fgSearch').off('input.fg').on('input.fg', function () {
                     scope.fgView.q = (this.value || '').trim();
                     scope.renderFinishedGoods();
@@ -450,7 +453,6 @@ var _stockManagementGrid = function () {
                     scope.fgView.style = '';
                     scope.renderFinishedGoods();
                 });
-                scope.setKernelStockLayout('grouped');
                 $('#kernelAdjustModeAddBatchBtn').off('click').on('click', function () {
                     scope.promptCreateKernelBatchFromStock();
                 });
@@ -777,6 +779,23 @@ var _stockManagementGrid = function () {
             // The wrapper carries .d-flex (display !important), so the route switch needs !important too.
             if (headTools) headTools.style.setProperty('display', stream === 'kernel' ? 'flex' : 'none', 'important');
             if (exportLabel) exportLabel.textContent = stream === 'kernel' ? 'Download CSV' : 'Export';
+            $('#exportStockBtn > i').toggleClass('d-none', stream === 'kernel');
+            // MacView's head buttons (.btn: second-accent outline, bold; .btn.pri: accent fill).
+            $('#exportStockBtn').toggleClass('fg-head-btn', stream === 'kernel');
+            if (stream === 'kernel') {
+                // MacView's Finished goods head has only Download CSV and + Stock line: Help, the stock calendar and
+                // History move into the All lines pop-up (kept, ids and handlers unchanged).
+                var tools = document.getElementById('kernelLinesTools');
+                var root = document.getElementById('content-area') || document;
+                if (tools) {
+                    ['stockHistoryBtn', 'stockActivityCalendarMount'].forEach(function (id) {
+                        var el = document.getElementById(id);
+                        if (el && el.parentNode !== tools) { el.classList.remove('me-2'); tools.insertBefore(el, tools.firstChild); }
+                    });
+                    var help = root.querySelector('.macavation-help-link');
+                    if (help && help.parentNode !== tools) { help.classList.remove('me-2'); tools.insertBefore(help, tools.firstChild); }
+                }
+            }
             if (stream === 'kernel') {
                 if (card) card.style.display = '';
                 scope.loadKernelBatches();
@@ -1634,24 +1653,22 @@ var _stockManagementGrid = function () {
 
         FG_BANDS: [
             ['exp', 'Expired'], ['m3', 'Under 3 months'], ['m8', '3–8 months'],
-            ['m12', '8–12 months'], ['ok', 'Over 12 months'], ['none', 'No best-before date']
+            ['m12', '8–12 months'], ['ok', 'Over 12 months'], ['none', 'No best-before']
         ],
 
-        /** 'grouped' = Finished goods (the page), 'grid' = All lines. */
-        setKernelStockLayout: function (layout) {
-            var scope = _stockManagementGrid;
-            layout = layout === 'grid' ? 'grid' : 'grouped';
-            scope.kernelStockLayout = layout;
-            if (layout === 'grouped' && scope.kernelAdjustMode) scope.setKernelAdjustMode(false);
-            var lines = layout === 'grid';
-            $('#fgStockCard').toggleClass('d-none', lines);
-            $('#ksByStylePanel').toggleClass('d-none', !lines);
-            var $btn = $('#kernelAllLinesBtn');
-            $btn.toggleClass('active', lines).attr('aria-pressed', lines ? 'true' : 'false')
-                .attr('title', lines ? 'Back to finished goods by style' : 'Every batch line in one grid: correct stock, archive, send back to production');
-            $btn.find('span').text(lines ? 'By style' : 'All lines');
-            $btn.find('i').attr('class', lines ? 'fas fa-layer-group me-1' : 'fas fa-table me-1');
-            if (!lines) scope.renderFinishedGoods();
+        /** All lines: the batch x style grid (Correct stock, archive, positive release rows) in a pop-up. */
+        openKernelAllLines: function () {
+            var el = document.getElementById('kernelAllLinesModal');
+            if (!el || typeof bootstrap === 'undefined') return;
+            _stockManagementGrid.renderKernelStockByStyle();
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        },
+
+        hideKernelAllLines: function () {
+            var el = document.getElementById('kernelAllLinesModal');
+            if (!el || typeof bootstrap === 'undefined') return;
+            var m = bootstrap.Modal.getInstance(el);
+            if (m) m.hide();
         },
 
         /** End-product PV per batch from the end sample (qa_data.peroxide_result), read once per batch shown. */
@@ -1756,7 +1773,7 @@ var _stockManagementGrid = function () {
             return /^(SP|\d[\w/]*)$/.test(k) ? 'Style ' + k : k;
         },
 
-        /** The Finished goods card: tiles, By style, Stock by batch. All text escaped. */
+        /** The Finished goods card, built like MacView's viewKStock (same sections, words, columns). All text escaped. */
         renderFinishedGoods: function () {
             var scope = _stockManagementGrid;
             var $card = $('#fgStockCard');
@@ -1770,24 +1787,20 @@ var _stockManagementGrid = function () {
             var showValue = built.showValue;
             var onHand = built.groups.filter(function (g) { return g.lines > 0; });
             var fmtC = scope.formatKernelCartons;
-            function kg(v) { return _common.formatKg(v) + ' kg'; }
-            function money(v, dp) { return 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
+            function fkg(v) { return _common.formatKg(v) + ' kg'; }
+            function rand(v) { return 'R ' + _common.formatKg(v); }
             function fdate(iso) {
                 var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
                 return m ? m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : '';
             }
-            var dash = '<span class="fg-dim">&ndash;</span>';
+            var dash = '–';
 
             // ---- totals over the lines on hand ----
             var T = { lines: 0, ctn: 0, kg: 0, value: 0, bands: {}, next: null, nextStyle: '', soonKg: 0, soonLines: 0, expKg: 0 };
-            var wFfa = { s: 0, kg: 0 }, wPv = { s: 0, kg: 0 }, unpriced = [], basisAvg = false, dates = {};
+            var wFfa = { s: 0, kg: 0 }, wPv = { s: 0, kg: 0 };
             onHand.forEach(function (g) {
                 T.lines += g.lines; T.ctn += g.ctn; T.kg += g.kg;
-                if (g.value != null) T.value += g.value; else if (showValue) unpriced.push(g.style);
-                if (g.pr && g.price != null) {
-                    if (g.pr.effective_from) dates[g.pr.effective_from] = 1;
-                    if (g.pr.basis === 'customer_average') basisAvg = true;
-                }
+                if (g.value != null) T.value += g.value;
                 Object.keys(g.bands).forEach(function (b) { T.bands[b] = (T.bands[b] || 0) + g.bands[b]; });
                 g.rows.forEach(function (r) {
                     if (r.sold) return;
@@ -1799,70 +1812,63 @@ var _stockManagementGrid = function () {
                 });
             });
 
-            $('#fgHeadSub').text(T.lines
-                ? fmtC(T.lines) + ' batch line' + (T.lines === 1 ? '' : 's') + ' · ' + fmtC(T.ctn) + ' cartons of ' + _common.formatKg(KG) + ' kg'
-                : 'No kernel in stock');
+            $('#fgHeadSub').text(fmtC(T.lines) + ' batch lines · ' + fmtC(T.ctn) + ' cartons of ' + fkg(KG));
 
-            // ---- tiles (MacTargetChart's .mtc-tile look) ----
+            // ---- tiles (MacView crk-tile) ----
             function tile(label, valHtml, subHtml, cls) {
-                return '<div class="mtc-tile fg-tile' + (cls ? ' ' + cls : '') + '"><span>' + escapeHtml(label) + '</span><b>' + valHtml + '</b><small>' + (subHtml || '&nbsp;') + '</small></div>';
+                return '<div class="fg-tile' + (cls ? ' ' + cls : '') + '"><span>' + escapeHtml(label) + '</span><b>' + valHtml + '</b><small>' + (subHtml || '') + '</small></div>';
             }
-            var latest = Object.keys(dates).sort().pop();
-            var h = tile('Kernel on hand', escapeHtml(kg(T.kg)), escapeHtml(fmtC(T.ctn) + ' cartons'));
-            if (showValue) {
-                h += tile('Stock value', escapeHtml(money(T.value, 0)),
-                    escapeHtml('at the latest list price' + (latest ? ' (newest ' + fdate(latest) + ')' : '') + ', excl. VAT') +
-                    (unpriced.length ? ' · <span class="fg-bad">' + escapeHtml(unpriced.length + ' style' + (unpriced.length === 1 ? '' : 's') + ' without a price') + '</span>' : ''));
-            }
-            h += tile('Expiring within 12 months', escapeHtml(kg(T.soonKg)),
-                escapeHtml(fmtC(T.soonLines) + ' batch line' + (T.soonLines === 1 ? '' : 's')) +
-                (T.expKg ? ' · <b class="low">' + escapeHtml(kg(T.expKg) + ' expired') + '</b>' : ''), T.soonKg ? 'fg-tile-warn' : '');
+            var h = tile('Kernel on hand', escapeHtml(fkg(T.kg)), escapeHtml(fmtC(T.ctn) + ' cartons'));
+            // Rand value only when the server returned style prices (price gate: see-costs-prices).
+            if (showValue) h += tile('Stock value', T.value ? escapeHtml(rand(T.value)) : dash, 'at the latest list price, excl. VAT');
+            h += tile('Expiring within 12 months', escapeHtml(fkg(T.soonKg)),
+                escapeHtml(fmtC(T.soonLines) + ' batch lines') + (T.expKg ? ' · <b class="down">' + escapeHtml(fkg(T.expKg) + ' expired') + '</b>' : ''));
             h += tile('Next to expire', T.next ? escapeHtml(fdate(T.next.bestBefore)) : dash,
                 T.next ? escapeHtml(scope.fgStyleName(T.nextStyle) + ' · ' + macBatchNo.format(T.next.batch) + ' · ' + fmtC(T.next.ctn) + ' cartons') : '');
-            h += tile('Quality (weighted)', wFfa.kg ? escapeHtml('FFA ' + (wFfa.s / wFfa.kg).toFixed(2)) : 'FFA ' + dash,
-                wPv.kg ? escapeHtml('PV ' + (wPv.s / wPv.kg).toFixed(2)) : 'PV ' + dash + ' (not entered yet)');
-            // Positive release (MacView's "On lab hold" tile): only when kernel is at the lab.
+            // Positive release = MacView's "On lab hold" tile: only while packed kernel is at the lab.
             var prList = scope.kernelPositiveReleaseBatches();
             if (prList.length) {
-                var prCtn = 0, prLate = 0;
+                var prCtn = 0;
                 prList.forEach(function (b) {
                     var c = b.cartons_by_style || {};
                     KERNEL_STYLE_OPTIONS.forEach(function (k) { prCtn += parseNum(c[k]); });
-                    if (b.state === 'at_lab' && b.is_late === true) prLate++;
                 });
-                h += tile('Positive release', escapeHtml(kg(prCtn * KG)),
-                    escapeHtml(fmtC(prCtn) + ' cartons · ' + prList.length + ' batch' + (prList.length === 1 ? '' : 'es') + ' at the lab') +
-                    (prLate ? ' · <b class="low">' + escapeHtml(prLate + ' late') + '</b>' : '') + ' · rows under All lines', 'fg-tile-warn');
+                h += tile('On lab hold', escapeHtml(fkg(prCtn * KG)),
+                    escapeHtml(fmtC(prCtn) + ' cartons · ' + prList.length + ' batch' + (prList.length === 1 ? '' : 'es') + ' waiting for results') +
+                    ' · <a href="#" class="js-fg-open-lines">release</a>', 'warn');
             }
+            h += tile('Quality (weighted)', 'PV ' + (wPv.kg ? escapeHtml((wPv.s / wPv.kg).toFixed(2)) : dash),
+                'FFA ' + (wFfa.kg ? escapeHtml((wFfa.s / wFfa.kg).toFixed(2)) + '%' : dash));
             $('#fgTiles').html(h);
 
             // ---- legend + By style ----
-            var BANDS = scope.FG_BANDS;
-            $('#fgLegend').html(BANDS.map(function (B) { return '<span><i class="fg-bb-' + B[0] + '"></i>' + escapeHtml(B[1]) + '</span>'; }).join(''));
-            function mix(bands, total) {
-                return '<div class="fg-bbmix" role="img" aria-label="Best-before mix">' + BANDS.map(function (B) {
+            var BANDS = scope.FG_BANDS.filter(function (B) { return B[0] !== 'none' || T.bands.none; });
+            $('#fgLegend').html(BANDS.map(function (B) { return '<i class="fg-bb-' + B[0] + '"></i>' + escapeHtml(B[1]); }).join(''));
+            function bar(bands, total) {
+                return '<div class="fg-bar">' + scope.FG_BANDS.map(function (B) {
                     var v = bands[B[0]] || 0;
-                    return v ? '<i class="fg-bb-' + B[0] + '" style="width:' + (v / (total || 1) * 100).toFixed(2) + '%" title="' + escapeHtml(B[1] + ': ' + kg(v)) + '"></i>' : '';
+                    return v ? '<i class="fg-bb-' + B[0] + '" style="width:' + (v / (total || 1) * 100).toFixed(2) + '%" title="' + escapeHtml(B[1] + ': ' + fkg(v)) + '"></i>' : '';
                 }).join('') + '</div>';
             }
-            var sh = '<thead><tr><th>Style</th><th class="text-end">Batches</th><th class="text-end">Cartons</th><th class="text-end">kg</th>' +
-                (showValue ? '<th class="text-end">R/kg</th><th class="text-end">Value</th>' : '') + '<th>Best-before mix</th><th>Next expiry</th></tr></thead><tbody>';
+            var sh = '<thead><tr><th>Style</th><th class="num">Batches</th><th class="num">Cartons</th><th class="num">kg</th>' +
+                (showValue ? '<th class="num">Avg R/kg</th><th class="num">Value</th>' : '') + '<th>Best-before mix</th><th>Next expiry</th></tr></thead><tbody>';
             onHand.forEach(function (g) {
-                var prTitle = g.pr && g.price != null ? (g.pr.basis === 'customer_average' ? 'Average of the customers\' own prices' : 'List price') + (g.pr.effective_from ? ' from ' + fdate(g.pr.effective_from) : '') : 'No price on Kernel style prices';
-                sh += '<tr class="fg-srow' + (V.style === g.style ? ' on' : '') + '" data-fg-style="' + escapeHtml(g.style) + '" tabindex="0" role="button" aria-pressed="' + (V.style === g.style ? 'true' : 'false') + '">' +
-                    '<td><b>' + escapeHtml(scope.fgStyleName(g.style)) + '</b></td><td class="text-end">' + escapeHtml(fmtC(g.lines)) + '</td>' +
-                    '<td class="text-end">' + escapeHtml(fmtC(g.ctn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(g.kg)) + '</td>' +
-                    (showValue ? '<td class="text-end" title="' + escapeHtml(prTitle) + '">' + (g.price != null ? escapeHtml(g.price.toFixed(2)) : '<span class="fg-dim">no price</span>') + '</td>' +
-                        '<td class="text-end">' + (g.value != null ? escapeHtml(money(g.value, 0)) : dash) + '</td>' : '') +
-                    '<td class="fg-mix-col">' + mix(g.bands, g.kg) + '</td><td>' + (g.next ? escapeHtml(fdate(g.next.bestBefore)) : dash) + '</td></tr>';
+                var on = V.style === g.style;
+                sh += '<tr class="fg-srow' + (on ? ' on' : '') + '" data-fg-style="' + escapeHtml(g.style) + '" tabindex="0" role="button" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                    '<td><b>' + escapeHtml(scope.fgStyleName(g.style)) + '</b></td><td class="num">' + escapeHtml(fmtC(g.lines)) + '</td>' +
+                    '<td class="num">' + escapeHtml(fmtC(g.ctn)) + '</td><td class="num">' + escapeHtml(_common.formatKg(g.kg)) + '</td>' +
+                    (showValue ? '<td class="num">' + (g.price != null ? escapeHtml(rand(g.price)) : dash) + '</td>' +
+                        '<td class="num">' + (g.value ? escapeHtml(rand(g.value)) : dash) + '</td>' : '') +
+                    '<td class="fg-mix">' + bar(g.bands, g.kg) + '</td><td>' + (g.next ? escapeHtml(fdate(g.next.bestBefore)) : dash) + '</td></tr>';
             });
-            if (!onHand.length) sh += '<tr><td colspan="' + (showValue ? 8 : 6) + '" class="fg-dim">No kernel stock on hand.</td></tr>';
+            var sCols = showValue ? 8 : 6;
+            if (!onHand.length) sh += '<tr><td colspan="' + sCols + '" class="fg-empty">No kernel stock on hand.</td></tr>';
             sh += '</tbody>';
             if (onHand.length) {
-                sh += '<tfoot><tr><td>Total</td><td class="text-end">' + escapeHtml(fmtC(T.lines)) + '</td><td class="text-end">' + escapeHtml(fmtC(T.ctn)) + '</td>' +
-                    '<td class="text-end">' + escapeHtml(_common.formatKg(T.kg)) + '</td>' +
-                    (showValue ? '<td></td><td class="text-end">' + escapeHtml(money(T.value, 0)) + '</td>' : '') +
-                    '<td class="fg-mix-col">' + mix(T.bands, T.kg) + '</td><td>' + (T.next ? escapeHtml(fdate(T.next.bestBefore)) : '') + '</td></tr></tfoot>';
+                sh += '<tfoot><tr><td>Total</td><td class="num">' + escapeHtml(fmtC(T.lines)) + '</td><td class="num">' + escapeHtml(fmtC(T.ctn)) + '</td>' +
+                    '<td class="num">' + escapeHtml(_common.formatKg(T.kg)) + '</td>' +
+                    (showValue ? '<td></td><td class="num">' + (T.value ? escapeHtml(rand(T.value)) : '') + '</td>' : '') +
+                    '<td class="fg-mix">' + bar(T.bands, T.kg) + '</td><td>' + (T.next ? escapeHtml(fdate(T.next.bestBefore)) : '') + '</td></tr></tfoot>';
             }
             $('#fgStyleTable').html(sh);
 
@@ -1874,64 +1880,51 @@ var _stockManagementGrid = function () {
             var q = V.q;
             var cols = 9 + (showValue ? 1 : 0);
             var bh = '<thead><tr><th>Batch</th><th>Supplier</th><th>Best before</th><th>Shelf life left</th>' +
-                '<th class="text-end" title="End-product peroxide value (End sample)">PV</th><th class="text-end" title="Free fatty acids">FFA %</th>' +
-                '<th class="text-end">Cartons</th><th class="text-end">kg</th>' + (showValue ? '<th class="text-end">Value</th>' : '') +
-                '<th class="mac-table-actions-col"><span class="visually-hidden">Actions</span></th></tr></thead>';
-            var shown = 0, pvKids = [], anyPv = false, n = 0;
+                '<th class="num">PV</th><th class="num">FFA %</th><th class="num">Cartons</th><th class="num">kg</th>' +
+                (showValue ? '<th class="num">Value</th>' : '') + '<th></th></tr></thead><tbody>';
+            var bandName = {};
+            scope.FG_BANDS.forEach(function (B) { bandName[B[0]] = B[1]; });
+            var todayIso = kernelDateToISO(new Date());
+            function dayNum(iso) { var p = iso.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); }
+            var shown = 0, pvKids = [], first = true;
             built.groups.forEach(function (g) {
                 if (V.style && g.style !== V.style) return;
                 var rows = g.rows.filter(function (r) {
                     return !q || macBatchNo.matches(r.batch, q) || r.supplier.toLowerCase().indexOf(q.toLowerCase()) !== -1;
                 });
                 if (!rows.length) return;
-                var gCtn = 0, gKg = 0, gVal = null;
-                rows.forEach(function (r) { if (r.sold) return; gCtn += r.ctn; gKg += r.kg; if (r.value != null) gVal = (gVal || 0) + r.value; });
-                bh += '<tbody class="fg-group"><tr class="fg-grp"><td colspan="6"><b>' + escapeHtml(scope.fgStyleName(g.style)) + '</b> · ' +
-                    escapeHtml(rows.length + ' batch' + (rows.length === 1 ? '' : 'es')) + '</td>' +
-                    '<td class="text-end">' + escapeHtml(fmtC(gCtn)) + '</td><td class="text-end">' + escapeHtml(_common.formatKg(gKg)) + '</td>' +
-                    (showValue ? '<td class="text-end">' + (gVal != null ? escapeHtml(money(gVal, 2)) : '') + '</td>' : '') + '<td></td></tr>';
+                var gCtn = 0, gKg = 0, gVal = 0;
+                rows.forEach(function (r) { if (r.sold) return; gCtn += r.ctn; gKg += r.kg; if (r.value != null) gVal += r.value; });
+                if (!first) bh += '<tr class="fg-gap"><td class="fg-gap-td" colspan="' + cols + '"></td></tr>';
+                first = false;
+                bh += '<tr class="fg-day"><td colspan="6">' + escapeHtml(scope.fgStyleName(g.style) + ' · ' + rows.length + ' batch' + (rows.length === 1 ? '' : 'es')) + '</td>' +
+                    '<td class="num">' + escapeHtml(fmtC(gCtn)) + '</td><td class="num">' + escapeHtml(_common.formatKg(gKg)) + '</td>' +
+                    (showValue ? '<td class="num">' + (gVal ? escapeHtml(rand(gVal)) : '') + '</td>' : '') + '<td></td></tr>';
                 rows.forEach(function (r) {
                     shown++;
                     if (r.pv === undefined) pvKids.push(r.kid);
-                    if (r.pv != null) anyPv = true;
-                    var pillCls = { exp: 'danger', m3: 'danger', m8: 'warning', m12: 'success', ok: 'success' }[r.band] || 'neutral';
-                    var pill = r.tu ? '<span class="mac-pill mac-pill-' + pillCls + '">' + escapeHtml(r.tu.label) + '</span>' : dash;
-                    var ffaHtml = dash;
+                    var days = r.bestBefore ? dayNum(r.bestBefore) - dayNum(todayIso) : null;
+                    var ffaCls = '';
                     if (r.ffa != null) {
                         var st = _common.classifySpec(ffaSpec, r.ffa);
-                        ffaHtml = '<span class="' + (st === 'bad' ? 'fg-bad' : (st === 'warn' ? 'fg-warn' : '')) + '">' + escapeHtml(r.ffa.toFixed(2)) + '</span>';
+                        ffaCls = st === 'bad' ? ' fg-bad' : (st === 'warn' ? ' fg-warn' : '');
                     }
-                    var pvHtml = r.pv === undefined ? '<span class="fg-dim" title="Loading">…</span>' : (r.pv == null ? dash : escapeHtml(Number(r.pv).toFixed(2)));
-                    var actions = '';
-                    if (!r.sold) {
-                        var items = [{ label: 'Send back to production', className: 'js-release-batch-to-production', icon: 'fas fa-undo', dataAttrs: { 'kernel-id': r.kid, 'batch-number': r.batch } }];
-                        if (r.kid) {
-                            items.push(
-                                { label: 'Edit', className: 'edit-kernel-batch-btn', icon: 'fas fa-edit', dataAttrs: { 'kernel-id': r.kid } },
-                                { label: 'Archive', className: 'archive-kernel-batch-btn', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': r.kid, 'batch-label': r.batch } }
-                            );
-                        }
-                        actions = MacTableActions.render({ id: 'fgActions' + (n++), items: items });
-                    }
-                    bh += '<tr class="' + (r.sold ? 'fg-sold' : '') + '"><td><span class="fg-code">' + escapeHtml(macBatchNo.format(r.batch)) + '</span>' +
-                        (r.sold ? ' <span class="mac-pill mac-pill-neutral">Sold out</span>' : '') +
+                    bh += '<tr class="' + (r.sold ? 'fg-zero' : '') + '"><td><span class="fg-code">' + escapeHtml(macBatchNo.format(r.batch)) + '</span>' +
                         (r.kid ? scope.kernelCountFlagHtml(r.kid) + scope.kernelTransferDiffHtml(r.kid) : '') + '</td>' +
-                        '<td>' + (r.supplier ? escapeHtml(r.supplier) : dash) + '</td>' +
-                        '<td>' + (r.bestBefore ? escapeHtml(fdate(r.bestBefore)) : dash) + '</td><td>' + pill + '</td>' +
-                        '<td class="text-end">' + pvHtml + '</td><td class="text-end">' + ffaHtml + '</td>' +
-                        '<td class="text-end"><b>' + escapeHtml(fmtC(r.ctn)) + '</b></td><td class="text-end">' + escapeHtml(_common.formatKg(r.kg)) + '</td>' +
-                        (showValue ? '<td class="text-end">' + (r.value != null && !r.sold ? escapeHtml(money(r.value, 2)) : dash) + '</td>' : '') +
-                        '<td class="mac-table-actions-col">' + actions + '</td></tr>';
+                        '<td>' + escapeHtml(r.supplier || dash) + '</td>' +
+                        '<td>' + (r.bestBefore ? escapeHtml(fdate(r.bestBefore)) : dash) + '</td>' +
+                        '<td><span class="fg-band fg-c-' + escapeHtml(r.band) + '">' + escapeHtml(bandName[r.band] || '') + '</span>' +
+                        (days != null ? '<span class="fg-days">' + escapeHtml(days < 0 ? fmtC(-days) + ' days ago' : fmtC(days) + ' days') + '</span>' : '') + '</td>' +
+                        '<td class="num">' + (r.pv === undefined ? '…' : (r.pv == null ? dash : escapeHtml(Number(r.pv).toFixed(2)))) + '</td>' +
+                        '<td class="num' + ffaCls + '">' + (r.ffa != null ? escapeHtml(r.ffa.toFixed(2)) : dash) + '</td>' +
+                        '<td class="num"><b>' + escapeHtml(fmtC(r.ctn)) + '</b></td><td class="num">' + escapeHtml(_common.formatKg(r.kg)) + '</td>' +
+                        (showValue ? '<td class="num">' + (r.value && !r.sold ? escapeHtml(rand(r.value)) : dash) + '</td>' : '') +
+                        '<td>' + (r.kid && !r.sold ? '<button type="button" class="btn btn-sm btn-outline-secondary fg-edit edit-kernel-batch-btn" data-kernel-id="' + escapeHtml(r.kid) + '">Edit</button>' : '') + '</td></tr>';
                 });
-                bh += '</tbody>';
             });
-            if (!shown) bh += '<tbody><tr><td colspan="' + cols + '" class="fg-dim">' + (all.length ? 'Nothing matches.' : 'No kernel in stock.') + '</td></tr></tbody>';
+            if (!shown) bh += '<tr><td colspan="' + cols + '" class="fg-empty">Nothing matches.</td></tr>';
+            bh += '</tbody>';
             $('#fgBatchTable').html(bh);
-            if (typeof MacTableActions !== 'undefined') MacTableActions.init(document.getElementById('fgBatchTable'));
-            $('#fgFootnote').text('Cartons are the same figures as All lines; kg = cartons × ' + _common.formatKg(KG) + ' kg.' +
-                (anyPv || !shown ? '' : ' PV shows a dash until PV is entered on the End sample.') +
-                (showValue ? ' Value = kg × the latest list price per style on Kernel style prices' +
-                    (basisAvg ? ' (where a style has no list price, the average of the customers\' own prices)' : '') + ', excl. VAT.' : ''));
             // PV for the rows on show that have not been read yet.
             if (pvKids.length) scope.loadKernelPv(pvKids);
         },
