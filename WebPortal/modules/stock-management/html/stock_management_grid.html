@@ -15,8 +15,43 @@
             <button type="button" class="btn btn-outline-secondary me-2" id="stockHistoryBtn" title="Who changed stock on hand, and when">
                 <i class="fas fa-clock-rotate-left me-1"></i>History
             </button>
+            <!-- Kernel only (hidden on the oil route by toggleKernelBatchJourney). -->
+            <div class="d-flex align-items-center gap-2 me-2" id="kernelHeadTools" style="display: none !important;">
+                <!-- Shell waste — compact icon dropdown -->
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary" id="shellWasteDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Shell waste (saleable stock)" aria-label="Shell waste">
+                        <i class="fas fa-recycle"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-3 ks-shell-dropdown-menu" aria-labelledby="shellWasteDropdownBtn">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h6 class="mb-0"><i class="fas fa-recycle me-2"></i>Shell waste (saleable stock)</h6>
+                            <button type="button" class="btn btn-sm btn-primary" id="addShellLotBtn" data-action-perm="stock.shell.manage">
+                                <i class="fas fa-plus me-1"></i>Add lot
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table align-middle table-hover mb-0">
+                                <thead><tr><th>Lot</th><th>Source batch</th><th class="text-end">Kg</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody id="shellStockLotsBody">
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Loading…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-outline-secondary" id="importHistoricalKernelBtn" data-action-perm="stock.import_batch" title="Load historical batches from Macadamia Kernel Statistics Excel">
+                    <i class="fas fa-file-import me-1"></i>Import historical
+                </button>
+                <!-- Finished goods (by style) is the page; the old batch x style grid sits behind this button. -->
+                <button type="button" class="btn btn-outline-secondary" id="kernelAllLinesBtn" aria-pressed="false" title="Every batch line in one grid: correct stock, archive, send back to production">
+                    <i class="fas fa-table me-1"></i><span>All lines</span>
+                </button>
+                <button type="button" class="btn btn-primary" id="kernelAdjustModeAddBatchBtn" data-action-perm="stock.import_batch">
+                    <i class="fas fa-plus me-1"></i>Add Batch
+                </button>
+            </div>
             <button type="button" class="btn btn-outline-secondary" id="exportStockBtn">
-                <i class="fas fa-download me-1"></i>Export
+                <i class="fas fa-download me-1"></i><span id="exportStockBtnLabel">Export</span>
             </button>
             </div>
         </div>
@@ -96,45 +131,44 @@
         </div>
     </div>
 
-    <!-- Kernel stock (visible when stream = Kernel) — flat: Search / table / shell-waste sibling cards.
-         Heading comes from the module header (#stockManagementTitle); just the actions here. -->
+    <!-- Kernel stock (visible when stream = Kernel). Laid out like MacView's Finished goods page (viewKStock):
+         one "Kernel stock on hand" card - tiles, By style, Stock by batch. The old batch x style grid is
+         behind "All lines" in the page head. Rendered by renderFinishedGoods (text escaped). -->
     <div id="kernelBatchJourneyCard" style="display: none;">
-        <div class="d-flex justify-content-end mb-3">
-            <div class="btn-toolbar align-items-center gap-2">
-                <!-- Shell waste — compact icon dropdown (was a full-width card) -->
-                <div class="dropdown">
-                    <button type="button" class="btn btn-outline-secondary" id="shellWasteDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Shell waste (saleable stock)" aria-label="Shell waste">
-                        <i class="fas fa-recycle"></i>
+        <div class="card mb-3 fg-card" id="fgStockCard">
+            <div class="card-body">
+                <div class="fg-head">
+                    <h2 class="fg-h">Kernel stock on hand <span class="fg-hsub" id="fgHeadSub"></span></h2>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="fgRefreshBtn" title="Reload kernel stock data">
+                        <i class="fas fa-sync-alt me-1"></i>Refresh
                     </button>
-                    <div class="dropdown-menu dropdown-menu-end p-3 ks-shell-dropdown-menu" aria-labelledby="shellWasteDropdownBtn">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                            <h6 class="mb-0"><i class="fas fa-recycle me-2"></i>Shell waste (saleable stock)</h6>
-                            <button type="button" class="btn btn-sm btn-primary" id="addShellLotBtn" data-action-perm="stock.shell.manage">
-                                <i class="fas fa-plus me-1"></i>Add lot
-                            </button>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="table align-middle table-hover mb-0">
-                                <thead><tr><th>Lot</th><th>Source batch</th><th class="text-end">Kg</th><th>Status</th><th>Actions</th></tr></thead>
-                                <tbody id="shellStockLotsBody">
-                                    <tr><td colspan="5" class="text-center text-muted py-3">Loading…</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
                 </div>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="importHistoricalKernelBtn" data-action-perm="stock.import_batch" title="Load historical batches from Macadamia Kernel Statistics Excel">
-                    <i class="fas fa-file-import me-1"></i>Import historical
-                </button>
-                <button type="button" class="btn btn-primary" id="kernelAdjustModeAddBatchBtn" data-action-perm="stock.import_batch">
-                    <i class="fas fa-plus me-1"></i>Add Batch
-                </button>
+                <div class="mtc-tiles fg-tiles" id="fgTiles" aria-live="polite"></div>
+                <div class="fg-sub">
+                    <h3>By style</h3>
+                    <span class="fg-muted">Click a style to show only its batches · bar shows best-before mix</span>
+                    <span class="fg-legend" id="fgLegend"></span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 fg-table fg-style-table" id="fgStyleTable"></table>
+                </div>
+                <div class="fg-sub">
+                    <h3>Stock by batch</h3>
+                    <span class="fg-muted" id="fgBatchSub">Grouped by style · oldest best-before first</span>
+                    <span class="fg-tools">
+                        <label class="fg-check"><input type="checkbox" id="fgShowSoldOut"> Show sold-out lines</label>
+                        <input type="search" class="form-control form-control-sm fg-search" id="fgSearch" placeholder="Search batch or supplier…" aria-label="Search batch or supplier">
+                    </span>
+                </div>
+                <div class="table-responsive fg-batch-wrap">
+                    <table class="table table-sm align-middle mb-1 fg-table fg-batch-table" id="fgBatchTable"></table>
+                </div>
+                <div class="small text-muted" id="fgFootnote"></div>
             </div>
         </div>
 
-        <!-- By style view (default) -->
-        <div id="ksByStylePanel">
-            <!-- Card 1 — search -->
+        <!-- All lines: the batch x style grid (Correct stock, archive, send back to production, positive release rows). -->
+        <div id="ksByStylePanel" class="d-none">
             <div class="card mb-3">
                 <div class="card-body">
                     <div class="row g-3">
@@ -150,19 +184,10 @@
                     </div>
                 </div>
             </div>
-            <!-- Card 2 — kernel stock by style -->
             <div class="card mb-3">
                 <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <span class="fw-semibold">Kernel stock by style</span>
+                    <span class="fw-semibold">All lines: kernel stock by batch and style</span>
                     <div class="d-flex gap-2 flex-wrap">
-                        <!-- Grid (batch x style) or Grouped by style (MacView "Stock by batch"): same figures, two layouts. -->
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Layout" id="kernelStockLayout">
-                            <button type="button" class="btn btn-outline-secondary active" data-layout="grid" aria-pressed="true">Grid</button>
-                            <button type="button" class="btn btn-outline-secondary" data-layout="grouped" aria-pressed="false">Grouped by style</button>
-                        </div>
-                        <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="kernelStockCsvBtn" title="Download the grouped view as a CSV file">
-                            <i class="fas fa-download me-1"></i>CSV
-                        </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleKernelAdjustModeBtn" title="Turn stock correction mode on or off">
                             <i class="fas fa-balance-scale me-1"></i>Correct stock
                         </button>
@@ -175,7 +200,7 @@
                     </div>
                 </div>
                 <div class="card-body">
-            <p class="text-muted small mb-2">Styles at the top with totals; batches down the left with <strong>remaining cartons</strong> per style (from packing data). If a row only has kg recorded, the grid shows a carton equivalent at 11.34&nbsp;kg per carton. Click Send to Dispatch to choose a buyer, select items from the shopping cart, and submit a dispatch order.</p>
+            <p class="text-muted small mb-2">Styles at the top with totals; batches down the left with <strong>remaining cartons</strong> per style (from packing data). If a row only has kg recorded, the grid shows a carton equivalent at 11.34&nbsp;kg per carton. Use Correct stock to change a batch/style count.</p>
             <div class="alert alert-info py-2 px-3 small mb-2" id="kernelAdjustModeHint" style="display: none;">
                 Correct stock is on. Click the batch/style cell you want to change, then enter <code>+</code> or <code>-</code> and the number of cartons.
             </div>
@@ -183,9 +208,7 @@
                 <span>Finished kernel batches · cartons per style</span>
                 <span class="ms-auto" id="kernelStockSortInfo">Click a heading to sort</span>
             </div>
-            <div class="d-none mb-3" id="kernelStockValueSummary" aria-live="polite"></div>
             <div class="d-none mb-2" id="kernelStockPosRelSummary"></div>
-            <div class="d-none mb-2" id="kernelStockGrouped" aria-live="polite"></div>
             <div class="table-responsive kernel-stock-table-wrapper">
                 <table class="table align-middle table-bordered" id="kernelStockByStyleTable">
                     <thead>
