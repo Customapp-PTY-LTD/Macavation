@@ -66,6 +66,12 @@
     --mac-silo-high: #2DA44E;
     --mac-silo-high-light: rgba(45, 164, 78, 0.12);
     --mac-silo-high-text: #1A7F37;
+    /* Finished goods best-before bands (MacView KS_BANDS, same in every theme) */
+    --mac-bb-exp: #E5484D;
+    --mac-bb-m3: #F08A3C;
+    --mac-bb-m8: #E8B04B;
+    --mac-bb-m12: #C9D36A;
+    --mac-bb-ok: #5FB872;
     --mac-silo-mid: #E8833A;
     --mac-silo-mid-light: rgba(232, 131, 58, 0.14);
     --mac-silo-mid-text: #9A4B12;
