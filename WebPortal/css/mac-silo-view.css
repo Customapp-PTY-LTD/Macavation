@@ -1,0 +1,42 @@
+/* Drying silos as MacView draws them (js/mac-silo-view.js): Stockholding and Production > Cracking. */
+.sh-svg-pct { font-size: 20px; font-weight: 800; letter-spacing: -.8px; }
+.sh-svg-pctu { font-size: 10px; font-weight: 700; }
+.sh-svg-mark { stroke: var(--mac-text-secondary); stroke-width: 2; stroke-linecap: round; }
+.sh-svg-lbl { fill: var(--mac-text-secondary); font-size: 9.5px; }
+.sh-svg-bg { fill: var(--mac-border); opacity: .5; }
+.sh-svg-shine { fill: var(--mac-bag-on-dark); opacity: .07; }
+.dry-tot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; font-size: 12.5px; color: var(--mac-text-secondary); }
+.dry-tot b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
+.dry-tot b.good { color: var(--mac-success); }
+.dry-tot b.bad { color: var(--mac-danger); }
+.dsilos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1300px) { .dsilos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .dsilos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dsilo { border: 1px solid var(--mac-border); border-radius: 12px; padding: 10px 10px 8px; text-align: center; background: var(--mac-surface-soft); display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; transition: opacity .15s; }
+.dsilo.empty { opacity: .75; }
+.dsilo.cracking { border-color: var(--mac-success); box-shadow: 0 0 0 1px var(--mac-success) inset; }
+.dsilo.is-dimmed { opacity: .35; }
+.dsilo.is-picked { border-color: var(--mac-green); box-shadow: 0 0 0 1px var(--mac-green) inset; }
+.ds-n { font-size: 12px; font-weight: 600; color: var(--mac-accent2); }
+.ds-svg { display: block; width: 112px; height: 112px; margin: 2px auto 0; order: 2; }
+.ds-kg { font-family: var(--mac-font-serif); font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; order: 3; }
+.ds-st { font-size: 10.5px; font-weight: 600; order: 4; }
+.ds-st.good { color: var(--mac-success); }
+.ds-st.warn { color: var(--mac-warning); }
+.ds-st.bad { color: var(--mac-danger); }
+.ds-run { font-size: 10.5px; font-weight: 700; color: var(--mac-success); display: flex; align-items: center; gap: 4px; order: 7; }
+.ds-run i { width: 7px; height: 7px; border-radius: 50%; background: var(--mac-success); }
+.ds-run .silo-timer { font-family: inherit; font-size: inherit; font-weight: 700; color: inherit; font-variant-numeric: tabular-nums; }
+.ds-open, .ds-stop { font: inherit; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; cursor: pointer; margin-top: 3px; order: 8; }
+.ds-open { border: 1px solid var(--mac-success); background: var(--mac-success-light); color: var(--mac-success); }
+.ds-stop { border: 1px solid var(--mac-danger); background: var(--mac-danger-light); color: var(--mac-danger); }
+.ds-undo { font: inherit; font-size: 10px; font-weight: 600; border: 0; background: transparent; color: var(--mac-text-secondary); text-decoration: underline; cursor: pointer; margin-top: 2px; order: 8; }
+.ds-b { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; order: 10; }
+.ds-b li.sb { display: flex; flex-direction: column; align-items: center; gap: 0; font-size: 10.5px; padding: 2px 4px; border-radius: 4px; border-top: 1px dashed var(--mac-border); cursor: pointer; }
+.ds-b li.sb:hover { background: var(--mac-hover); }
+.ds-b li b { font-weight: 600; white-space: nowrap; font-size: 10.5px; }
+.ds-b li span { color: var(--mac-text-secondary); white-space: normal; text-align: center; }
+.ds-add { order: 11; margin-top: 4px; font: inherit; font-size: 10.5px; font-weight: 700; border: 1px dashed var(--mac-border); background: transparent; color: var(--mac-green); border-radius: 999px; padding: 2px 9px; cursor: pointer; }
+.ds-add:hover { border-color: var(--mac-green); background: var(--mac-hover); }
+.dsilo .mono { font-family: var(--mac-font-mono); }
+.ds-st.muted { color: var(--mac-text-secondary); }

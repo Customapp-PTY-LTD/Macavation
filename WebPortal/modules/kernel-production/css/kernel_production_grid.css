@@ -369,3 +369,28 @@
     #kpShiftEntry .kps-jump button span { display: none; }
     #kpShiftEntry .kps-ckgbox { width: auto; }
 }
+
+/* Production > Cracking, like MacView's production page (kernel_production_cracking.js). The silo cells
+   come from css/mac-silo-view.css; tiles and chart from css/mac-target-chart.css. */
+.kpc { margin-bottom: 1.25rem; }
+.kpc-period { margin-bottom: 12px; }
+.kpc .crkcard { padding: 14px 16px; }
+.kpc .crk-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.kpc .crk-h h2 { margin: 0; font-size: 1.15rem; color: var(--mac-accent2); font-weight: 600; }
+.kpc-target { font-size: 12px; }
+.kpc .silo-gear { border: 0; background: transparent; color: var(--mac-text-secondary); font-size: 15px; line-height: 1; padding: 3px 5px; border-radius: 6px; cursor: pointer; transition: transform .25s; }
+.kpc .silo-gear:hover { color: var(--mac-accent2); transform: rotate(45deg); }
+.kpc .crk-sub { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--mac-border); }
+.kpc .crk-sub.kpc-first { border-top: 0; padding-top: 4px; margin-top: 10px; }
+.kpc .crk-sub h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--mac-accent2); }
+.kpc .crk-sub .text-muted { font-size: 12px; }
+.kpc .crk-sub a { color: var(--mac-accent2); }
+.kpc-tiles .mtc-tiles { margin-top: 14px; }
+.kpc .crk-log { font-size: 13px; font-variant-numeric: tabular-nums; }
+.kpc .crk-log td { white-space: nowrap; }
+.kpc .crk-log tr.crk-day > td { background: var(--mac-hover); font-weight: 700; color: var(--mac-text); }
+.kpc .crk-log tr.crk-day > td:first-child { text-transform: uppercase; letter-spacing: .04em; font-size: 12.5px; }
+.kpc .crk-log tr.crk-gap > td { height: 14px; border: 0; background: transparent; }
+.kpc .crk-log tr.crk-on > td { background: var(--mac-success-light); }
+.kpc-good { color: var(--mac-success); }
+.kpc-logwrap { max-height: 420px; overflow: auto; }

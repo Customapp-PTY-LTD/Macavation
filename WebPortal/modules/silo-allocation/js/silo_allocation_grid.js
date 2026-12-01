@@ -284,7 +284,6 @@ var _siloAllocationGrid = (function () {
     // ------------------------------------------------------------------
 
     var MON = MONTHS;
-    var svgSeq = 0;
 
     // "22 Apr 2027"
     function fdate(d) {
@@ -305,43 +304,8 @@ var _siloAllocationGrid = (function () {
 
     function fkg(v) { return kg(v) + ' kg'; }
 
-    // MacView siloSvg: a silo outline filled to its level, Cap / Ideal marks on the right.
-    // Fill: success at or above ideal, danger below ideal (warning in the small silo cells) or over
-    // capacity, tan when no levels are set.
-    function siloSvg(v, ideal, cap, compact) {
-        var W = 60, H = 112, top = 16, bottom = H - 2, fillH = bottom - (top + 12), IP = 0.7;
-        function pos(x) {
-            if (cap > 0 && ideal > 0 && cap > ideal) { return x <= ideal ? x / ideal * IP : Math.min(1, IP + (x - ideal) / (cap - ideal) * (1 - IP)); }
-            if (cap > 0) { return Math.min(1, x / cap); }
-            if (ideal > 0) { return Math.min(1, x / ideal * IP); }
-            return v > 0 ? 0.55 : 0;
-        }
-        var h = pos(v) * fillH, over = cap > 0 && v > cap, low = ideal > 0 && v < ideal && !(compact && !v);
-        var col = over ? 'var(--mac-danger)' : low ? (compact ? 'var(--mac-warning)' : 'var(--mac-danger)') : (ideal > 0 || cap > 0) ? 'var(--mac-success)' : 'var(--mac-tan)';
-        var shape = 'M5 ' + (top + 12) + ' Q5 ' + top + ' 30 ' + (top - 10) + ' Q55 ' + top + ' 55 ' + (top + 12) + ' L55 ' + (H - 6) + ' Q55 ' + bottom + ' 51 ' + bottom + ' L9 ' + bottom + ' Q5 ' + bottom + ' 5 ' + (H - 6) + ' Z';
-        var id = 'shsv' + (++svgSeq);
-        var pct = cap > 0 ? Math.round(v / cap * 100) : null, ty = bottom - 10;
-        function txt(fill, clip) {
-            return '<text x="30" y="' + ty + '" text-anchor="middle" fill="' + fill + '"' + (clip ? ' clip-path="url(#' + id + 't)"' : '') +
-                ' class="sh-svg-pct">' + (pct == null ? '–' : pct) + (pct == null ? '' : '<tspan dx="1" class="sh-svg-pctu">%</tspan>') + '</text>';
-        }
-        function mark(y, label, ly) {
-            return '<line x1="57" x2="66" y1="' + y + '" y2="' + y + '" class="sh-svg-mark"/><text x="69" y="' + ((ly == null ? y : ly) + 3.5) + '" class="sh-svg-lbl">' + label + '</text>';
-        }
-        var capY = bottom - fillH, iy = ideal > 0 ? bottom - pos(ideal) * fillH : 0;
-        var VW = compact ? 112 : 126;
-        var stroke = over || (low && !compact) ? 'var(--mac-danger)' : low ? 'var(--mac-warning)' : 'var(--mac-accent2)';
-        return '<svg class="silo-svg' + (compact ? ' ds-svg' : '') + '" viewBox="0 0 ' + VW + ' ' + H + '"' + (compact ? '' : ' width="126" height="' + H + '"') + ' aria-hidden="true">' +
-            '<clipPath id="' + id + '"><path d="' + shape + '"/></clipPath><clipPath id="' + id + 't"><rect x="0" y="' + (bottom - h) + '" width="' + W + '" height="' + Math.max(0, h) + '"/></clipPath>' +
-            '<g clip-path="url(#' + id + ')"><rect width="' + W + '" height="' + H + '" class="sh-svg-bg"/>' + txt('var(--mac-text)') +
-            '<rect y="' + (bottom - h) + '" width="' + W + '" height="' + h + '" fill="' + col + '"/>' +
-            (h > 0 ? '<rect y="' + (bottom - h) + '" width="' + (W / 2) + '" height="' + h + '" class="sh-svg-shine"/>' : '') + txt('var(--mac-bg)', true) + '</g>' +
-            '<path d="' + shape + '" fill="none" stroke="' + stroke + '" stroke-width="' + (over || low ? 2.2 : 1.5) + '"/>' +
-            (cap > 0 ? mark(capY, 'Cap ' + kshort(cap)) : '') +
-            (ideal > 0 ? mark(iy, 'Ideal ' + kshort(ideal), cap > 0 && Math.abs(iy - capY) < 11 ? capY + 11 : iy) : '') +
-            (!cap && !ideal ? '<text x="61" y="' + (capY + 3.5) + '" class="sh-svg-lbl">Cap –</text><text x="61" y="' + (capY + 27.5) + '" class="sh-svg-lbl">Ideal –</text>' : '') +
-            '</svg>';
-    }
+    // MacView siloSvg, shared with Production > Cracking (js/mac-silo-view.js).
+    function siloSvg(v, ideal, cap, compact) { return MacSiloView.svg(v, ideal, cap, compact); }
 
     // Bags of every batch by place, from grower_intake_bags.js.
     function bagSnap() {
@@ -1012,48 +976,10 @@ var _siloAllocationGrid = (function () {
         var silos = state.overview, n = silos.length, capEach = n ? Number(silos[0].capacity_kg || 0) : 0, idealEach = n ? Number(silos[0].ideal_kg || 0) : 0;
         var same = silos.every(function (s) { return Number(s.capacity_kg || 0) === capEach && Number(s.ideal_kg || 0) === idealEach; });
         $('#shDrySub').text(n + ' silos' + (same ? (idealEach ? ' · ideal ' + fkg(idealEach) : '') + ' · capacity ' + fkg(capEach) + ' each' : ' · ideal and capacity per silo'));
-        var tot = 0, ready = 0, empty = 0, over = 0, space = 0, cracking = 0;
-        silos.forEach(function (s) {
-            var cap = Number(s.capacity_kg || 0), f = Number(s.filled_kg || 0), ideal = Number(s.ideal_kg || 0);
-            tot += f;
-            if (!f) { empty++; }
-            if (f > 0 && f >= ideal && (!cap || f <= cap)) { ready++; }
-            if (cap > 0 && f > cap) { over++; }
-            space += Math.max(0, cap - f);
-            if (s.open_run) { cracking++; }
-        });
-        $('#shDryTot').html('<span><b>' + esc(fkg(tot)) + '</b> in the silos</span><span><b class="good">' + ready + '</b> ready (at ideal or more)</span>' +
-            '<span><b>' + empty + '</b> empty</span>' + (cracking ? '<span><b class="good">' + cracking + '</b> cracking now</span>' : '') +
-            (over ? '<span><b class="bad">' + over + '</b> over capacity</span>' : '') + '<span><b>' + esc(fkg(space)) + '</b> space left</span>' +
+        $('#shDryTot').html(MacSiloView.totalsHtml(silos) +
             (picked ? '<span class="sh-picked">Showing ' + esc(macBatchNo.format(spread[picked].batch_number)) + ' · in ' + spread[picked].silos.length +
                 (spread[picked].silos.length === 1 ? ' silo' : ' silos') + ' <button type="button" class="btn btn-link btn-sm p-0 silo-batch-chip" data-kernel="">Show all</button></span>' : ''));
-        var h = '';
-        silos.forEach(function (s) {
-            var cap = Number(s.capacity_kg || 0), v = Number(s.filled_kg || 0), ideal = Number(s.ideal_kg || 0);
-            var open = s.open_run || null;
-            var st = !v ? '<span class="ds-st muted">Empty</span>'
-                : cap > 0 && v > cap ? '<span class="ds-st bad">Over by ' + esc(kg(v - cap)) + ' kg</span>'
-                : v < ideal ? '<span class="ds-st warn">' + esc(kg(ideal - v)) + ' kg to ideal</span>'
-                : '<span class="ds-st good">Ready</span>';
-            var mine = (s.contents || []).some(function (c) { return String(c.kernel_id) === picked; });
-            var run = open
-                ? '<div class="ds-run"><i></i>Cracking <span class="crk-timer silo-timer" data-opened="' + esc(open.opened_at) + '">00:00:00</span></div>' +
-                  '<button type="button" class="ds-stop silo-close" data-silo="' + esc(s.silo_number) + '">&#9632; Stop</button>' +
-                  '<button type="button" class="ds-undo silo-cancel-open" data-silo="' + esc(s.silo_number) + '" title="Opened by mistake – remove this opening">&#8630; Opened by mistake</button>'
-                : (v > 0 ? '<button type="button" class="ds-open silo-open-btn" data-silo="' + esc(s.silo_number) + '">&#9654; Open silo</button>' : '');
-            var items = (s.contents || []).map(function (c) {
-                var bits = [];
-                if ((s.contents || []).length > 1) { bits.push(kg(c.kg) + ' kg'); }
-                if (c.bags && c.bags.length) { bits.push((c.bags.length > 1 ? 'bags ' : 'bag ') + c.bags.join(', ')); }
-                return '<li class="sb silo-batch-btn" data-kernel="' + esc(c.kernel_id) + '" title="' + esc(macBatchNo.format(c.batch_number) + ' · ' + supplierOf(c) + ' · ' + kg(c.kg) + ' kg') + '">' +
-                    '<b class="mono">' + esc(macBatchNo.format(c.batch_number)) + '</b><span>' + esc(bits.join(' · ')) + '</span></li>';
-            }).join('');
-            h += '<div class="dsilo' + (v ? '' : ' empty') + (open ? ' cracking' : '') + (picked ? (mine ? ' is-picked' : ' is-dimmed') : '') + '">' +
-                '<div class="ds-n">Silo ' + esc(s.silo_number) + '</div>' + run +
-                '<button type="button" class="ds-add sh-addbags" data-silo="' + esc(s.silo_number) + '" title="Add bags to Silo ' + esc(s.silo_number) + '">+ Add bags</button>' +
-                siloSvg(v, ideal, cap, true) + (v ? '<div class="ds-kg">' + esc(fkg(v)) + '</div>' : '') + st +
-                '<ul class="ds-b">' + items + '</ul></div>';
-        });
+        var h = silos.map(function (s) { return MacSiloView.cell(s, { picked: picked, addBags: true, supplierOf: supplierOf }); }).join('');
         $grid.html(h || '<div class="text-muted">No silos configured.</div>');
     }
 
@@ -1278,6 +1204,10 @@ var _siloAllocationGrid = (function () {
     // ------------------------------------------------------------------
     // Timers.
     // ------------------------------------------------------------------
+
+    // Who reloads after a silo is opened, stopped or a run edited: Production > Cracking sets its
+    // own reload through actions.use(); Stockholding reloads itself.
+    function refresh() { return state.afterChange ? state.afterChange() : load(); }
 
     function stopTicker() {
         if (state.timer) { clearInterval(state.timer); state.timer = null; }
@@ -1556,7 +1486,7 @@ var _siloAllocationGrid = (function () {
             if (!c.isConfirmed) { return; }
             return dataFunctions.openSilo(no, c.value).then(function (r) {
                 if (!isOk(r)) { Swal.fire({ icon: 'error', text: errText(r, 'Could not open the silo.') }); }
-                return load();
+                return refresh();
             });
         });
     }
@@ -1778,7 +1708,7 @@ var _siloAllocationGrid = (function () {
                     if (r.downtimeError) { line += ' ' + r.downtimeError; }
                     Swal.fire({ icon: r.downtimeError ? 'warning' : 'success', text: line });
                 }
-                return load();
+                return refresh();
             });
         });
     }
@@ -1801,7 +1731,7 @@ var _siloAllocationGrid = (function () {
                 } else {
                     Swal.fire({ icon: 'success', text: 'Silo ' + no + ' is closed again. Nothing was recorded.' });
                 }
-                return load();
+                return refresh();
             });
         }).catch(function (e) {
             Swal.fire({ icon: 'error', text: 'Could not cancel the opening: ' + String(e) });
@@ -1828,7 +1758,7 @@ var _siloAllocationGrid = (function () {
                 } else {
                     Swal.fire({ icon: 'success', text: 'Run undone. ' + kg(run.volume_kg) + ' kg are back in silo ' + run.silo_number + '.' });
                 }
-                return load();
+                return refresh();
             });
         }).catch(function (e) {
             Swal.fire({ icon: 'error', text: 'Could not undo the run: ' + String(e) });
@@ -1837,7 +1767,7 @@ var _siloAllocationGrid = (function () {
 
     // Correct the start / stop time of a finished run.
     function editTimes(runId) {
-        var run = (state.periodRuns || []).concat(state.runs || []).filter(function (r) { return String(r.id) === String(runId); })[0];
+        var run = (state.periodRuns || []).concat(state.runs || [], state.extRuns || []).filter(function (r) { return String(r.id) === String(runId); })[0];
         if (!run) { return; }
         var check;
         function times() {
@@ -1913,7 +1843,7 @@ var _siloAllocationGrid = (function () {
                 return dataFunctions.setSiloRunDowntime(run.id, v.down.minutes, v.down.reason).then(function (d) {
                     if (!isOk(d)) { Swal.fire({ icon: 'error', text: errText(d, 'Could not save the downtime.') }); }
                 });
-            }).then(function () { return load(); });
+            }).then(function () { return refresh(); });
         });
     }
 
@@ -2080,6 +2010,8 @@ var _siloAllocationGrid = (function () {
                 }).catch(function () { /* server re-checks; the default only shapes the wording */ });
             }
             state.pickedKernel = null;
+            state.afterChange = null;
+            state.extRuns = [];
             state.period = { mode: 'week', anchor: todayStr() };
             state.periodRuns = null;
             state.allocOpen = true;   // Allocate bags lives in a dialog now (+ Add bags / + New storage record)
@@ -2100,6 +2032,19 @@ var _siloAllocationGrid = (function () {
                 }
             }
         },
-        destroy: stopTicker
+        destroy: stopTicker,
+        /** The silo dialogs for Production > Cracking: use({ overview, runs, afterChange }) first. */
+        actions: {
+            use: function (o) {
+                o = o || {};
+                state.overview = o.overview || state.overview;
+                state.extRuns = o.runs || [];
+                state.afterChange = typeof o.afterChange === 'function' ? o.afterChange : null;
+            },
+            open: function (no) { openSiloNow(no); },
+            close: function (no) { closeSiloNow(no); },
+            cancelOpen: function (no) { cancelOpen(no); },
+            editTimes: function (id) { editTimes(id); }
+        }
     };
 })();
