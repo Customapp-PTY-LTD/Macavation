@@ -327,6 +327,8 @@ var _kernelProductionGrid = function () {
             }
             console.log('[Kernel Production] Initializing grid...');
             scope.bindEvents();
+            // Cracking card at the top of the page (kernel_production_cracking.js), as on MacView's Production.
+            if (typeof _kpCracking !== 'undefined' && _kpCracking.init) _kpCracking.init();
             // My Day "Count into stock" task opens the count sheet for its batch (migration 20261119090000).
             var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('kernel-production-grid') : null;
             Promise.resolve(scope.loadBatches()).then(function () {

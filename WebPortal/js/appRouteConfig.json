@@ -295,11 +295,17 @@
             "path": "kernel-production",
             "html": "html/kernel_production_grid.html",
             "js": [
+                "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
+                "../../js/mac-silo-view.js",
+                "../silo-allocation/js/silo_allocation_grid.js",
                 "js/kernel_production_grid.js",
                 "js/kernel_production_batch_actions.js",
-                "js/kernel_production_shift_entry.js"
+                "js/kernel_production_shift_entry.js",
+                "js/kernel_production_cracking.js"
             ],
             "css": [
+                "../../css/mac-silo-view.css",
                 "css/kernel_production_grid.css"
             ]
         },
@@ -689,10 +695,12 @@
             "path": "silo-allocation",
             "html": "html/silo_allocation_grid.html",
             "js": [
+                "../../js/mac-silo-view.js",
                 "../grower-intake/js/grower_intake_bags.js",
                 "js/silo_allocation_grid.js"
             ],
             "css": [
+                "../../css/mac-silo-view.css",
                 "../grower-intake/css/grower_intake_bags.css",
                 "css/silo_allocation_grid.css"
             ]
