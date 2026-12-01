@@ -320,10 +320,10 @@ var _giBags = (function () {
     function batchStats(kernelId) {
         var b = state.loaded ? state.byId[kernelId] : null;
         if (!b || !b.bags.length) return null;
-        var stockKg = 0, notPlaced = 0, places = [];
+        var stockKg = 0, notPlaced = 0, places = [], codes = [];
         b.bags.forEach(function (x) { if (x.loc !== 'cracked') stockKg += Number(x.kg) || 0; if (!x.loc) notPlaced++; });
-        groups(b).forEach(function (g) { if (g.key && g.key !== 'cracked') places.push(g.label); });
-        return { bags: b.bags.length, stockKg: stockKg, notPlaced: notPlaced, places: places,
+        groups(b).forEach(function (g) { if (g.key && g.key !== 'cracked') { places.push(g.label); codes.push(g.key); } });
+        return { bags: b.bags.length, stockKg: stockKg, notPlaced: notPlaced, places: places, codes: codes,
                  allCracked: !b.bags.some(function (x) { return x.loc !== 'cracked'; }) };
     }
 

@@ -6,92 +6,58 @@
             <div class="btn-toolbar mb-2 mb-md-0 ms-auto gap-2 align-items-center">
                 <a target="_blank" rel="noopener noreferrer" href="help/index.html#grower-intake-grid" class="btn btn-sm btn-outline-secondary macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1"></i>Help</a>
 
-                <button type="button" class="btn btn-outline-secondary" id="giLabReviewBtn" aria-pressed="false" title="Show only deliveries whose lab results need a look"><i class="fas fa-flask me-1"></i>Lab review</button>
-
-                <button type="button" class="btn btn-outline-secondary gi-proc-btn" id="giOpenProcurementPlanBtn" title="Open the procurement plan"><i class="fas fa-calendar-days me-1"></i>Procurement plan</button>
-
                 <!-- Intake calendar: what was actually received each day (js/mac-activity-calendar.js) -->
                 <div id="giActivityCalendarMount"></div>
-
-                <button type="button" class="btn btn-outline-secondary" id="exportIntakeBatchesBtn" title="Download the deliveries shown as a CSV file"><i class="fas fa-download me-1"></i>Download CSV</button>
-                <button type="button" class="btn btn-primary" id="createKernelBatchBtn" data-action-perm="grower.intake.create">
-                    + Book a truck in
-                </button>
+                <button type="button" class="btn btn-outline-secondary" id="giLabReviewBtn" aria-pressed="false" title="Show only deliveries whose lab results need a look"><i class="fas fa-vial me-1"></i>Lab testing</button>
+                <button type="button" class="btn btn-outline-secondary" id="exportIntakeBatchesBtn">Download CSV</button>
+                <button type="button" class="btn btn-primary" id="createKernelBatchBtn" data-action-perm="grower.intake.create">+ New delivery</button>
             </div>
         </div>
-        <p class="text-muted mb-0 mt-2 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">Every nut-in-shell delivery into the kernel plant: supplier, bags and weight, documents and where it is stored. Each delivery is a traceable batch.</p>
+        <p class="text-muted mb-0 mt-2 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">Every nut-in-shell delivery into the kernel plant: supplier, bags and weight, transport, documents and where it is stored. Each delivery is a traceable batch.</p>
     </div>
 
     <!-- Proofs of delivery sent to the WhatsApp line, read by AI, waiting to be booked in (migration 20261118130000) -->
     <section class="gi-pod-strip" id="giPodInbox" aria-label="POD received on WhatsApp" hidden></section>
 
-    <!-- Expected trucks (from the procurement plan): MacView's fold-out card (grower_intake_grid.js renderExpectedTrucks) -->
-    <section class="card gi-exp-card mb-3" aria-label="Expected trucks">
-        <div id="giExpectedTrucks"><div class="gi-exp-head"><strong>Expected trucks</strong><span class="text-muted">Loading&hellip;</span></div></div>
+    <!-- Expected deliveries (from the procurement plan): MacView's fold-out card -->
+    <section class="card expcard gi-exp-card" aria-label="Expected deliveries">
+        <div id="giExpectedTrucks"><div class="exphead"><b class="gi-exp-title">Expected deliveries</b><span class="text-muted">Loading&hellip;</span></div></div>
     </section>
 
-    <!-- Deliveries: table grouped by month (default) or the stage board, per device -->
+    <!-- Deliveries: MacView's receiving table, grouped by month -->
     <section class="card gi-rx-card mb-3" aria-label="Deliveries">
-        <div class="gi-rx-toolbar">
-            <label for="giPeriodSel" class="visually-hidden">Received</label>
-            <select class="form-select gi-rx-period" id="giPeriodSel">
-                <option value="all">All dates</option>
-                <option value="month">This month</option>
-                <option value="90">Last 90 days</option>
-                <option value="year">This year</option>
-            </select>
+        <div class="toolbar gi-rx-toolbar">
+            <label for="giPeriodSel" class="visually-hidden">Show period</label>
+            <select class="form-select psel" id="giPeriodSel"><option value="all">All years</option></select>
             <label for="searchIntakeBatchesInput" class="visually-hidden">Search receiving</label>
-            <input type="search" class="form-control gi-rx-search" id="searchIntakeBatchesInput" placeholder="Search receiving&hellip; (batch, supplier)">
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearIntakeBatchFiltersBtn"><i class="fas fa-times me-1"></i>Clear</button>
-            <div class="mac-seg gi-rx-view" role="group" aria-label="View">
-                <button type="button" class="btn" data-view="table" id="giViewTable" aria-pressed="true"><i class="fas fa-list me-1"></i>Table</button>
-                <button type="button" class="btn" data-view="kanban" id="giViewKanban" aria-pressed="false"><i class="fas fa-columns me-1"></i>Board</button>
-            </div>
+            <input type="search" class="form-control search" id="searchIntakeBatchesInput" placeholder="Search receiving&hellip; (lot, grower)">
+            <div class="summary" id="giTotals"></div>
         </div>
-        <div class="gi-rx-chips" id="giStageChips" role="group" aria-label="Stage"></div>
-        <div class="gi-rx-totals" id="giTotals"></div>
-
-        <!-- Table view (default) -->
         <div class="table-responsive intake-table-responsive mac-table-actions-card" id="giTableCard">
-            <table class="table align-middle table-hover gi-rx-table" id="intakeBatchesTable">
+            <table class="table align-middle gi-rx-table fit" id="intakeBatchesTable">
                 <thead>
                     <tr>
-                        <th class="intake-col-expand"><span class="visually-hidden">Show bags</span></th>
-                        <th class="intake-col-date"><button type="button" class="gi-sort" id="giSortDate" aria-label="Sort by date">Date <span id="giSortArrow">&#9662;</span></button></th>
-                        <th class="intake-col-batch">Batch</th>
-                        <th class="intake-col-grower">Supplier</th>
-                        <th class="intake-col-wet text-end">
-                            <div class="intake-wet-nis-header">
-                                <span class="intake-wet-nis-title" id="intakeWetNisTitle">NIS kg</span>
-                                <div class="dropdown d-inline-block ms-1">
-                                    <button class="btn btn-sm border-0 py-0 px-1 intake-wet-nis-dropdown-toggle" type="button" id="intakeWetNisDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Which weight to show"><i class="fas fa-chevron-down"></i></button>
-                                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="intakeWetNisDropdownBtn" id="intakeWetNisDropdownMenu">
-                                        <li><a class="dropdown-item js-wet-nis-mode" href="#" data-mode="best">Weighed (else declared)</a></li>
-                                        <li><a class="dropdown-item js-wet-nis-mode" href="#" data-mode="supplied">Supplier's declared</a></li>
-                                        <li><a class="dropdown-item js-wet-nis-mode" href="#" data-mode="actual">Weighed total</a></li>
-                                        <li><a class="dropdown-item js-wet-nis-mode" href="#" data-mode="both">Both</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </th>
+                        <th><button type="button" class="gi-sort" id="giSortDate" aria-label="Sort by date">Date <span id="giSortArrow">&#9662;</span></button></th>
+                        <th>Batch #</th>
+                        <th class="text-end">Job</th>
+                        <th>Supplier</th>
+                        <th class="text-end">NIS kg</th>
                         <th class="text-end">Bags</th>
                         <th class="text-end">Moist %</th>
                         <th class="text-end">SKR %</th>
                         <th class="text-end">USKR %</th>
-                        <th>Lab</th>
+                        <th>Sample</th>
+                        <th class="text-end">PV</th>
+                        <th class="text-end">FFA %</th>
                         <th>Storage</th>
                         <th>Stage</th>
-                        <th class="intake-col-actions"><span class="visually-hidden">Next step and actions</span></th>
+                        <th class="intake-col-actions"><span class="visually-hidden">Edit</span></th>
                     </tr>
                 </thead>
                 <tbody id="intakeBatchesTableBody"></tbody>
             </table>
         </div>
-
-        <!-- Stage board (behind Table | Board) -->
-        <div id="giKanbanBoard" class="kanban-board gi-rx-board" hidden></div>
     </section>
-
 </div>
 
 <!-- Modal containers (content loaded by app router per MODAL_PATTERN_INSTRUCTIONS.md) -->

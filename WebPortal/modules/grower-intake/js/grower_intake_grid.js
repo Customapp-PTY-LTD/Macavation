@@ -87,10 +87,10 @@ var _growerIntakeGrid = function () {
             scope.labOnly = false;
             scope.labById = {};
             scope._labBusy = {};
-            scope.currentView = readPref(VIEW_KEY, 'table') === 'kanban' ? 'kanban' : 'table';
+            scope.currentView = 'table';
+            scope.periodFilter = 'all';
             scope.trucksOpen = readPref(TRUCKS_OPEN_KEY, '1') !== '0';
             scope.bindEvents();
-            scope.toggleView(scope.currentView);
             if (typeof HandoffDialog !== 'undefined') HandoffDialog.applyPendingSearchForRoute('grower-intake-grid');
             if (typeof _giBags !== 'undefined') _giBags.init();
             if (typeof initMacSectionCollapses === 'function') {
@@ -217,6 +217,11 @@ var _growerIntakeGrid = function () {
             $('#giSortDate').off('click').on('click', () => {
                 scope.sortAsc = !scope.sortAsc;
                 scope.filterIntakeBatches();
+            });
+            $('#intakeBatchesTableBody').off('click.giPlace').on('click.giPlace', '.js-gi-toplace', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof _appRouter !== 'undefined' && _appRouter.routeTo) _appRouter.routeTo('silo-allocation-grid', true);
             });
             $('#intakeBatchesTableBody').off('click.giLab').on('click.giLab', '.js-gi-lab', function (e) {
                 e.preventDefault();
@@ -385,21 +390,52 @@ var _growerIntakeGrid = function () {
             scope.labOnly = false;
         },
 
-        /** First received date the period box keeps ('' = all dates). */
-        _periodFrom: () => {
-            const p = _growerIntakeGrid.periodFilter;
-            const now = new Date();
-            if (p === 'month') return isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
-            if (p === '90') return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90));
-            if (p === 'year') return isoDay(new Date(now.getFullYear(), 0, 1));
-            return '';
+        /** Period box like MacView's: All years, then each financial year (April-March) and its quarters. */
+        _fillPeriods: (all) => {
+            const scope = _growerIntakeGrid;
+            var $s = $('#giPeriodSel');
+            if (!$s.length) return;
+            var yes = {};
+            all.forEach((b) => {
+                var d = String(b.received_date || '').slice(0, 10);
+                if (!/^\d{4}-\d{2}/.test(d)) return;
+                var y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+                yes[m >= 4 ? y + 1 : y] = 1;
+            });
+            var list = Object.keys(yes).map(Number).sort((a, b) => b - a);
+            var key = list.join(',');
+            if ($s.data('years') === key) return;
+            $s.data('years', key);
+            var q = ['Apr–Jun', 'Jul–Sept', 'Oct–Dec', 'Jan–Mar'];
+            var html = '<option value="all">All years</option>';
+            list.forEach((ye) => {
+                html += '<optgroup label="YE' + ye + '"><option value="' + ye + '">YE' + ye + ' · full year</option>';
+                for (var i = 1; i <= 4; i++) html += '<option value="' + ye + '-' + i + '">YE' + ye + ' Q' + i + ' · ' + q[i - 1] + ' ' + (i < 4 ? ye - 1 : ye) + '</option>';
+                html += '</optgroup>';
+            });
+            $s.html(html).val(scope.periodFilter);
+            if ($s.val() == null) { $s.val('all'); scope.periodFilter = 'all'; }
         },
 
-        /** Lab result needs a look: no results yet, out of spec, on hold or rejected. */
+        /** [from, to] received dates the period box keeps (null = all). Financial year YE<y> = Apr y-1 .. Mar y. */
+        _periodRange: () => {
+            const p = String(_growerIntakeGrid.periodFilter || 'all');
+            var m = /^(\d{4})(?:-(\d))?$/.exec(p);
+            if (!m) return null;
+            var ye = Number(m[1]);
+            if (!m[2]) return [(ye - 1) + '-04-01', ye + '-03-31'];
+            var qi = Number(m[2]);
+            var starts = [[ye - 1, 4], [ye - 1, 7], [ye - 1, 10], [ye, 1]];
+            var st = starts[qi - 1];
+            var end = new Date(st[0], st[1] - 1 + 3, 0);
+            return [st[0] + '-' + String(st[1]).padStart(2, '0') + '-01', isoDay(end)];
+        },
+
+        /** Lab result needs a look: no results yet, out of spec, marginal, on hold or rejected. */
         _labNeedsLook: (b) => {
             const lab = _growerIntakeGrid.labById[b.id];
             if (!lab) return false;
-            return lab.auto_result === 'none' || ['fail', 'hold', 'reject'].indexOf(lab.outcome) >= 0;
+            return lab.auto_result === 'none' || ['fail', 'hold', 'reject'].indexOf(lab.outcome) >= 0 || (lab.marginal || []).length > 0;
         },
 
         filterIntakeBatches: () => {
@@ -408,20 +444,18 @@ var _growerIntakeGrid = function () {
             const gib = (typeof _giBags !== 'undefined') ? _giBags : null;
             const released = gib ? gib.releasedBatches() : [];
             const inProduction = gib && gib.productionBatches ? gib.productionBatches() : [];
-            const from = scope._periodFrom();
             const all = scope.intakeBatches.concat(released, inProduction);
-            var base = all.filter((b) => {
+            scope._fillPeriods(all);
+            const range = scope._periodRange();
+            var rows = all.filter((b) => {
                 const matchesSearch = !searchTerm ||
                     (b.batch_number && (b.batch_number.toLowerCase().indexOf(searchTerm) >= 0 || macBatchNo.matches(b.batch_number, searchTerm))) ||
                     (b.grower_name && b.grower_name.toLowerCase().indexOf(searchTerm) >= 0);
-                const matchesPeriod = !from || String(b.received_date || '').slice(0, 10) >= from;
+                var d = String(b.received_date || '').slice(0, 10);
+                const matchesPeriod = !range || (d >= range[0] && d <= range[1]);
                 return matchesSearch && matchesPeriod;
             });
-            if (scope.labOnly) base = base.filter(scope._labNeedsLook);
-            if (scope.currentView === 'kanban') base = base.filter((b) => !b._inProduction);
-            var counts = {};
-            base.forEach((b) => { var k = stageKey(b); counts[k] = (counts[k] || 0) + 1; });
-            var rows = scope.stageFilter ? base.filter((b) => stageKey(b) === scope.stageFilter) : base;
+            if (scope.labOnly) rows = rows.filter(scope._labNeedsLook);
             var dir = scope.sortAsc ? 1 : -1;
             rows = rows.slice().sort((a, b) => {
                 var da = String(a.received_date || ''), db = String(b.received_date || '');
@@ -429,34 +463,11 @@ var _growerIntakeGrid = function () {
                 return String(a.batch_number || '').localeCompare(String(b.batch_number || '')) * dir;
             });
             scope.filteredIntakeBatches = rows;
-            scope.renderChips(counts, base.length);
             scope.renderTotals(rows);
             $('#giSortArrow').html(scope.sortAsc ? '&#9652;' : '&#9662;');
             $('#giLabReviewBtn').toggleClass('active', scope.labOnly).attr('aria-pressed', scope.labOnly ? 'true' : 'false');
-            if (scope.currentView === 'kanban') {
-                scope.renderKanbanIntake();
-            } else {
-                scope.renderIntakeBatches();
-            }
+            scope.renderIntakeBatches();
             scope._loadQuality(all);
-        },
-
-        /** Stage chips with counts (on the rows the search, period and Lab review leave). */
-        renderChips: (counts, total) => {
-            const scope = _growerIntakeGrid;
-            var $c = $('#giStageChips');
-            if (!$c.length) return;
-            var chip = function (key, label, n) {
-                var on = scope.stageFilter === key;
-                return '<button type="button" class="gi-chip' + (on ? ' is-on' : '') + '" data-stage="' + escHtml(key) + '" aria-pressed="' + on + '">' +
-                    escHtml(label) + ' <b>' + escHtml(n) + '</b></button>';
-            };
-            var html = chip('', 'All', total);
-            STAGES.forEach((s) => {
-                if (s.key === 'production' && scope.currentView === 'kanban') return;
-                html += chip(s.key, s.label, counts[s.key] || 0);
-            });
-            $c.html(html);
         },
 
         /** Figures for one row: kg, bags, quality and where the bags are. */
@@ -469,23 +480,25 @@ var _growerIntakeGrid = function () {
             var num = function (v) { return v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); };
             var nis = num(b.actual_wet_nis_kg) != null ? num(b.actual_wet_nis_kg) : num(b.wet_nis_received_kg);
             var moist = lab && lab.values ? num(lab.values.moisture) : null;
+            var pv = lab && lab.values ? num(lab.values.pv) : null;
+            var ffa = lab && lab.values ? num(lab.values.ffa) : null;
             if (moist == null && perf) moist = num(perf.moisture);
             return {
                 stage: stageKey(b), nis: nis, st: st, lab: lab,
                 bags: st ? st.bags : null,
-                moist: moist,
+                moist: moist, pv: pv, ffa: ffa,
                 skr: perf ? num(perf.skr) : null,
                 uskr: perf ? num(perf.uskr) : null,
                 stockKg: st ? st.stockKg : (b._inProduction ? 0 : (nis || 0))
             };
         },
 
-        /** One totals line under the search, MacView style. Transport cost is left out: this screen gets no rates. */
+        /** MacView's summary line. Transport is left out: this screen gets no transport rates (price gate). */
         renderTotals: (rows) => {
             const scope = _growerIntakeGrid;
             var $t = $('#giTotals');
             if (!$t.length) return;
-            var kg = 0, stock = 0, awaiting = 0, over = 0;
+            var kg = 0, stock = 0, awaiting = 0, over = 0, marginal = 0;
             var w = { skr: [0, 0], uskr: [0, 0], moist: [0, 0] };
             rows.forEach((b) => {
                 var r = scope._rowInfo(b);
@@ -494,17 +507,16 @@ var _growerIntakeGrid = function () {
                 ['skr', 'uskr', 'moist'].forEach((k) => {
                     if (r[k] != null && r.nis > 0) { w[k][0] += r[k] * r.nis; w[k][1] += r.nis; }
                 });
-                if (r.lab && r.lab.auto_result === 'none') awaiting++;
+                if (!b._released && !(b.has_ziplock_sample && b.has_5kg_sample)) awaiting++;
                 if (r.lab && (r.lab.outcome === 'fail' || r.lab.outcome === 'reject')) over++;
+                else if (r.lab && (r.lab.marginal || []).length) marginal++;
             });
             var avg = function (k) { return w[k][1] > 0 ? pct1(w[k][0] / w[k][1]) + '%' : '–'; };
             var part = function (label, value) { return '<span>' + escHtml(label) + ': <b>' + escHtml(value) + '</b></span>'; };
             $t.html(part('Deliveries', rows.length) + part('Nut in shell', _common.formatKg(kg) + ' kg') +
                 part('SKR (weighted)', avg('skr')) + part('USKR', avg('uskr')) + part('Moisture', avg('moist')) +
-                part('Awaiting lab', awaiting) + part('Over spec', over) + part('Still in stock', _common.formatKg(stock) + ' kg'));
-            var nLab = 0;
-            scope.intakeBatches.forEach((b) => { if (scope._labNeedsLook(b)) nLab++; });
-            $('#giLabReviewBtn').html('<i class="fas fa-flask me-1" aria-hidden="true"></i>Lab review' + (nLab ? ' <span class="gi-btn-count">' + nLab + '</span>' : ''));
+                part('Awaiting sample analysis', awaiting) + part('Overspec', over) + part('Marginal', marginal) +
+                part('Still in stock', _common.formatKg(stock) + ' kg'));
         },
 
         /** Quality figures, loaded once per row: SKR / USKR / moisture per batch from get_supplier_performance
@@ -621,22 +633,25 @@ var _growerIntakeGrid = function () {
             const scope = _growerIntakeGrid;
             const tbody = $('#intakeBatchesTableBody');
             if (!tbody.length) return;
-            var COLS = 13;
-            tbody.empty();
+            var COLS = 15;
             if (scope.filteredIntakeBatches.length === 0) {
-                var empty = scope.intakeBatches.length === 0
-                    ? '<i class="fas fa-info-circle me-2"></i>No deliveries at intake. Book a truck in to start.'
-                    : '<i class="fas fa-filter me-2"></i>No deliveries match the search, period or stage.';
-                tbody.html('<tr><td colspan="' + COLS + '" class="text-center text-muted py-4">' + empty + '</td></tr>');
+                tbody.html('<tr><td colspan="' + COLS + '" class="text-center text-muted py-4">' +
+                    (scope.intakeBatches.length === 0 ? 'No deliveries at intake. Use + New delivery to book a truck in.' : 'No deliveries match the search or period.') + '</td></tr>');
                 return;
             }
             var gib = (typeof _giBags !== 'undefined') ? _giBags : null;
             var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
             var shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            var STAGE_N = { receiving: 1, intake_received: 2, quality_approved: 3, released: 4, production: 5 };
+            var LOC_TONE = { drying: 'drying', shelter: 'shelter', fuels_depot: 'fuels-depot' };
             var fmtKg = function (v) { return v == null ? '–' : _common.formatKg(v); };
-            var numCell = function (v) { return '<td class="text-end">' + escHtml(v == null ? '–' : v) + '</td>'; };
+            var num = function (v, dp) { return '<td class="text-end">' + (v == null ? '–' : escHtml(Number(v).toFixed(dp == null ? 1 : dp))) + '</td>'; };
+            var wavg = function (infos, k) {
+                var a = 0, n = 0;
+                infos.forEach(function (r) { if (r[k] != null && r.nis > 0) { a += r[k] * r.nis; n += r.nis; } });
+                return n > 0 ? a / n : null;
+            };
 
-            // Month groups, in the order the rows are sorted.
             var groups = [], byKey = {};
             scope.filteredIntakeBatches.forEach((b) => {
                 var key = String(b.received_date || '').slice(0, 7);
@@ -647,26 +662,31 @@ var _growerIntakeGrid = function () {
             var html = '';
             groups.forEach((g) => {
                 var infos = g.rows.map(scope._rowInfo);
-                var kg = 0, bags = 0, awaiting = 0, inStock = 0, sup = {};
+                var kg = 0, bags = 0, due = 0, inStock = 0, sup = {};
                 infos.forEach((r, i) => {
+                    var b = g.rows[i];
                     kg += r.nis || 0;
                     bags += r.bags || 0;
-                    if (r.lab && r.lab.auto_result === 'none') awaiting++;
+                    if (!b._released && !(b.has_ziplock_sample && b.has_5kg_sample)) due++;
                     if (r.stockKg > 0.005) inStock++;
-                    var name = String(g.rows[i].grower_name || '').trim().toLowerCase();
+                    var name = String(b.grower_name || '').trim().toLowerCase();
                     if (name) sup[name] = 1;
                 });
-                var label = 'No date';
-                if (/^\d{4}-\d{2}$/.test(g.key)) label = months[parseInt(g.key.slice(5, 7), 10) - 1] + ' ' + g.key.slice(0, 4);
+                var label = 'No date', fy = '';
+                if (/^\d{4}-\d{2}$/.test(g.key)) {
+                    var y = Number(g.key.slice(0, 4)), m = Number(g.key.slice(5, 7));
+                    label = months[m - 1] + ' ' + y;
+                    fy = 'YE' + (m >= 4 ? y + 1 : y) + ' · Q' + (Math.floor(((m + 8) % 12) / 3) + 1);
+                }
                 var nSup = Object.keys(sup).length;
-                var extra = [];
-                if (awaiting) extra.push(awaiting + ' awaiting lab');
-                extra.push(inStock + ' still in stock');
-                html += '<tr class="gi-mrow"><td colspan="4"><b>' + escHtml(label) + '</b> · ' + g.rows.length + (g.rows.length === 1 ? ' batch' : ' batches') +
-                    ' · ' + nSup + (nSup === 1 ? ' supplier' : ' suppliers') + '</td>' +
-                    '<td class="text-end"><b>' + escHtml(_common.formatKg(kg)) + '</b></td>' +
-                    '<td class="text-end">' + (bags ? escHtml(bags) : '') + '</td>' +
-                    '<td colspan="' + (COLS - 6) + '" class="text-muted">' + escHtml(extra.join(' · ')) + '</td></tr>';
+                var pc = function (v, dp) { return '<td class="text-end">' + (v == null ? '' : escHtml(Number(v).toFixed(dp == null ? 1 : dp))) + '</td>'; };
+                html += '<tr class="mrow mlabel"><td colspan="' + COLS + '"><b>' + escHtml(label) + '</b>' + (fy ? '<span>' + escHtml(fy) + '</span>' : '') + '</td></tr>' +
+                    '<tr class="mrow mfig"><td></td><td>' + g.rows.length + (g.rows.length === 1 ? ' batch' : ' batches') + '</td><td></td>' +
+                    '<td>' + nSup + (nSup === 1 ? ' supplier' : ' suppliers') + '</td>' +
+                    '<td class="text-end">' + escHtml(_common.formatKg(kg)) + '</td><td class="text-end">' + (bags ? escHtml(bags) : '') + '</td>' +
+                    pc(wavg(infos, 'moist')) + pc(wavg(infos, 'skr')) + pc(wavg(infos, 'uskr')) +
+                    '<td>' + (due ? due + ' due' : '') + '</td>' + pc(wavg(infos, 'pv'), 2) + pc(wavg(infos, 'ffa'), 2) +
+                    '<td></td><td>' + (inStock ? inStock + ' in stock' : '') + '</td><td></td></tr>';
 
                 g.rows.forEach((b, i) => {
                     var r = infos[i];
@@ -674,80 +694,69 @@ var _growerIntakeGrid = function () {
                     const sampleDone = !!b.has_ziplock_sample && !!b.has_5kg_sample;
                     const canRelease = checklistDone && sampleDone;
                     var batchNum = (b.batch_number || '').toString();
-                    var batchNumEscaped = escHtml(batchNum);
-                    var batchNumDisplayEscaped = escHtml(macBatchNo.format(batchNum));
                     var id = escHtml(b.id);
+                    var codeTxt = escHtml(macBatchNo.format(batchNum));
+                    var batchCell = b._released
+                        ? '<span class="mac-codelink">' + codeTxt + '</span>'
+                        : '<a href="#" class="mac-codelink js-intake-batch-number-link" role="button" data-batch-id="' + id + '" data-has-checklist="' + (checklistDone ? '1' : '0') +
+                          '" data-sample-done="' + (sampleDone ? '1' : '0') + '">' + codeTxt + '</a>';
 
-                    /* Next step: one button per workflow - Receiving checklist first, then the batch sample */
-                    var stage1Btn;
-                    if (!checklistDone) {
-                        stage1Btn = '<button type="button" class="btn btn-sm btn-primary intake-step-btn js-intake-checklist-btn" data-batch-id="' + id + '" title="Receiving checklist"><i class="fas fa-clipboard-check me-1"></i><span class="intake-btn-text">Checklist</span></button>';
-                    } else if (!sampleDone) {
-                        stage1Btn = '<button type="button" class="btn btn-sm btn-primary intake-step-btn js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + batchNumEscaped + '" title="Take the batch sample"><i class="fas fa-vial me-1"></i><span class="intake-btn-text">Take sample</span></button>';
-                    } else {
-                        stage1Btn = '<button type="button" class="btn btn-sm btn-outline-secondary intake-step-btn js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + batchNumEscaped + '" title="View batch sample"><i class="fas fa-check me-1"></i><span class="intake-btn-text">Sample</span></button>';
-                    }
-                    var releaseItem = canRelease
-                        ? '<a class="dropdown-item js-intake-release-btn" href="#" data-batch-id="' + id + '"><i class="fas fa-arrow-right me-2"></i>Release to production</a>'
-                        : '<span class="dropdown-item text-muted" role="button" tabindex="0">Release to production</span>';
-                    var editItem = '<a class="dropdown-item js-intake-edit" href="#" data-batch-id="' + id + '"><i class="fas fa-pen me-2"></i>Edit</a>';
-                    var deleteItem = '<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>';
-                    var actionsCell = '<div class="gi-row-acts">' + stage1Btn + MacTableActions.render({
-                        id: 'intakeBatchActions' + b.id,
-                        items: [releaseItem, editItem, deleteItem]
-                    }) + '</div>';
-                    var batchNumberCell = '<a href="#" class="mac-codelink intake-batch-number-link js-intake-batch-number-link" role="button"' +
-                        ' data-batch-id="' + id + '"' +
-                        ' data-has-checklist="' + (checklistDone ? '1' : '0') + '"' +
-                        ' data-sample-done="' + (sampleDone ? '1' : '0') + '">' + batchNumDisplayEscaped + '</a>';
-                    if (b._released) {
-                        // Released to production: read-only here, no stage steps.
-                        actionsCell = '';
-                        batchNumberCell = '<span class="gi-code">' + batchNumDisplayEscaped + '</span>';
-                    }
+                    // Sample: MacView's "Do" button runs our next intake step (Receiving checklist, then the batch sample).
+                    var sample;
+                    if (b._released) sample = '<span class="rsabtn done is-ro">&#10003; Done</span>';
+                    else if (!checklistDone) sample = '<button type="button" class="rsabtn js-intake-checklist-btn" data-batch-id="' + id + '" title="Receiving checklist, then the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
+                    else if (!sampleDone) sample = '<button type="button" class="rsabtn js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="Take the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
+                    else sample = '<button type="button" class="rsabtn done js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="View the intake sample">&#10003; Done</button>';
 
-                    var supplied = b.wet_nis_received_kg != null ? Number(b.wet_nis_received_kg) : null;
-                    var actual = b.actual_wet_nis_kg != null ? Number(b.actual_wet_nis_kg) : null;
-                    var wet;
-                    if (scope.wetNisDisplayMode === 'actual') wet = escHtml(fmtKg(actual));
-                    else if (scope.wetNisDisplayMode === 'supplied') wet = escHtml(fmtKg(supplied));
-                    else if (scope.wetNisDisplayMode === 'both') wet = '<span class="gi-wet-both">' + escHtml(fmtKg(actual)) + '<small>' + escHtml(fmtKg(supplied)) + ' declared</small></span>';
-                    else wet = '<span title="' + (actual != null ? 'Weighed total' : 'Supplier&#39;s declared') + '">' + escHtml(fmtKg(r.nis)) + '</span>';
-
-                    var labCell = '<span class="text-muted">–</span>';
-                    if (r.lab) {
-                        var o = r.lab.outcome, lp;
-                        if (r.lab.auto_result === 'none') lp = pillHtml('info', 'Awaiting lab');
-                        else if (o === 'fail') lp = pillHtml('danger', 'Over spec', (r.lab.fail_reasons || []).join('; '));
-                        else if (o === 'reject') lp = pillHtml('danger', 'Rejected');
-                        else if (o === 'hold') lp = pillHtml('warning', 'On hold');
-                        else lp = pillHtml('success', (r.lab.marginal || []).length ? 'Pass · marginal' : 'Pass', (r.lab.marginal || []).join('; '));
-                        labCell = '<a href="#" class="gi-lab-link js-gi-lab" data-kernel-id="' + id + '" title="Open the lab results">' + lp + '</a>';
-                    } else if (!b._released && !sampleDone) {
-                        labCell = pillHtml('neutral', 'No sample yet');
-                    }
-
-                    var storeCell = '<span class="text-muted">–</span>';
+                    var store = '–';
                     if (r.st) {
-                        if (r.st.allCracked) storeCell = '<span class="text-muted">cracked</span>';
-                        else if (r.st.notPlaced > 0) storeCell = pillHtml('warning', 'To place', r.st.notPlaced + (r.st.notPlaced === 1 ? ' bag has' : ' bags have') + ' no place yet');
-                        else storeCell = '<span title="' + escHtml(r.st.places.join(', ')) + '">' + escHtml(r.st.places[0] || '') +
-                            (r.st.places.length > 1 ? ' <span class="text-muted">+' + (r.st.places.length - 1) + '</span>' : '') + '</span>';
+                        if (r.st.notPlaced > 0) store = '<a href="#" class="toplace js-gi-toplace" title="' + escHtml(r.st.notPlaced + (r.st.notPlaced === 1 ? ' bag is' : ' bags are') + ' waiting to be placed in Stockholding') + '">To place</a>';
+                        else if (r.st.allCracked) store = '<span class="lchip" style="--lc: var(--mac-bag-cracked)">Cracked</span>';
+                        else {
+                            var first = r.st.places[0] || '';
+                            var tone = /^Silo /.test(first) ? 'in-silo' : (LOC_TONE[(r.st.codes || [])[0]] || 'other-area');
+                            store = '<span class="lchip" style="--lc: var(--mac-bag-' + tone + ')" title="' + escHtml(r.st.places.join(', ')) + '">' + escHtml(first) +
+                                (r.st.places.length > 1 ? ' +' + (r.st.places.length - 1) : '') + '</span>';
+                        }
                     }
+
+                    var stage = '<span class="badge sbadge" style="--sc: var(--mac-stage-' + (STAGE_N[r.stage] || 1) + ')">' + escHtml(stageLabel(r.stage)) + '</span>';
+                    if (r.lab) {
+                        var o = r.lab.outcome, extra = '';
+                        if (o === 'fail' || o === 'reject') extra = '<span class="badge mac-pill-danger" title="' + escHtml((r.lab.fail_reasons || []).join('; ')) + '">' + (o === 'reject' ? 'Rejected' : 'Overspec') + '</span>';
+                        else if (o === 'hold') extra = '<span class="badge mac-pill-warning">On hold</span>';
+                        else if ((r.lab.marginal || []).length) extra = '<span class="badge mac-pill-warning" title="' + escHtml(r.lab.marginal.join('; ')) + '">Marginal</span>';
+                        if (extra) stage += ' <a href="#" class="gi-lab-link js-gi-lab" data-kernel-id="' + id + '" title="Open the lab results">' + extra + '</a>';
+                    }
+
+                    // Row pencil: our edit, release, bags and archive.
+                    var items = [];
+                    if (!b._released) {
+                        items.push('<a class="dropdown-item js-intake-edit" href="#" data-batch-id="' + id + '"><i class="fas fa-pen me-2"></i>Edit delivery (receiving checklist)</a>');
+                        items.push(canRelease
+                            ? '<a class="dropdown-item js-intake-release-btn" href="#" data-batch-id="' + id + '"><i class="fas fa-arrow-right me-2"></i>Release to production</a>'
+                            : '<span class="dropdown-item text-muted">Release to production (after checklist and sample)</span>');
+                    }
+                    if (r.st) items.push('<a class="dropdown-item js-gib-toggle" href="#" data-kernel-id="' + id + '"><i class="fas fa-boxes-stacked me-2"></i>Bags</a>');
+                    if (r.lab) items.push('<a class="dropdown-item js-gi-lab" href="#" data-kernel-id="' + id + '"><i class="fas fa-flask me-2"></i>Lab results</a>');
+                    if (!b._released) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
+                    var pencil = items.length ? '<div class="dropdown mac-table-actions"><button class="gi-pencil" type="button" id="giAct' + id + '" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Edit">' +
+                        '<i class="fas fa-pencil" aria-hidden="true"></i></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="giAct' + id + '">' +
+                        items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' : '';
 
                     var d = String(b.received_date || '').slice(0, 10);
                     var dateTxt = /^\d{4}-\d{2}-\d{2}$/.test(d) ? parseInt(d.slice(8, 10), 10) + ' ' + shortMonths[parseInt(d.slice(5, 7), 10) - 1] : '–';
+                    var wetTitle = (b.actual_wet_nis_kg != null ? 'Weighed ' + fmtKg(b.actual_wet_nis_kg) + ' kg' : 'Not weighed yet') + (b.wet_nis_received_kg != null ? ' · declared ' + fmtKg(b.wet_nis_received_kg) + ' kg' : '');
                     html += '<tr class="js-intake-batch-row" data-batch-id="' + id + '">' +
-                        '<td class="intake-col-expand">' + (gib ? gib.tableToggle(b.id) : '') + '</td>' +
-                        '<td class="intake-col-date" title="' + escHtml(_common.formatDateDDMMYYYY ? _common.formatDateDDMMYYYY(b.received_date) : d) + '">' + escHtml(dateTxt) + '</td>' +
-                        '<td class="intake-col-batch">' + batchNumberCell + '</td>' +
+                        '<td title="' + escHtml(_common.formatDateDDMMYYYY ? _common.formatDateDDMMYYYY(b.received_date) : d) + '">' + escHtml(dateTxt) + '</td>' +
+                        '<td>' + batchCell + '</td><td class="text-end">–</td>' +
                         '<td class="intake-col-grower">' + escHtml(b.grower_name || '') + '</td>' +
-                        '<td class="intake-col-wet text-end">' + wet + '</td>' +
-                        numCell(r.bags) + numCell(r.moist == null ? null : pct1(r.moist)) + numCell(r.skr == null ? null : pct1(r.skr)) + numCell(r.uskr == null ? null : pct1(r.uskr)) +
-                        '<td>' + labCell + '</td>' +
-                        '<td class="gi-store-cell">' + storeCell + '</td>' +
-                        '<td>' + pillHtml(STAGE_TONE[r.stage] || 'neutral', stageLabel(r.stage)) + '</td>' +
-                        '<td class="intake-col-actions mac-table-actions-col">' + actionsCell + '</td></tr>' +
+                        '<td class="text-end" title="' + escHtml(wetTitle) + '">' + escHtml(fmtKg(r.nis)) + '</td>' +
+                        '<td class="text-end">' + (r.bags == null ? '–' : escHtml(r.bags)) + '</td>' +
+                        num(r.moist) + num(r.skr) + num(r.uskr) +
+                        '<td>' + sample + '</td>' + num(r.pv, 2) + num(r.ffa, 2) +
+                        '<td>' + store + '</td><td class="gi-stage-cell">' + stage + '</td>' +
+                        '<td class="intake-col-actions mac-table-actions-col">' + pencil + '</td></tr>' +
                         (gib ? gib.tableRow(b.id, COLS) : '');
                 });
             });
@@ -755,20 +764,7 @@ var _growerIntakeGrid = function () {
             MacTableActions.init(document.getElementById('intakeBatchesTable'));
         },
 
-        toggleView: (view) => {
-            const scope = _growerIntakeGrid;
-            scope.currentView = view === 'kanban' ? 'kanban' : 'table';
-            var board = document.getElementById('giKanbanBoard');
-            var table = document.getElementById('giTableCard');
-            var kanban = scope.currentView === 'kanban';
-            if (board) board.hidden = !kanban;
-            if (table) table.hidden = kanban;
-            $('#giViewKanban').toggleClass('active', kanban).attr('aria-pressed', kanban ? 'true' : 'false');
-            $('#giViewTable').toggleClass('active', !kanban).attr('aria-pressed', kanban ? 'false' : 'true');
-            // The board has no "In production" column: drop that chip filter when switching to it.
-            if (kanban && scope.stageFilter === 'production') scope.stageFilter = '';
-            scope.filterIntakeBatches();
-        },
+        toggleView: () => { _growerIntakeGrid.filterIntakeBatches(); },
 
         renderKanbanIntake: () => {
             const scope = _growerIntakeGrid;
@@ -1268,6 +1264,8 @@ var _growerIntakeGrid = function () {
                 scope.procurementToday = plan.today ? String(plan.today).slice(0, 10) : scope._procIsoFromDate(now);
                 scope.procurementAreas = Array.isArray(plan.areas) ? plan.areas : [];
                 scope.procurementItems = (plan.deliveries || []).filter(function (p) { return p && p.status !== 'received'; });
+                scope.procurementReceived = (plan.deliveries || []).filter(function (p) { return p && p.status === 'received' && p.batch_number; })
+                    .sort(function (a, b) { return String(b.received_date || b.scheduled_date || '').localeCompare(String(a.received_date || a.scheduled_date || '')); });
                 scope.procurementMeta = {
                     poolKg: Number(plan.system_pool_kg) || 0,
                     ratePerDay: Number(plan.settings && plan.settings.planned_kg_per_day) || 0,
@@ -1281,85 +1279,61 @@ var _growerIntakeGrid = function () {
             scope.renderExpectedTrucks();
         },
 
-        /** Expected trucks: MacView's fold-out card. The head line always shows how many are planned
-         *  (late up to LATE_DAYS, today and the next 7 days); opened, one table row per truck with
-         *  Book in / Edit / Cancel. Older late trucks are left to the Procurement plan. Folded or open
-         *  is remembered on this device. */
+        /** Expected deliveries: MacView's fold-out card. Every open truck on the plan (overdue up to two
+         *  weeks back, today and the week ahead) with Receive ▸ (our Book in) and Edit (the Procurement
+         *  plan's own Edit truck panel, which also cancels). Folded or open is remembered on this device. */
         renderExpectedTrucks: () => {
             const scope = _growerIntakeGrid;
-            var LATE_DAYS = 14;
             var host = document.getElementById('giExpectedTrucks');
             if (!host) return;
             var canEditPlan = scope._procCanEditPlan();
-            var addBtn = canEditPlan ? '<button type="button" class="btn btn-sm btn-outline-secondary" id="giAddTruckBtn" title="Add a truck on the Procurement plan">+ Expected truck</button>' : '';
+            var canBook = scope._procCanBook();
+            var addBtn = canEditPlan ? '<button type="button" class="btn btn-sm btn-outline-secondary gi-gold-btn" id="giAddTruckBtn">+ Expected delivery</button>' : '';
             if (scope.procurementLoadFailed) {
-                host.innerHTML = '<div class="gi-exp-head"><strong class="gi-exp-title">Expected trucks</strong><span class="text-muted">Could not load them. Refresh the page to try again.</span></div>';
+                host.innerHTML = '<div class="exphead"><b class="gi-exp-title">Expected deliveries</b><span class="text-muted">Could not load them. Refresh the page to try again.</span></div>';
                 scope._renderProcurementButton();
                 return;
             }
             var esc = scope._procEsc;
             var today = scope.procurementToday || scope._procIsoFromDate(new Date());
-            var tp = today.split('-');
-            var d0 = new Date(parseInt(tp[0], 10), parseInt(tp[1], 10) - 1, parseInt(tp[2], 10));
-            var iso = function (n) { return scope._procIsoFromDate(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + n)); };
-            var lateFrom = iso(-LATE_DAYS), weekEnd = iso(7);
-            var canBook = scope._procCanBook();
-            var items = (scope.procurementItems || []).slice().sort(function (x, y) {
-                return String(x.scheduled_date).localeCompare(String(y.scheduled_date)) ||
+            var open = (scope.procurementItems || []).slice().sort(function (x, y) {
+                return String(x.scheduled_date || '9999').localeCompare(String(y.scheduled_date || '9999')) ||
                     ((x.sort_index != null ? x.sort_index : 9999) - (y.sort_index != null ? y.sort_index : 9999));
             });
-            var old = [], shown = [], late = 0, kgSum = 0;
-            items.forEach(function (p) {
-                var d = String(p.scheduled_date || '').slice(0, 10);
-                if (d < lateFrom) { old.push(p); return; }
-                if (d > weekEnd) return;
-                var kind = d < today ? 'late' : (d === today ? 'today' : 'next');
-                if (kind === 'late') late++;
-                kgSum += Number(p.predicted_weight_kg) || 0;
-                shown.push({ p: p, kind: kind });
-            });
-            var open = !!scope.trucksOpen;
-            var sub = shown.length + ' planned · ' + _common.formatKg(kgSum) + ' kg' + (late ? ' · <span class="gi-trucks-late">' + late + ' late</span>' : '');
-            var html = '<div class="gi-exp-head"><button type="button" class="gi-exp-tog" id="giTrucksToggle" aria-expanded="' + open + '">' +
-                '<span class="gi-exp-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span> <strong class="gi-exp-title">Expected trucks</strong></button>' +
-                '<span class="text-muted">' + sub + '</span><span class="gi-exp-spacer"></span>' + addBtn + '</div>';
-
-            if (open) {
-                if (shown.length) {
-                    var row = function (x) {
-                        var p = x.p, kind = x.kind;
-                        var status = kind === 'late' ? pillHtml('danger', 'Late')
-                            : kind === 'today' ? pillHtml('warning', 'Today')
-                            : p.status === 'confirmed' ? pillHtml('info', 'Confirmed') : pillHtml('neutral', 'Not confirmed');
-                        if (kind !== 'next' && p.status !== 'confirmed') status += ' ' + pillHtml('neutral', 'Not confirmed');
-                        var acts = '';
-                        if (canBook && kind !== 'next') acts += '<button type="button" class="btn btn-sm btn-primary js-book-in-btn" data-procurement-id="' + esc(p.id) + '">Book in</button>';
-                        // Late trucks: change the plan (new date, weight...) or take it off, without leaving for the plan
-                        if (kind === 'late' && canEditPlan) {
-                            acts += '<button type="button" class="btn btn-sm btn-outline-secondary js-truck-edit" data-procurement-id="' + esc(p.id) + '">Edit</button>' +
-                                '<button type="button" class="btn btn-sm btn-outline-danger js-truck-cancel" data-procurement-id="' + esc(p.id) + '">Cancel</button>';
-                        }
-                        var handle = (canBook && kind !== 'next') ? '<span class="gi-truck-handle" title="Drag onto the Receiving column of the board"><i class="fas fa-grip-vertical" aria-hidden="true"></i><span class="visually-hidden">Drag handle</span></span>' : '';
-                        var area = scope._procAreaLabel(p.storage_area_code);
-                        return '<tr class="gi-exp-row is-' + kind + '" data-procurement-id="' + esc(p.id) + '">' +
-                            '<td class="gi-truck-due">' + handle + esc(scope._procFmtDate(p.scheduled_date)) + '</td>' +
-                            '<td>' + esc(p.grower || 'Grower') + (area ? '<div class="gi-truck-sub">' + esc(area) + '</div>' : '') + '</td>' +
-                            '<td>' + esc(p.transporter_name || p.truck_label || '–') + '</td>' +
-                            '<td class="text-end">' + esc(p.predicted_weight_kg != null ? _common.formatKg(p.predicted_weight_kg) : '–') + '</td>' +
-                            '<td class="text-end">' + esc(p.bags != null && p.bags !== '' ? p.bags : '–') + '</td>' +
-                            '<td>' + status + '</td>' +
-                            '<td class="text-end"><div class="gi-truck-actions">' + acts + '</div></td></tr>';
-                    };
-                    html += '<div class="table-responsive"><table class="table align-middle mb-0 gi-exp-table"><thead><tr>' +
-                        '<th>Due</th><th>Supplier</th><th>Transporter</th><th class="text-end">Est. kg</th><th class="text-end">Bags</th><th>Status</th><th></th>' +
-                        '</tr></thead><tbody class="gi-trucks-list">' + shown.map(row).join('') + '</tbody></table></div>';
+            var kgSum = open.reduce(function (s, p) { return s + (Number(p.predicted_weight_kg) || 0); }, 0);
+            var late = open.filter(function (p) { return p.scheduled_date && String(p.scheduled_date).slice(0, 10) < today; }).length;
+            var shut = !scope.trucksOpen;
+            var html = '<div class="exphead"><button type="button" class="exptog" id="giTrucksToggle" aria-expanded="' + !shut + '">' + (shut ? '▸' : '▾') +
+                ' <b class="gi-exp-title">Expected deliveries</b></button><span class="text-muted">' + open.length + ' planned · ' + escHtml(_common.formatKg(kgSum)) + ' kg' +
+                (late ? ' · <span class="gi-bad">' + late + ' overdue</span>' : '') + '</span><span class="gi-exp-spacer"></span>' + addBtn + '</div>';
+            if (!shut) {
+                if (open.length) {
+                    html += '<div class="table-responsive"><table class="table align-middle mb-0 exptable"><thead><tr><th>Expected</th><th>Supplier</th><th class="text-end">Est. kg</th>' +
+                        '<th class="text-end">Bags</th><th>Transporter</th><th>Truck</th><th>Notes</th><th></th></tr></thead><tbody class="gi-trucks-list">' +
+                        open.map(function (p) {
+                            var d = String(p.scheduled_date || '').slice(0, 10);
+                            var due = !d ? '' : d < today ? ' <span class="badge mac-pill-danger">Overdue</span>' : d === today ? ' <span class="badge mac-pill-warning">Today</span>' : '';
+                            var booked = !!(p.transporter_id || p.transporter_name);
+                            var acts = (canBook ? '<button type="button" class="btn btn-sm btn-primary js-book-in-btn" data-procurement-id="' + esc(p.id) + '">Receive &#9656;</button> ' : '') +
+                                (canEditPlan ? '<button type="button" class="btn btn-sm btn-outline-secondary js-truck-edit" data-procurement-id="' + esc(p.id) + '">Edit</button>' : '');
+                            return '<tr class="gi-exp-row" data-procurement-id="' + esc(p.id) + '"><td>' + (d ? esc(scope._procFmtDate(d)) : '<span class="text-muted">No date</span>') + due + '</td>' +
+                                '<td>' + esc(p.grower || 'Grower') + '</td>' +
+                                '<td class="text-end">' + esc(p.predicted_weight_kg != null ? _common.formatKg(p.predicted_weight_kg) : '–') + '</td>' +
+                                '<td class="text-end">' + esc(p.bags != null && p.bags !== '' ? p.bags : '–') + '</td>' +
+                                '<td>' + esc(p.transporter_name || p.truck_label || '–') + (p.collection_date ? '<div class="gi-truck-sub">Collect ' + esc(scope._procFmtDate(p.collection_date)) + '</div>' : '') + '</td>' +
+                                '<td>' + (booked ? '<span class="badge mac-pill-success">Truck booked</span>' : '<span class="badge mac-pill-neutral">No truck yet</span>') + '</td>' +
+                                '<td class="gi-exp-note">' + esc(p.note || '') + '</td>' +
+                                '<td class="text-end gi-exp-acts">' + acts + '</td></tr>';
+                        }).join('') + '</tbody></table></div>';
                 } else {
-                    html += '<div class="gi-exp-empty text-muted">No trucks planned for the next 7 days. Add the loads you are expecting on the Procurement plan so the team can see what is coming.</div>';
+                    html += '<div class="text-muted gi-exp-empty">No deliveries planned. Add the loads you are expecting so the team can see what is coming.</div>';
                 }
-            }
-            if (old.length) {
-                html += '<div class="gi-trucks-old"><button type="button" class="btn btn-link btn-sm p-0" id="giTrucksOld">' + old.length + (old.length === 1 ? ' old truck was' : ' old trucks were') +
-                    ' never booked in → sort out in the Procurement plan</button></div>';
+                var recd = (scope.procurementReceived || []).slice(0, 8);
+                if (recd.length) {
+                    html += '<div class="exprec text-muted">Recently received: ' + recd.map(function (p) {
+                        return esc(p.grower || '') + ' → <span class="mac-codelink">' + esc(macBatchNo.format(p.batch_number || '')) + '</span>';
+                    }).join(' · ') + '</div>';
+                }
             }
             host.innerHTML = html;
             scope._bindTruckDrag();
