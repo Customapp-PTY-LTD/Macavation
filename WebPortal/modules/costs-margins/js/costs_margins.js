@@ -10,6 +10,9 @@
  *   Customers     sales value minus kg sold x the product's running cost per kg (kept simple).
  * Margin alerts (Costs settings > Margin alerts) show at the top and in "Needs attention".
  * Everything works with nothing entered: empty states, and "estimated" wherever data is missing.
+ * Honest margins (2 Dec 2026, migration 20261202110000): a margin whose nut cost covers too little of the
+ * kg cracked shows "Not known yet - nut cost entered for X% of kg cracked"; while costs are incomplete a
+ * margin is never green and never 100% or more, and a cost per kg is never shown at or below zero.
  *
  * Security: every DB-sourced string goes into the DOM through esc(). The server checks
  * "See costs and margins" on every call.
@@ -33,10 +36,53 @@ var _costsMargins = (function () {
     function fyLabel(fy) { return 'FY ' + (fy - 1) + '/' + String(fy).slice(2) + ' (Apr ' + (fy - 1) + ' to Mar ' + fy + ')'; }
     function monthName(iso) { var p = String(iso).slice(0, 7).split('-'); var i = (parseInt(p[1], 10) + 8) % 12; return MONTHS[i] + ' ' + p[0].slice(2); }
     function rand(v) { return has(v) ? (Number(v) < 0 ? '-R ' : 'R ') + Math.abs(Number(v)).toLocaleString('en-US', { maximumFractionDigits: 0 }) : '—'; }
-    function rpk(v) { return has(v) ? 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'; }
+    // A cost per kg of zero or below only happens when by-product credits outweigh costs nobody has entered yet.
+    function rpk(v) { return has(v) ? (Number(v) <= 0 ? 'Not known yet' : 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : '—'; }
     function kg(v) { return has(v) ? (typeof _common !== 'undefined' && _common.formatKg ? _common.formatKg(v) : Number(v).toFixed(2)) : '—'; }
     function pct(v) { return has(v) ? Number(v).toFixed(1) + '%' : '—'; }
     function pctCls(v, floor) { if (!has(v)) return ''; if (Number(v) < 0) return 'cmg-bad'; if (has(floor) && Number(v) < Number(floor)) return 'cmg-bad'; return 'cmg-good'; }
+
+    // Honest margins (2 Dec 2026). The server (20261202110000) says whether a margin's cost is known: enough
+    // of the kg cracked has a nut price (nut_coverage_min_pct) and the cost per kg is above zero. Without that
+    // migration the *_known fields are missing and only the "incomplete" rules below apply.
+    function covMin() { return state.data && has(state.data.nut_coverage_min_pct) ? Number(state.data.nut_coverage_min_pct) : null; }
+    /** Why a cost is not known: the nut-price coverage when that is the reason, else that costs are missing. */
+    function whyUnknown(cov) {
+        return has(cov) && (covMin() == null || Number(cov) < covMin()) ? { cov: cov } : { reason: 'costs not all entered yet' };
+    }
+    function notKnown(why) {
+        why = why || {};
+        var t = has(why.cov) ? 'Not known yet – nut cost entered for ' + Math.floor(Number(why.cov)) + '% of kg cracked'
+            : 'Not known yet' + (why.reason ? ' – ' + why.reason : '');
+        return '<span class="text-muted small">' + esc(t) + '</span>';
+    }
+    /**
+     * A margin % cell. known === false -> "Not known yet". While costs are incomplete (estimated) a margin is
+     * never coloured good and never shown at 100% or more (a zero or negative cost: costs are missing).
+     */
+    function marginPctHtml(v, floor, o) {
+        o = o || {};
+        if (o.known === false) return notKnown(o.why);
+        if (!has(v)) return '—';
+        if (!o.complete) {
+            if (Number(v) >= 100) return notKnown(o.why && has(o.why.cov) ? { reason: 'costs not all entered yet' } : o.why);
+            var cls = pctCls(v, floor);
+            return '<span class="' + (cls === 'cmg-good' ? '' : cls) + '">' + esc(pct(v)) + '</span>';
+        }
+        return '<span class="' + pctCls(v, floor) + '">' + esc(pct(v)) + '</span>';
+    }
+    /** A margin in rand next to a margin % that is not shown is not shown either. */
+    function marginZarHtml(z, p, o) {
+        o = o || {};
+        if (o.known === false || (!o.complete && has(p) && Number(p) >= 100)) return '—';
+        return esc(rand(z));
+    }
+    /** A month's own (production basis) margin is known, and the nut coverage it rests on. */
+    function monthKnown(m) {
+        if (m.margin_known === undefined) return nothingIn(m) ? false : undefined;
+        return m.margin_known;
+    }
+    function monthCov(m) { return has(m.nut_coverage_pct) ? m.nut_coverage_pct : m.pool_nut_coverage_pct; }
 
     // The flags the engine raises, in plain words.
     function flagWords(f) {
@@ -80,9 +126,18 @@ var _costsMargins = (function () {
             h += '<div class="alert alert-info"><strong>Before real margins appear:</strong><ul class="mb-1">' +
                 (D.has_nut_prices ? '' : '<li>Enter what we pay for nuts on <strong>Finance &gt; Costs settings &gt; Nut prices</strong> (a season default price is enough to start), or on each delivery.</li>') +
                 (D.has_costs ? '' : '<li>Enter each month\'s costs on <strong>Finance &gt; Monthly costs</strong> (type, paste from Excel or upload).</li>') +
-                '</ul><span class="small">Until then figures are marked <strong>estimated</strong>, and a month with no nut cost and no costs shows its margin as "not known yet".</span></div>';
+                '</ul><span class="small">Until then figures are marked <strong>estimated</strong>, and a margin shows as "not known yet" while too little of the kg cracked has a nut price' +
+                (covMin() != null ? ' (under ' + esc(String(covMin())) + '%)' : '') + '.</span></div>';
         }
-        var alerts = D.alerts || [];
+        // No low-margin alert from a cost that is not known yet (the server already holds these back; this
+        // also covers a server without 20261202110000 for products it marks).
+        var alerts = (D.alerts || []).filter(function (a) {
+            var m = (D.months || []).filter(function (x) { return String(x.month).slice(0, 7) === String(a.month).slice(0, 7); })[0];
+            if (!m) return true;
+            if (a.product === 'total') return !(m.sold && m.sold.known === false);
+            var p = (m.products || []).filter(function (x) { return x.product === a.product; })[0];
+            return !(p && p.cost_known === false);
+        });
         if (alerts.length) {
             h += '<div class="alert alert-warning"><strong>Margin below the floor</strong><ul class="mb-0">' + alerts.slice(-8).reverse().map(function (a) {
                 return '<li>' + esc((PRODUCTS[a.product] || (a.product === 'total' ? 'Whole business' : a.product)) + ', ' + monthName(a.month) + ': ' + pct(a.margin_pct) + ' (floor ' + pct(a.floor_pct) + ')') + '</li>';
@@ -129,14 +184,31 @@ var _costsMargins = (function () {
         h += row('Plant costs', function (m) { return esc(rand(m.pnl.plant_zar)); }, esc(rand(ytd.plant)), '', 'from Monthly costs');
         h += row('Shell credit', function (m) { return esc(rand(m.pnl.shell_credit_zar)); }, esc(rand(ytd.shell)), 'cmg-sub');
         h += row('Protein, cake, fines credit', function (m) { return esc(rand(m.pnl.oil_byproduct_credit_zar)); }, esc(rand(ytd.oil)), 'cmg-sub');
-        h += row('Margin', function (m) { return nothingIn(m) ? '<span class="text-muted">not known yet</span>' : esc(rand(m.pnl.margin_zar)); },
-            (ytd.nut || ytd.plant) ? esc(rand(ytdMargin)) : '<span class="text-muted">not known yet</span>', 'cmg-strong');
-        h += row('Margin %', function (m) { return nothingIn(m) ? '—' : '<span class="' + pctCls(m.pnl.margin_pct, floor) + '">' + esc(pct(m.pnl.margin_pct)) + '</span>'; },
-            (ytd.nut || ytd.plant) && ytd.sales > 0 ? esc(pct(ytdMargin / ytd.sales * 100)) : '—');
+        // Known / complete for each month and the year to date (see marginPctHtml).
+        var poolCov = has(D.pool_nut_coverage_pct) ? D.pool_nut_coverage_pct : (M[M.length - 1] || {}).pool_nut_coverage_pct;
+        var ytdKnown = M.some(function (m) { return m.margin_known !== undefined; })
+            ? M.every(function (m) { return monthKnown(m) !== false; })
+            : ((ytd.nut || ytd.plant) ? undefined : false);
+        var ytdComplete = M.every(function (m) { return !m.estimated; });
+        var ytdPct = ytd.sales > 0 ? ytdMargin / ytd.sales * 100 : null;
+        var ytdSoldKnown = M.every(function (m) { return !(m.sold && Number(m.sold.sales_zar) > 0 && m.sold.known === false); });
+        function pnlOpts(m) { return { known: monthKnown(m), complete: !m.estimated, why: whyUnknown(monthCov(m)) }; }
+        function marginRow(z, p, o) {
+            if (o.known === false) return notKnown(o.why);
+            if (!o.complete && has(p) && Number(p) >= 100) return notKnown({ reason: 'costs not all entered yet' });
+            return esc(rand(z));
+        }
+        h += row('Margin', function (m) { return marginRow(m.pnl.margin_zar, m.pnl.margin_pct, pnlOpts(m)); },
+            marginRow(ytdMargin, ytdPct, { known: ytdKnown, complete: ytdComplete, why: whyUnknown(poolCov) }), 'cmg-strong');
+        h += row('Margin %', function (m) { var o = pnlOpts(m); return o.known === false ? '—' : marginPctHtml(m.pnl.margin_pct, floor, o); },
+            ytdKnown === false || !has(ytdPct) ? '—' : marginPctHtml(ytdPct, floor, { complete: ytdComplete }));
         h += row('Margin on what was sold', function (m) {
-            if (nothingIn(m) || !m.sold || !has(m.sold.margin_pct)) return '—';
-            return '<span class="' + pctCls(m.sold.margin_pct, floor) + '">' + esc(pct(m.sold.margin_pct)) + '</span>';
-        }, (ytd.nut || ytd.plant) && ytd.soldOk && ytd.sold > 0 ? esc(pct(ytd.soldM / ytd.sold * 100)) : '—', '', 'kg sold x running average cost per kg; the alerts use this');
+            if (m.sold && m.sold.known === false && Number(m.sold.sales_zar) > 0) return notKnown(whyUnknown(m.pool_nut_coverage_pct));
+            if ((m.sold && m.sold.known === undefined && nothingIn(m)) || !m.sold || !has(m.sold.margin_pct)) return '—';
+            return marginPctHtml(m.sold.margin_pct, floor, { complete: !m.estimated });
+        }, !ytdSoldKnown ? notKnown(whyUnknown(poolCov))
+            : ((ytd.nut || ytd.plant) && ytd.soldOk && ytd.sold > 0 ? marginPctHtml(ytd.soldM / ytd.sold * 100, floor, { complete: ytdComplete }) : '—'),
+            '', 'kg sold x running average cost per kg; the alerts use this');
         if (D.sees_prices) {
             h += row('Sales budget', function (m) { return esc(rand(m.budget && m.budget.sales_zar)); }, ytd.hasB ? esc(rand(ytd.bs)) : '—', 'cmg-sub');
             h += row('Cost budget (nut + plant)', function (m) {
@@ -162,14 +234,23 @@ var _costsMargins = (function () {
         var tot = {};
         M.forEach(function (m) {
             (m.products || []).forEach(function (p) {
-                var t = tot[p.product] || (tot[p.product] = { made: 0, sold: 0, sales: 0, cost: 0, uncosted: false, byproduct: p.byproduct });
+                var t = tot[p.product] || (tot[p.product] = { made: 0, sold: 0, sales: 0, cost: 0, uncosted: false, byproduct: p.byproduct, unknown: false, complete: true });
                 t.made += n(p.made_kg) || 0; t.sold += n(p.sold_kg) || 0; t.sales += n(p.sales_zar) || 0;
+                if (Number(p.sales_zar) > 0 || Number(p.sold_kg) > 0) {
+                    if (p.cost_known === false) t.unknown = true;
+                    if (m.estimated) t.complete = false;
+                }
                 if (has(p.cost_of_sales_zar)) t.cost += Number(p.cost_of_sales_zar); else if (Number(p.sales_zar) > 0) t.uncosted = true;
             });
         });
+        var poolCov = has(D.pool_nut_coverage_pct) ? D.pool_nut_coverage_pct : last.pool_nut_coverage_pct;
+        var covWords = has(poolCov) ? 'Nut cost entered for ' + Math.floor(Number(poolCov)) + '% of kg cracked. ' : '';
         var h = '<div class="row g-2 mb-3">' +
-            tile('Kernel cost per kg now', rpk(last.kernel_cost_per_kg_used), 'running average: ' + kg(pool.packed_kg) + ' kg packed from ' + kg(pool.cracked_kg) + ' kg NIS cracked since ' + monthName(D.pool_start)) +
-            tile('Oil cost per kg now', rpk(last.oil_cost_per_kg_used), 'running average over ' + kg(pool.oil_kg) + ' kg crude and food grade oil made') + '</div>';
+            tile('Kernel cost per kg now', last.kernel_cost_known === false ? 'Not known yet' : rpk(last.kernel_cost_per_kg_used),
+                (last.kernel_cost_known === false ? covWords : '') + 'Running average: ' + kg(pool.packed_kg) + ' kg packed from ' + kg(pool.cracked_kg) + ' kg NIS cracked since ' + monthName(D.pool_start)) +
+            tile('Oil cost per kg now', last.oil_cost_known === false ? 'Not known yet' : rpk(last.oil_cost_per_kg_used),
+                (last.oil_cost_known === false ? covWords + (Number(last.oil_cost_per_kg_used) > 0 ? '' : 'Oil plant costs not entered yet. ') : '') +
+                'Running average over ' + kg(pool.oil_kg) + ' kg crude and food grade oil made') + '</div>';
         if (Number(pool.cracked_kg) > 0 && Number(pool.packed_kg) < 0.15 * Number(pool.cracked_kg)) {
             h += '<div class="alert alert-warning small">Only ' + esc(kg(pool.packed_kg)) + ' kg kernel packed is recorded against ' + esc(kg(pool.cracked_kg)) +
                 ' kg NIS cracked. Packing is saved when a job card is approved, so the kernel cost per kg is too high until the job cards are approved.</div>';
@@ -185,9 +266,12 @@ var _costsMargins = (function () {
                 return;
             }
             var m = t.uncosted ? null : t.sales - t.cost, mp = m != null && t.sales > 0 ? m / t.sales * 100 : null;
+            var o = { known: t.unknown ? false : undefined, complete: t.complete, why: whyUnknown(poolCov) };
+            var costCell = t.unknown || t.cost < 0 ? '—'
+                : (t.uncosted ? '<span class="text-muted" title="No cost per kg yet, or the sale has no kg">part not costed</span>' : esc(rand(t.cost)));
             h += '<tr><td>' + esc(PRODUCTS[k]) + '</td><td class="cmg-num">' + esc(kg(t.made || null)) + '</td><td class="cmg-num">' + esc(kg(t.sold)) + '</td><td class="cmg-num">' + esc(rand(t.sales)) +
-                '</td><td class="cmg-num">' + (t.uncosted ? '<span class="text-muted" title="No cost per kg yet, or the sale has no kg">part not costed</span>' : esc(rand(t.cost))) +
-                '</td><td class="cmg-num">' + esc(rand(m)) + '</td><td class="cmg-num"><span class="' + pctCls(mp, floor) + '">' + esc(pct(mp)) + '</span></td><td class="cmg-num">' + esc(has(floor) ? pct(floor) : '') + '</td></tr>';
+                '</td><td class="cmg-num">' + costCell +
+                '</td><td class="cmg-num">' + marginZarHtml(m, mp, o) + '</td><td class="cmg-num">' + marginPctHtml(mp, floor, o) + '</td><td class="cmg-num">' + esc(has(floor) ? pct(floor) : '') + '</td></tr>';
         });
         h += '</tbody></table></div></div>';
 
@@ -197,7 +281,8 @@ var _costsMargins = (function () {
             if (!tot[k] || !tot[k].sales) return;
             h += '<tr><td class="cmg-line">' + esc(PRODUCTS[k]) + '</td>' + M.map(function (m) {
                 var p = (m.products || []).filter(function (x) { return x.product === k; })[0];
-                return '<td class="cmg-num">' + (p && has(p.margin_pct) && !nothingIn(m) ? '<span class="' + pctCls(p.margin_pct, (D.floors || {})[k]) + '">' + esc(pct(p.margin_pct)) + '</span>' : '—') + '</td>';
+                if (p && p.cost_known === false && Number(p.sales_zar) > 0) return '<td class="cmg-num">' + notKnown(whyUnknown(m.pool_nut_coverage_pct)) + '</td>';
+                return '<td class="cmg-num">' + (p && has(p.margin_pct) && !nothingIn(m) ? marginPctHtml(p.margin_pct, (D.floors || {})[k], { complete: !m.estimated }) : '—') + '</td>';
             }).join('') + '</tr>';
         });
         h += '</tbody></table></div></div>';
@@ -232,12 +317,14 @@ var _costsMargins = (function () {
             if (Number(b.months_missing_costs) > 0) notes.push(b.months_missing_costs + ' month(s) without costs');
             if (Number(b.cracked_kg) > 0 && Number(b.packed_kg) < 0.15 * Number(b.cracked_kg)) notes.push('packed kg look low: job card not approved?');
             if (Number(b.unpriced_kg) > 0) notes.push(kg(b.unpriced_kg) + ' kg with no selling price');
+            var bo = { known: b.nut_missing ? false : undefined, complete: !b.estimated, why: { cov: 0 } };
             h += '<tr><td class="cmg-line">' + esc(b.batch) + (b.estimated ? '<div class="cmg-est">estimated</div>' : '') + '</td><td>' + esc(b.supplier || '') + '</td>' +
                 '<td class="cmg-num">' + esc(kg(b.cracked_kg)) + '</td><td class="cmg-num">' + esc(kg(b.packed_kg)) + '</td>' +
                 '<td class="cmg-num">' + esc(rand(b.nut_zar)) + '</td><td class="cmg-num">' + esc(rand(b.plant_zar)) + '</td><td class="cmg-num">' + esc(rand(b.shared_zar)) + '</td>' +
                 '<td class="cmg-num">' + esc(rand(-Number(b.credit_zar || 0))) + '</td><td class="cmg-num fw-semibold">' + esc(rand(b.total_zar)) + '</td>' +
                 '<td class="cmg-num">' + esc(rpk(b.cost_per_kg_packed)) + '</td><td class="cmg-num">' + esc(rand(b.value_zar)) + '</td>' +
-                '<td class="cmg-num">' + esc(rand(b.margin_zar)) + '</td><td class="cmg-num"><span class="' + pctCls(b.margin_pct, floor) + '">' + esc(pct(b.margin_pct)) + '</span></td>' +
+                // A batch cracked with no nut price has none of its nut cost in: its margin is not known.
+                '<td class="cmg-num">' + marginZarHtml(b.margin_zar, b.margin_pct, bo) + '</td><td class="cmg-num">' + marginPctHtml(b.margin_pct, floor, bo) + '</td>' +
                 '<td class="small text-muted">' + esc(notes.join('; ')) + '</td></tr>';
         });
         h += '</tbody></table></div></div>';
@@ -250,13 +337,20 @@ var _costsMargins = (function () {
         if (!C.length) return '<div class="alert alert-info">No sales in this financial year yet.</div>';
         var anyCost = (state.data.months || []).some(function (m) { return !nothingIn(m); });
         var h = '<div class="card"><div class="card-header"><strong>Customers, year to date</strong> <span class="small text-muted">kept simple: sales value minus kg sold x the product\'s running average cost per kg in the month sold. Shell, protein, cake and fines are by-products, so they show no margin of their own.</span></div>';
+        var M = state.data.months || [], allComplete = M.every(function (m) { return !m.estimated; });
+        var poolCov = has(state.data.pool_nut_coverage_pct) ? state.data.pool_nut_coverage_pct : (M[M.length - 1] || {}).pool_nut_coverage_pct;
+        function co(c) { return { known: c.cost_known !== undefined ? c.cost_known : (anyCost ? undefined : false), complete: allComplete, why: whyUnknown(poolCov) }; }
         if (!anyCost) h += '<div class="card-body pb-0"><div class="alert alert-info small mb-2">No nut prices or monthly costs yet, so these margins are not known yet.</div></div>';
+        else if (C.every(function (c) { return co(c).known === false; })) {
+            h += '<div class="card-body pb-0"><div class="alert alert-info small mb-2">Customer margins: ' + notKnown(whyUnknown(poolCov)) + '</div></div>';
+        }
         h += '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Customer</th><th>Products</th><th class="text-end">Kg</th><th class="text-end">Sales</th><th class="text-end">Cost</th><th class="text-end">Margin</th><th class="text-end">Margin %</th></tr></thead><tbody>' +
             C.map(function (c) {
                 var prods = (c.products || []).map(function (p) { return PRODUCTS[p] || p; }).join(', ');
+                var o = co(c);
                 return '<tr><td>' + esc(c.customer) + '</td><td class="small">' + esc(prods) + '</td><td class="cmg-num">' + esc(kg(c.kg)) + '</td><td class="cmg-num">' + esc(rand(c.sales_zar)) + '</td>' +
-                    '<td class="cmg-num">' + (anyCost ? esc(rand(c.cost_zar)) : '—') + (Number(c.uncosted_kg) > 0 ? '<div class="cmg-help">' + esc(kg(c.uncosted_kg)) + ' kg not costed</div>' : '') + '</td>' +
-                    '<td class="cmg-num">' + (anyCost ? esc(rand(c.margin_zar)) : '—') + '</td><td class="cmg-num">' + (anyCost ? '<span class="' + pctCls(c.margin_pct) + '">' + esc(pct(c.margin_pct)) + '</span>' : '—') + '</td></tr>';
+                    '<td class="cmg-num">' + (o.known !== false && !(Number(c.cost_zar) < 0) ? esc(rand(c.cost_zar)) : '—') + (o.known !== false && Number(c.uncosted_kg) > 0 ? '<div class="cmg-help">' + esc(kg(c.uncosted_kg)) + ' kg not costed</div>' : '') + '</td>' +
+                    '<td class="cmg-num">' + marginZarHtml(c.margin_zar, c.margin_pct, o) + '</td><td class="cmg-num">' + marginPctHtml(c.margin_pct, null, o) + '</td></tr>';
             }).join('') + '</tbody></table></div></div>';
         return h;
     }
