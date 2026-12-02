@@ -148,8 +148,16 @@ var _budgets = (function () {
         if (m && has(m.budget) && Number(m.budget) === v) return;
         $i.prop('disabled', true);
         try {
-            var r = await dataFunctions.setBudgetMonth(key, month, v);
-            if (!r || r.success === false) { toast((r && r.error) || 'Could not save the budget.', 'error'); return; }
+            var r;
+            try { r = await dataFunctions.setBudgetMonth(key, month, v); }
+            catch (e) { r = { success: false, error: (e && e.message) || 'Could not save the budget.' }; }
+            if (!r || r.success === false) {
+                $i.addClass('is-invalid');
+                if (typeof Swal !== 'undefined') Swal.fire({ icon: 'error', title: 'Budget not saved', text: (r && r.error) || 'Could not save the budget.' });
+                else toast((r && r.error) || 'Could not save the budget.', 'error');
+                return;
+            }
+            $i.removeClass('is-invalid');
             if (m) m.budget = v;
             $i.addClass('is-valid');
             window.setTimeout(function () { $i.removeClass('is-valid'); }, 1200);

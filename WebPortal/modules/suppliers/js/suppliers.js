@@ -18,7 +18,7 @@ var _suppliers = (function () {
     'use strict';
 
     var NS = '.sup';
-    var HISTORY_FROM = '2015-01-01';
+    var HISTORY_DAYS = 3650;   // the server refuses a period longer than 4000 days; ten years back is plenty
     /* Macadamia growing regions (MacView): [key, name, latMin, latMax, lngMin, lngMax]; first match wins. */
     var REGIONS = [
         ['limpopo', 'Limpopo', -24.4, -22.3, 29.3, 31.2], ['lowveld', 'Mpumalanga Lowveld', -26.3, -24.4, 30.25, 32.1],
@@ -298,8 +298,12 @@ var _suppliers = (function () {
         $('#supModalTitle').text(name + (s && s.number != null ? '  #' + s.number : ''));
         $('#supModalBody').html('<div class="text-muted py-3"><i class="fas fa-spinner fa-spin me-2"></i>Loading the history&hellip;</div>');
         bootstrap.Modal.getOrCreateInstance(document.getElementById('supModal')).show();
-        if (!state.history) state.history = await dataFunctions.getSupplierPerformance(HISTORY_FROM, MacPeriods.today());
-        var H = state.history || { deliveries: [], oil: [] };
+        if (!state.history) state.history = await dataFunctions.getSupplierPerformance(MacPeriods.addDays(MacPeriods.today(), -HISTORY_DAYS), MacPeriods.today());
+        if (!state.history) {
+            $('#supModalBody').html('<div class="alert alert-danger mb-0">Could not load the delivery history for this supplier. Close this window and try again; if it keeps happening, tell support.</div>');
+            return;
+        }
+        var H = state.history;
         var rows = (H.deliveries || []).filter(function (r) { return keyOf(r) === key; });
         var orows = (H.oil || []).filter(function (r) { return keyOf(r) === key; });
         var L = stats(rows), O = oilStats(orows);
@@ -378,8 +382,15 @@ var _suppliers = (function () {
             }
             lat = g[0]; lng = g[1];
         }
-        var r = await dataFunctions.setContactLocation(id, lat, lng);
-        if (!r || r.success === false) { toast((r && r.error) || 'Could not save the pin.', 'error'); return; }
+        var r;
+        try { r = await dataFunctions.setContactLocation(id, lat, lng); }
+        catch (e) { r = { success: false, error: (e && e.message) || 'Could not save the pin.' }; }
+        if (!r || r.success === false) {
+            var m = (r && r.error) || 'Could not save the pin.';
+            $('#supGpsHint').text(m).addClass('text-danger');
+            toast(m, 'error');
+            return;
+        }
         toast(clear ? 'Pin removed' : 'Pin saved');
         [state.cur, state.history].forEach(function (D) {
             ((D && D.suppliers) || []).forEach(function (s) { if (s.id === id) { s.lat = lat; s.lng = lng; } });
