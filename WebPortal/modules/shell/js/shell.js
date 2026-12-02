@@ -151,6 +151,8 @@ var _shell = (function () {
             bootstrap.Modal.getInstance(document.getElementById('shlModal')).hide();
             toast('Shell sale saved · ' + money(b * pr));
             await load();
+        } catch (e) {
+            $('#shlErr').text((e && e.message) || 'Could not save the sale.');
         } finally { $('#shlSave').prop('disabled', false); }
     }
 
@@ -161,7 +163,9 @@ var _shell = (function () {
             ? (await Swal.fire({ title: 'Take this sale back?', text: 'Its ' + s.bags + ' bags go back into stock.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Take it back' })).isConfirmed
             : window.confirm('Take this sale back? Its bags go back into stock.');
         if (!go) return;
-        var r = await dataFunctions.voidShellSale(s.id, 'Taken back on the Shell page');
+        var r;
+        try { r = await dataFunctions.voidShellSale(s.id, 'Taken back on the Shell page'); }
+        catch (e) { r = { success: false, error: (e && e.message) || 'Could not take the sale back.' }; }
         if (!r || r.success === false) { $('#shlErr').text((r && r.error) || 'Could not take the sale back.'); return; }
         bootstrap.Modal.getInstance(document.getElementById('shlModal')).hide();
         toast('Sale taken back');

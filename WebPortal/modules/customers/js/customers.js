@@ -18,7 +18,7 @@ var _customers = (function () {
     'use strict';
 
     var NS = '.cus';
-    var HISTORY_FROM = '2015-01-01';
+    var HISTORY_DAYS = 3650;   // the server refuses a period longer than 4000 days; ten years back is plenty
     var KINDS = [['kernel', 'Kernel', 'text-bg-primary'], ['oil', 'Oil', 'text-bg-warning'], ['protein', 'Protein', 'text-bg-success'],
         ['cake', 'Oil cake', 'text-bg-secondary'], ['shell', 'Shell', 'text-bg-info']];
     /* South African customer areas (MacView): [key, name, latMin, latMax, lngMin, lngMax] */
@@ -278,8 +278,12 @@ var _customers = (function () {
         $('#cusModalTitle').text(d.name);
         $('#cusModalBody').html('<div class="text-muted py-3"><i class="fas fa-spinner fa-spin me-2"></i>Loading the history&hellip;</div>');
         bootstrap.Modal.getOrCreateInstance(document.getElementById('cusModal')).show();
-        if (!state.history) state.history = await dataFunctions.getCustomerPerformance(HISTORY_FROM, MacPeriods.today());
-        var H = state.history || { lines: [] };
+        if (!state.history) state.history = await dataFunctions.getCustomerPerformance(MacPeriods.addDays(MacPeriods.today(), -HISTORY_DAYS), MacPeriods.today());
+        if (!state.history) {
+            $('#cusModalBody').html('<div class="alert alert-danger mb-0">Could not load the sales history for this customer. Close this window and try again; if it keeps happening, tell support.</div>');
+            return;
+        }
+        var H = state.history;
         var R = prices() && !!(H && H.sees_prices);
         var xs = (H.lines || []).filter(function (l) { return keyOf(l) === key; });
         var L = stats(xs);
@@ -340,8 +344,15 @@ var _customers = (function () {
             if (!g) { $('#cusGpsHint').text('Couldn\'t read that. Paste coordinates like -26.10, 28.05 or a full google.com/maps link.').addClass('text-danger'); return; }
             lat = g[0]; lng = g[1];
         }
-        var r = await dataFunctions.setContactLocation(id, lat, lng);
-        if (!r || r.success === false) { toast((r && r.error) || 'Could not save the pin.', 'error'); return; }
+        var r;
+        try { r = await dataFunctions.setContactLocation(id, lat, lng); }
+        catch (e) { r = { success: false, error: (e && e.message) || 'Could not save the pin.' }; }
+        if (!r || r.success === false) {
+            var m = (r && r.error) || 'Could not save the pin.';
+            $('#cusGpsHint').text(m).addClass('text-danger');
+            toast(m, 'error');
+            return;
+        }
         toast(clear ? 'Pin removed' : 'Pin saved');
         [state.cur, state.history].forEach(function (D) { ((D && D.customers) || []).forEach(function (c) { if (c.id === id) { c.lat = lat; c.lng = lng; } }); });
         render();

@@ -246,6 +246,9 @@ var _stockManagementGrid = function () {
         oilWeeklyMode: 'in',
         kernelRawBatches: [],
         kernelFinishedBatches: [],
+        // Alert evaluation / accuracy snapshot only run once the real kernel stock AND the shell lots have loaded (never on placeholder zeros).
+        kernelStockLoaded: false,
+        shellLotsLoaded: false,
         kernelDispatchOrders: [],
         kernelDispatchOrdersWithLines: null,
         kernelCurrentView: 'bystyle',
@@ -270,6 +273,8 @@ var _stockManagementGrid = function () {
         init: function () {
             var scope = _stockManagementGrid;
             console.log('[Stock Management] Initializing grid...');
+            scope.kernelStockLoaded = false;
+            scope.shellLotsLoaded = false;
             scope.applyStreamFromRoute();
             scope.initActivityCalendar();
             if (typeof BatchStatus !== 'undefined') {
@@ -320,8 +325,8 @@ var _stockManagementGrid = function () {
                         scope.filteredStockItems = [];
                     }
                     scope.toggleKernelBatchJourney(stream);
-                    if (document.getElementById('oilStockOilTableBody')) scope.loadOilLotsAndSummary(true);
-                    if (stream === 'kernel' || !stream || stream === '') scope.loadShellLots();
+                    if (stream !== 'oil' && document.getElementById('oilStockOilTableBody')) scope.loadOilLotsAndSummary(true);   // stream 'oil' is loaded by toggleKernelBatchJourney
+                    if (!stream || stream === '') scope.loadShellLots();   // stream === 'kernel' is loaded by toggleKernelBatchJourney above
                 } else {
                     console.warn('[Stock Management] Toolbar not found after modal load');
                 }
@@ -847,6 +852,7 @@ var _stockManagementGrid = function () {
                 });
                 scope.kernelRawBatches = [];
                 scope.kernelFinishedBatches = all;
+                scope.kernelStockLoaded = true;
                 scope.renderKernelBatches();
                 scope.runStockAlertEvaluation('kernel');
                 return loadDispatch;
@@ -2675,13 +2681,18 @@ var _stockManagementGrid = function () {
                 if (scope.oilCurrentView === 'weekly') scope.renderOilWeekly();
                 if (scope.oilCurrentView === 'overview') scope.renderOilOverview();
                 scope.renderOilStockTables();
-                scope.runStockAlertEvaluation('oil');
+                // Oil / protein alerts belong to the oil page; the kernel page keeps this table hidden and must not evaluate them.
+                var st = document.getElementById('filterStockStream');
+                if (!st || st.value !== 'kernel') scope.runStockAlertEvaluation('oil');
             });
         },
 
         runStockAlertEvaluation: function (stream) {
             if (typeof StockAlertsShared === 'undefined') return;
             var scope = _stockManagementGrid;
+            // Kernel page: wait until the real kernel stock and the shell lots are both in, so one evaluation (and one
+            // snapshot) goes out with real quantities instead of one per load with placeholder zeros.
+            if (stream === 'kernel' && !(scope.kernelStockLoaded && scope.shellLotsLoaded)) return;
             var obs = [];
             if (stream === 'kernel' || !stream) {
                 obs = obs.concat(StockAlertsShared.collectFromKernelBatches(scope.kernelFinishedBatches, KERNEL_STYLE_OPTIONS));
@@ -2689,7 +2700,8 @@ var _stockManagementGrid = function () {
             if (stream === 'oil' || !stream) {
                 obs = obs.concat(StockAlertsShared.collectFromOilLots(scope.oilLots));
             }
-            if (scope.shellLots && scope.shellLots.length) {
+            // Shell lots belong to the kernel page only; the oil page must not send them.
+            if (stream === 'kernel' && scope.shellLots && scope.shellLots.length) {
                 obs = obs.concat(StockAlertsShared.collectFromShellLots(scope.shellLots));
             }
             StockAlertsShared.evaluateObservations(obs).then(function (res) {
@@ -2709,12 +2721,15 @@ var _stockManagementGrid = function () {
             if (!dataFunctions || !dataFunctions.getShellStockLots) return Promise.resolve();
             return dataFunctions.getShellStockLots().then(function (lots) {
                 scope.shellLots = Array.isArray(lots) ? lots : [];
+                scope.shellLotsLoaded = true;
                 scope.renderShellLots();
                 scope.runStockAlertEvaluation('kernel');
             }).catch(function (e) {
                 console.warn('[Stock Management] loadShellLots failed:', e);
                 scope.shellLots = [];
+                scope.shellLotsLoaded = true;
                 scope.renderShellLots();
+                scope.runStockAlertEvaluation('kernel');
             });
         },
 
