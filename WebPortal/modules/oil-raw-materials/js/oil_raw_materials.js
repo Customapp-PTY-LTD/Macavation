@@ -19,6 +19,16 @@
 var _oilRawMaterials = (function () {
     'use strict';
 
+    /** Oil edit right (oil.edit). Without it (Sales Exec, Shareholder) Stockholding is look-only. */
+    function canEdit() { return typeof hasAction === 'function' && hasAction('oil.edit'); }
+
+    /** Look-only pane: inputs shown but not changeable, save buttons removed. */
+    function lockPane($p, saveIds) {
+        if (canEdit()) { return; }
+        $p.find('.or-count-in, #orCountDate, #orCountNotes, .or-recipe-in, #orRecipeDate, input[name="orUnit"], #orBins, #orReminderDays').prop('disabled', true);
+        $p.find(saveIds).remove();
+    }
+
     var MATS = [
         { key: 'crude_kernel', name: 'Crude Grade Oil Kernel' },
         { key: 'food_grade_kernel', name: 'Food Grade Oil Kernel' },
@@ -240,7 +250,7 @@ var _oilRawMaterials = (function () {
         var allTicked = ready.length > 0 && ready.every(function (b) { return state.selected[String(b.id)]; });
         var h = '<div class="or-bags-scroll"><table class="table table-sm align-middle mb-0"><thead><tr>' +
             '<th class="or-col-tick"><input type="checkbox" class="form-check-input or-bag-all" data-mat="' + esc(key) + '"' +
-            (ready.length ? '' : ' disabled') + (allTicked ? ' checked' : '') + ' aria-label="Select all bags shown"></th>' +
+            (ready.length && canEdit() ? '' : ' disabled') + (allTicked ? ' checked' : '') + ' aria-label="Select all bags shown"></th>' +
             sortTh(key, 'batch', 'Batch #') + sortTh(key, 'supplier', 'Supplier') + sortTh(key, 'received', 'Received') +
             sortTh(key, 'weight', 'Weight (kg)', 'text-end') + '</tr></thead><tbody>';
         bags.forEach(function (b) {
@@ -248,7 +258,7 @@ var _oilRawMaterials = (function () {
             var id = String(b.id);
             h += '<tr class="' + (ok ? '' : 'or-bag-waiting') + '">' +
                 '<td><input type="checkbox" class="form-check-input or-bag-tick" data-mat="' + esc(key) + '" data-id="' + esc(id) + '"' +
-                (ok ? '' : ' disabled') + (state.selected[id] ? ' checked' : '') + ' aria-label="Select batch ' + esc(b.batch_number || '') + '"></td>' +
+                (ok && canEdit() ? '' : ' disabled') + (state.selected[id] ? ' checked' : '') + ' aria-label="Select batch ' + esc(b.batch_number || '') + '"></td>' +
                 '<td class="text-nowrap">' + esc(b.batch_number || '') + (ok ? '' : '<div class="small or-waiting-text">' + esc(waitingText(b)) + '</div>') + '</td>' +
                 '<td>' + (esc(b.supplier_details || '') || '&mdash;') + '</td>' +
                 '<td class="text-nowrap">' + esc(fmtDate(b.date_received)) + '</td>' +
@@ -375,6 +385,7 @@ var _oilRawMaterials = (function () {
         h += '</div>';
         $p.html(h);
         if (!past) { MATS.forEach(function (meta) { updateMoveBtn(meta.key); }); }
+        if (!canEdit()) { $p.find('.or-bags-foot').remove(); }   // no Move to Production without oil.edit
     }
 
     // ---- Move to Production ----
@@ -647,6 +658,7 @@ var _oilRawMaterials = (function () {
         });
         h += '</tbody></table></div></div></div>';
         $p.html(h);
+        lockPane($p, '#orCountSave');
     }
 
     function saveCount() {
@@ -756,6 +768,7 @@ var _oilRawMaterials = (function () {
             '<p class="small text-muted">Who gets the tasks is set in Role Features: Tasks: oil daily recipe / Tasks: oil month-end count.</p>' +
             '<button type="button" class="btn btn-primary" id="orSettingsSave">Save settings</button></div></div>';
         $p.html(h);
+        lockPane($p, '#orRecipeUnchanged, #orRecipeSave, #orSettingsSave');
     }
 
     function readRecipe() {

@@ -1627,9 +1627,11 @@ var _stockManagementGrid = function () {
                 ];
                 if (kid) {
                     kernelActionItems.push(
-                        { label: 'Edit', className: 'edit-kernel-batch-btn', icon: 'fas fa-edit', dataAttrs: { 'kernel-id': kid } },
-                        { label: 'Archive', className: 'archive-kernel-batch-btn', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': kid, 'batch-label': batchNum } }
+                        { label: 'Edit', className: 'edit-kernel-batch-btn', icon: 'fas fa-edit', dataAttrs: { 'kernel-id': kid } }
                     );
+                    if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
+                        kernelActionItems.push({ label: 'Archive', className: 'archive-kernel-batch-btn', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': kid, 'batch-label': batchNum } });
+                    }
                 }
                 row += '<td class="mac-table-actions-col">' + MacTableActions.render({ id: 'ksActions' + kid, items: kernelActionItems }) + '</td>';
                 row += '</tr>';
@@ -3005,6 +3007,7 @@ var _stockManagementGrid = function () {
                 return g;
             }
 
+            var oilEdit = typeof hasAction === 'function' && hasAction('oil.edit');
             function renderRow(l, tbody) {
                 var days = scope.daysRemainingFromBbDate(l.bb_date);
                 var daysClass = (days !== '' && days < 0) ? 'text-danger fw-bold' : (days !== '' && days < 30) ? 'text-warning fw-bold' : '';
@@ -3022,11 +3025,12 @@ var _stockManagementGrid = function () {
                     '<td class="mac-table-actions-col">' + MacTableActions.render({
                         id: 'oilLotActions' + l.id,
                         items: [
-                            { label: 'Ingredients', className: 'oil-batch-ingredients-btn', icon: 'fas fa-carrot', dataAttrs: { 'oil-batch-number': String(l.batch_number || '') } },
+                            { label: 'Ingredients', className: 'oil-batch-ingredients-btn', icon: 'fas fa-carrot', dataAttrs: { 'oil-batch-number': String(l.batch_number || '') } }
+                        ].concat(!oilEdit ? [] : [   // oil.edit: oil finished goods changes (not Sales Exec / Shareholder)
                             { label: 'Adjust stock', className: 'adjust-oil-lot-btn', icon: 'fas fa-balance-scale', dataAttrs: { 'oil-lot-id': l.id } },
                             { label: 'Edit', className: 'edit-oil-lot-btn', icon: 'fas fa-edit', dataAttrs: { 'oil-lot-id': l.id } },
                             { label: 'Delete', className: 'delete-oil-lot-btn', danger: true, icon: 'fas fa-trash', dataAttrs: { 'oil-lot-id': l.id } }
-                        ]
+                        ])
                     }) + '</td>';
                 tbody.appendChild(tr);
             }

@@ -522,7 +522,10 @@ var _batchJourneyDetail = (function () {
         if (routeInfo && routeInfo.route !== 'batch-journey') {
             h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="open-module">' + esc(routeInfo.label.replace(/^Open /, 'Open in ')) + '</button>';
         }
-        h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="archive"><i class="fas fa-archive me-1"></i>Archive</button>';
+        // Archive needs kernel.batch.archive (deactivate_kernel_batch checks it too); read-only roles never see it.
+        if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
+            h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="archive"><i class="fas fa-archive me-1"></i>Archive</button>';
+        }
         h += '</div></div>';
 
         h += '<div class="bjd-figures">';
@@ -1032,8 +1035,10 @@ var _batchJourneyDetail = (function () {
         var h = '<h4 class="bjd-subhead">Nut price</h4><dl class="bjd-dl">' +
             dlItem('Price used', esc(priceTxt) + ' <span class="badge ' + (r.is_final ? 'bg-primary' : 'bg-secondary') + ' ms-1">' + (r.is_final ? 'final' : 'estimated') + '</span>', r.price_per_kg == null) +
             dlItem('Where it came from', esc(NUT_SOURCES[r.source] || r.source)) +
-            dlItem('Nut cost', esc(costTxt) + (r.kg != null ? ' <span class="text-muted">(' + esc(_common.formatKg(r.kg)) + ' kg wet NIS)</span>' : '')) + '</dl>' +
-            '<div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label class="form-label small mb-0" for="bjdNutPriceIn">This delivery\'s price per kg (R)</label>' +
+            dlItem('Nut cost', esc(costTxt) + (r.kg != null ? ' <span class="text-muted">(' + esc(_common.formatKg(r.kg)) + ' kg wet NIS)</span>' : '')) + '</dl>';
+        // Typing this delivery's own price needs costs.edit (Procurement / admins); others only see the price.
+        if (!(typeof hasAction === 'function' && hasAction('costs.edit'))) { $box.html(h); return; }
+        h += '<div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label class="form-label small mb-0" for="bjdNutPriceIn">This delivery\'s price per kg (R)</label>' +
             '<input type="text" inputmode="decimal" class="form-control form-control-sm text-end" id="bjdNutPriceIn" value="' + esc(own.price_per_kg != null ? own.price_per_kg : '') + '"></div>' +
             '<div class="col-6 col-md-3"><div class="form-check mb-1"><input type="checkbox" class="form-check-input" id="bjdNutFinal"' + (own.is_final ? ' checked' : '') + '>' +
             '<label class="form-check-label small" for="bjdNutFinal">Paid / confirmed (final)</label></div></div>' +

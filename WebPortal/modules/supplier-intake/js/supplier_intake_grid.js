@@ -6,6 +6,9 @@
 var _supplierIntakeGrid = function () {
     'use strict';
 
+    /** Oil edit right (oil.edit). Without it (Sales Exec, Shareholder) Receiving is look-only. */
+    var canEdit = function () { return typeof hasAction === 'function' && hasAction('oil.edit'); };
+
     var SUPPLIER_INTAKE_KANBAN_COLUMNS = [
         { key: 'awaiting_test', label: 'Awaiting tests' },
         { key: 'release_ready', label: 'Ready for Oil Production' }
@@ -193,6 +196,8 @@ var _supplierIntakeGrid = function () {
 
         bindEvents: () => {
             const scope = _supplierIntakeGrid;
+            // The FFA save bar is d-flex (display !important), so data-action-perm cannot hide it: use d-none.
+            $('#siFfaSaveBar').toggleClass('d-none', !canEdit());
             $('#supplierAdjustStockBtn').off('click').on('click', function (e) {
                 e.preventDefault();
                 scope.openAdjustStockChoice();
@@ -540,6 +545,7 @@ var _supplierIntakeGrid = function () {
                     : '';
                 var viewBtn = '<button type="button" class="btn btn-sm btn-outline-secondary js-supplier-intake-view" data-batch-id="' + esc(batchId) + '" title="View"><i class="fas fa-eye"></i></button>';
                 var deleteBtn = '<button type="button" class="btn btn-sm btn-outline-danger js-supplier-intake-delete" data-batch-id="' + esc(batchId) + '" title="Remove from intake"><i class="fas fa-trash-alt"></i></button>';
+                if (!canEdit()) { sampleBtn = ''; releaseBtn = ''; deleteBtn = ''; }
                 var html = '<div class="kanban-card js-supplier-intake-card" data-batch-id="' + batchId + '" data-kanban-id="' + esc(batchId) + '">';
                 html += '<div class="kanban-card-title">' + esc(batchNum) + '</div>';
                 if (typeof BatchStatus !== 'undefined') {
@@ -648,14 +654,14 @@ var _supplierIntakeGrid = function () {
                             _common.formatKg(totalKg) + ' kg',
                             'Documents: ' + (docCount == null ? '—' : docCount)
                         ].join(' · ')) + '</span>' +
-                        (waiting ? '<button type="button" class="btn btn-sm btn-outline-primary si-delivery-ffa-btn js-si-delivery-ffa" data-group="' + escapeHtml(gk) + '">' +
+                        (waiting && canEdit() ? '<button type="button" class="btn btn-sm btn-outline-primary si-delivery-ffa-btn js-si-delivery-ffa" data-group="' + escapeHtml(gk) + '">' +
                             '<i class="fas fa-vial me-1" aria-hidden="true"></i>FFA for this delivery · ' + waiting + ' waiting</button>' : '') +
                         '</td></tr>');
                 }
                 noInGroup++;
 
                 var batchNumberCell = '<a href="#" class="supplier-intake-batch-number-link" role="button" data-batch-id="' + escapeHtml(batchId) + '">' + escapeHtml(b.batch_number || '—') + '</a>';
-                var canType = isWaitingForFfa(b) && dec !== 'pending' && dec !== 'rejected';
+                var canType = canEdit() && isWaitingForFfa(b) && dec !== 'pending' && dec !== 'rejected';
                 var ffaCell;
                 var resultCell;
                 if (canType) {
@@ -671,11 +677,12 @@ var _supplierIntakeGrid = function () {
                 }
 
                 var items = [];
-                if (colKey === 'release_ready') items.push('<a class="dropdown-item js-supplier-intake-release-oil" href="#"><i class="fas fa-arrow-right me-2"></i>Release to Oil Production</a>');
-                if (colKey !== 'release_ready' && !hasSupplierIntakeOfficialFfa(b)) items.push('<a class="dropdown-item js-supplier-intake-sample-test-btn" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-vial me-2"></i>Sample test</a>');
+                var mayEdit = canEdit();
+                if (mayEdit && colKey === 'release_ready') items.push('<a class="dropdown-item js-supplier-intake-release-oil" href="#"><i class="fas fa-arrow-right me-2"></i>Release to Oil Production</a>');
+                if (mayEdit && colKey !== 'release_ready' && !hasSupplierIntakeOfficialFfa(b)) items.push('<a class="dropdown-item js-supplier-intake-sample-test-btn" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-vial me-2"></i>Sample test</a>');
                 items.push('<a class="dropdown-item js-supplier-intake-view" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-eye me-2"></i>View</a>');
-                items.push('<a class="dropdown-item js-supplier-intake-edit" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-edit me-2"></i>Edit</a>');
-                items.push('<a class="dropdown-item text-danger js-supplier-intake-delete" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-trash-alt me-2"></i>Delete</a>');
+                if (mayEdit) items.push('<a class="dropdown-item js-supplier-intake-edit" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-edit me-2"></i>Edit</a>');
+                if (mayEdit) items.push('<a class="dropdown-item text-danger js-supplier-intake-delete" href="#" data-batch-id="' + escapeHtml(batchId) + '"><i class="fas fa-trash-alt me-2"></i>Delete</a>');
                 const actionsCell = MacTableActions.render({ id: 'supplierIntakeActions' + batchId, items: items });
 
                 html.push('<tr class="js-supplier-intake-row" data-batch-id="' + escapeHtml(batchId) + '">' +
