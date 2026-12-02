@@ -207,6 +207,8 @@ var _modal_oil_dispatch_form = (function () {
                     if (!canEdit) {
                         $('#oilDispatchTransportSaveBtn').addClass('d-none');
                         $('#oilDispatchFormForm .js-transport-cost').prop('disabled', true);
+                        var title = document.getElementById('oilDispatchFormModalLabel');
+                        if (title && !isDispatched) title.textContent = 'Inspection of Vehicle & Dispatch (view only)';
                     }
                     scope.openModal();
                 });
