@@ -2148,8 +2148,13 @@ var _dataFunctions = function () {
                 'get_monthly_costs', 'save_monthly_costs',
                 'get_costs_margins', 'get_batch_margins'];
             if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown costs function.' };
+            // The save_* / set_* functions declare no DEFAULTs, so every argument must reach PostgREST -
+            // a stripped null (new row p_id, cleared margin floor, p_notes) makes it "Could not find the
+            // function". Send nulls as nulls; undefined becomes null too.
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
             try {
-                const r = this._kpUnwrap(await this.callFunction(fn, params || {}, token, { useCache: false }));
+                const r = this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
                 return r == null ? { success: false, error: 'No answer from the server.' } : r;
             } catch (e) {
                 return { success: false, error: (e && e.message) || 'Could not reach the server.' };
