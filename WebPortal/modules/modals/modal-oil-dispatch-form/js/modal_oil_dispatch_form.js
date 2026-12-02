@@ -179,8 +179,11 @@ var _modal_oil_dispatch_form = (function () {
                 return;
             }
 
+            // Roles without oil.sales.edit (e.g. Shareholder) only look: the form opens read-only, no Save & dispatch.
+            var canEdit = typeof hasAction === 'function' && hasAction('oil.sales.edit');
             dataFunctions.getOilDispatchOrder(orderId).then(function (data) {
-                var ro = !!(data && data.order && data.order.status === 'dispatched');
+                var isDispatched = !!(data && data.order && data.order.status === 'dispatched');
+                var ro = isDispatched || !canEdit;
                 readOnlyMode = ro;
 
                 var lines = data && Array.isArray(data.lines) ? data.lines : [];
@@ -197,10 +200,14 @@ var _modal_oil_dispatch_form = (function () {
                     if (dateInputB) dateInputB.value = formatDateForDisplay(new Date());
                 }
 
-                orderWasDispatched = ro;
+                orderWasDispatched = isDispatched;
                 return Promise.all([loadExtras(data && data.order ? data.order : null, ro), loadTransportCost(orderId)]).then(function () {
                     scope.setFormReadOnly(ro);
                     dsp.setReadOnly(ro);
+                    if (!canEdit) {
+                        $('#oilDispatchTransportSaveBtn').addClass('d-none');
+                        $('#oilDispatchFormForm .js-transport-cost').prop('disabled', true);
+                    }
                     scope.openModal();
                 });
             }).catch(function (e) {
@@ -209,8 +216,9 @@ var _modal_oil_dispatch_form = (function () {
                 scope.renderBasketLines([], null);
                 var dateInputC = document.getElementById('oilDispatchDateDispatched');
                 if (dateInputC) dateInputC.value = formatDateForDisplay(new Date());
-                scope.setFormReadOnly(false);
-                dsp.setReadOnly(false);
+                readOnlyMode = !canEdit;
+                scope.setFormReadOnly(!canEdit);
+                dsp.setReadOnly(!canEdit);
                 dsp.loadTransporters();
                 scope.openModal();
             });

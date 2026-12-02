@@ -1253,7 +1253,9 @@ var _modal_grower_create_kernel_batch = (function () {
             if (byId('intakeNutPriceBox') && dataFunctions.costsCall) {
                 byId('intakeNutPriceBox').classList.add('d-none');
                 dataFunctions.costsCall('portal_actor_sees_margins', {}).then(function (ok) {
-                    if (ok === true && byId('intakeNutPriceBox')) byId('intakeNutPriceBox').classList.remove('d-none');
+                    // Typing a price also needs costs.edit (Procurement / admins); set_delivery_nut_price checks it too.
+                    var canEditCosts = typeof hasAction === 'function' && hasAction('costs.edit');
+                    if (ok === true && canEditCosts && byId('intakeNutPriceBox')) byId('intakeNutPriceBox').classList.remove('d-none');
                 });
             }
             api._toggleTransporterForm(false);

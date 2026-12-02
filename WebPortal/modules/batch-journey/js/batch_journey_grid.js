@@ -361,6 +361,7 @@ var _batchJourneyGrid = (function () {
         if (countEl) countEl.textContent = scope.filteredBatches.length + ' batch' + (scope.filteredBatches.length !== 1 ? 'es' : '');
 
         var html = '';
+        var canArchive = typeof hasAction === 'function' && hasAction('kernel.batch.archive');
         for (var i = 0; i < scope.filteredBatches.length; i++) {
             var b = scope.filteredBatches[i];
             var displayStatus = getDisplayStatus(b);
@@ -386,9 +387,8 @@ var _batchJourneyGrid = (function () {
                     id: 'bjActions' + ddSuffix,
                     wrapLi: true,
                     items: [
-                        { label: 'Edit batch details', className: 'js-bj-edit-batch', icon: 'fas fa-pen', dataAttrs: { 'batch-id': b.id } },
-                        { label: 'Archive', className: 'bj-archive-batch', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': b.id } }
-                    ]
+                        { label: 'Edit batch details', className: 'js-bj-edit-batch', icon: 'fas fa-pen', dataAttrs: { 'batch-id': b.id } }
+                    ].concat(canArchive ? [{ label: 'Archive', className: 'bj-archive-batch', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': b.id } }] : [])
                 })
                 + '</td>'
                 + '</tr>';

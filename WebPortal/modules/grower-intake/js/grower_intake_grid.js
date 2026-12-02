@@ -753,7 +753,7 @@ var _growerIntakeGrid = function () {
                     }
                     if (r.st) items.push('<a class="dropdown-item js-gib-toggle" href="#" data-kernel-id="' + id + '"><i class="fas fa-boxes-stacked me-2"></i>Bags</a>');
                     if (r.lab) items.push('<a class="dropdown-item js-gi-lab" href="#" data-kernel-id="' + id + '"><i class="fas fa-flask me-2"></i>Lab results</a>');
-                    if (isIntakeStage(b)) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
+                    if (isIntakeStage(b) && typeof hasAction === 'function' && hasAction('kernel.batch.archive')) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
                     var pencil = items.length ? '<div class="dropdown mac-table-actions"><button class="gi-pencil" type="button" id="giAct' + id + '" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Edit">' +
                         '<i class="fas fa-pencil" aria-hidden="true"></i></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="giAct' + id + '">' +
                         items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' : '';
@@ -804,7 +804,9 @@ var _growerIntakeGrid = function () {
                 var releaseHtml = canRelease
                     ? '<button type="button" class="btn btn-sm btn-primary js-intake-release-btn" data-batch-id="' + b.id + '" title="Release to production"><i class="fas fa-arrow-right me-1"></i>Release</button>'
                     : '';
-                var deleteHtml = '<button type="button" class="btn btn-sm btn-outline-secondary js-intake-archive-btn" data-batch-id="' + b.id + '" title="Archive batch"><i class="fas fa-archive"></i></button>';
+                var deleteHtml = (typeof hasAction === 'function' && hasAction('kernel.batch.archive'))
+                    ? '<button type="button" class="btn btn-sm btn-outline-secondary js-intake-archive-btn" data-batch-id="' + b.id + '" title="Archive batch"><i class="fas fa-archive"></i></button>'
+                    : '';
 
                 var kgForCard = b.actual_wet_nis_kg != null ? b.actual_wet_nis_kg : b.wet_nis_received_kg;
                 var tonnesLabel = kgForCard != null ? _common.formatKg(Number(kgForCard) / 1000, 1) + ' t' : '';

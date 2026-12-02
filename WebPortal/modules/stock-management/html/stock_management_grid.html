@@ -381,16 +381,16 @@
         <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0"><i class="fas fa-tint me-2"></i>Oil &amp; protein stock</h5>
             <div class="btn-toolbar flex-wrap gap-1">
-                <button type="button" class="btn btn-primary btn-sm" id="oilBulkAddStockBtn" title="Add many on-hand lots at once (batch # and kg per row)">
+                <button type="button" class="btn btn-primary btn-sm" id="oilBulkAddStockBtn" data-action-perm="oil.edit" title="Add many on-hand lots at once (batch # and kg per row)">
                     <i class="fas fa-layer-group me-1"></i>Add stock
                 </button>
-                <button type="button" class="btn btn-primary btn-sm" id="sendToDispatchOilBtn" title="Create an Oil &amp; Protein dispatch order">
+                <button type="button" class="btn btn-primary btn-sm" id="sendToDispatchOilBtn" data-action-perm="oil.sales.edit" title="Create an Oil &amp; Protein dispatch order">
                     <i class="fas fa-truck me-1"></i>Send to Dispatch
                 </button>
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="refreshOilStockBtn" title="Reload stock">
                     <i class="fas fa-sync-alt me-1"></i>Refresh
                 </button>
-                <div class="btn-group">
+                <div class="btn-group" data-action-perm="oil.edit">
                     <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="#" id="addOilLotBtn"><i class="fas fa-plus-circle me-2"></i>Add lot (single)</a></li>

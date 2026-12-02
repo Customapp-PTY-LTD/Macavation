@@ -58,6 +58,8 @@
      */
     function render(opts) {
         opts = opts || {};
+        // Nothing the role may do on this row (e.g. look-only roles): no empty "..." menu.
+        if (Array.isArray(opts.items) && !opts.items.length) return '';
         var id = opts.id || ('macActions' + Math.random().toString(36).slice(2, 11));
         var menuHtml = renderMenuItems(opts.items, !!opts.wrapLi);
 

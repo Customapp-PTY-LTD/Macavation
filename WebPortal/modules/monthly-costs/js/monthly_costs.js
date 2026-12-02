@@ -52,6 +52,9 @@ var _monthlyCosts = (function () {
 
     function rowKey(r) { return r.category_id + '|' + r.plant; }
 
+    /** Edit right: costs.edit (Procurement Lead, super_user, admin). Without it the grid is look-only. */
+    function canEdit() { return typeof hasAction === 'function' && hasAction('costs.edit'); }
+
     async function load() {
         $('#mcoPreview').empty();
         state.pending = null;
@@ -68,6 +71,7 @@ var _monthlyCosts = (function () {
 
     function render() {
         var D = state.data, months = D.months || [], rows = D.rows || [];
+        var ro = !canEdit();
         if (!rows.length) {
             $('#mcoBody').html('<div class="alert alert-info">No cost categories are in use. Add them on Finance &gt; Costs settings.</div>');
             return;
@@ -90,7 +94,7 @@ var _monthlyCosts = (function () {
                 if (v != null) { rowTot += v; rowHas = true; colTot[mi] += v; colHas[mi] = true; }
                 var title = c ? ((c.source === 'import' ? 'Uploaded' : c.source === 'erp' ? 'From the ERP' : 'Typed') + (c.entered_by ? ' by ' + c.entered_by : '') + (c.entered_at ? ' on ' + String(c.entered_at).slice(0, 10) : '')) : '';
                 h += '<td><input type="text" inputmode="decimal" class="form-control form-control-sm mco-cell' + (c && c.source !== 'manual' ? ' mco-' + esc(c.source) : '') + '"' +
-                    ' data-r="' + ri + '" data-m="' + mi + '" value="' + esc(v == null ? '' : money(v)) + '"' + (title ? ' title="' + esc(title) + '"' : '') +
+                    ' data-r="' + ri + '" data-m="' + mi + '" value="' + esc(v == null ? '' : money(v)) + '"' + (title ? ' title="' + esc(title) + '"' : '') + (ro ? ' readonly' : '') +
                     ' aria-label="' + esc(r.label + ', ' + (PLANTS[r.plant] || r.plant) + ', ' + monthLabel(mi, D.fy)) + '"></td>';
             });
             h += '<td class="mco-num mco-total">' + (rowHas ? esc(rand(rowTot)) : '—') + '</td></tr>';
@@ -109,6 +113,7 @@ var _monthlyCosts = (function () {
 
     async function save(cells, source, ref) {
         if (!cells.length) return true;
+        if (!canEdit()) { toast('Only Procurement and admins can change costs.', 'error'); return false; }
         var r = await dataFunctions.costsCall('save_monthly_costs', { p_cells: cells, p_source: source || 'manual', p_source_ref: ref || null });
         if (!r || r.success === false) { toast((r && r.error) || 'Could not save.', 'error'); return false; }
         if (r.errors && r.errors.length) toast(r.errors.length + ' cell(s) were not saved: ' + r.errors[0].error, 'warning');
@@ -232,9 +237,10 @@ var _monthlyCosts = (function () {
         var opts = '';
         for (var y = fyOfToday() + 1; y >= 2026; y--) opts += '<option value="' + y + '"' + (y === state.fy ? ' selected' : '') + '>' + esc(fyLabel(y)) + '</option>';
         $('#mcoFy').html(opts);
+        $m.find('label[for="mcoFile"]').toggleClass('d-none', !canEdit());   // upload needs costs.edit; download stays
         $m.on('change' + NS, '#mcoFy', function () { state.fy = parseInt(this.value, 10); load(); });
-        $m.on('change' + NS, '.mco-cell', function () { saveOne(this); });
-        $m.on('paste' + NS, '.mco-cell', function (e) { onPaste(this, e); });
+        $m.on('change' + NS, '.mco-cell', function () { if (!this.readOnly) saveOne(this); });
+        $m.on('paste' + NS, '.mco-cell', function (e) { if (!this.readOnly) onPaste(this, e); });
         $m.on('focus' + NS, '.mco-cell', function () { var v = parseAmount(this.value); if (v != null && !isNaN(v)) this.value = String(v); this.select(); });
         $m.on('blur' + NS, '.mco-cell', function () { var v = parseAmount(this.value); if (v != null && !isNaN(v)) this.value = money(v); });
         $m.on('click' + NS, '#mcoTemplate', download);

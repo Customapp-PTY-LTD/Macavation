@@ -11,6 +11,8 @@
  *   Margin alerts   the lowest acceptable margin % per product.
  *
  * Every read and save is checked on the server against "See costs and margins".
+ * Changing anything also needs the costs.edit action (Procurement Lead and admins, 2 Dec 2026): without it
+ * the page is look-only (no edit controls), and every save_* function refuses on the server too.
  * Security: every DB-sourced string goes into the DOM through esc().
  */
 var _costsSettings = (function () {
@@ -49,7 +51,11 @@ var _costsSettings = (function () {
         var w = { current: 'Current', expired: 'Expired', future: 'Starts later' }[s] || s;
         return '<span class="cst-status-' + esc(s) + '">' + esc(w) + '</span>';
     }
+    /** Edit right: costs.edit (super_user / admin always). Viewing stays on "See costs and margins". */
+    function canEdit() { return typeof hasAction === 'function' && hasAction('costs.edit'); }
+
     async function call(fn, params) {
+        if (!canEdit()) { toast('Only Procurement and admins can change costs.', 'error'); return null; }
         var r = await dataFunctions.costsCall(fn, params || {});
         if (!r || r.success === false) { toast((r && r.error) || 'Could not save.', 'error'); return null; }
         return r;
@@ -68,7 +74,13 @@ var _costsSettings = (function () {
     function render() {
         $('#cstModule [data-csttab]').each(function () { $(this).toggleClass('active', $(this).attr('data-csttab') === state.tab); });
         var h = { nut: renderNut, cat: renderCategories, transfer: renderTransfer, floor: renderFloors }[state.tab]();
+        if (!canEdit()) h = '<p class="cst-help">You can look at these settings. Procurement and admins change them.</p>' + h;
         $('#cstBody').html(h);
+        if (!canEdit()) {
+            // Look-only: no edit buttons, inputs shown but not changeable (tabs live outside #cstBody).
+            $('#cstBody').find('button').remove();
+            $('#cstBody').find('input, select, textarea').prop('disabled', true);
+        }
     }
 
     // ------------------------------------------------------------------ Nut prices
@@ -88,6 +100,10 @@ var _costsSettings = (function () {
         });
         h += '<p class="cst-help mt-2 mb-0">Prices only known when the supplier is paid: leave the estimate in place, then type the paid price on the delivery and tick "paid / confirmed". The margins work themselves out again.</p>';
         h += '</div></div></div>';
+        if (!canEdit()) {
+            h += '</div>';   // no add / change form without costs.edit
+            return h + renderNutList(D);
+        }
 
         // Add / change form.
         var e = state.editNut || { kind: 'contract' };
@@ -106,8 +122,11 @@ var _costsSettings = (function () {
             (e.id ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstNutCancel">Cancel</button>' : '') + '</div>' +
             '<div class="col-12 cst-help">Prices are per kg of wet nut-in-shell as weighed at intake, the same kg every report uses. Per-cultivar prices are not possible yet: deliveries do not record a cultivar.</div>' +
             '</div></div></div></div></div>';
+        return h + renderNutList(D);
+    }
 
-        // List.
+    function renderNutList(D) {
+        var h = '';
         var rows = D.nut_prices || [];
         h += '<div class="card mt-3"><div class="card-header"><strong>Nut prices</strong> <span class="small text-muted">' + rows.length + '</span></div>';
         if (!rows.length) {
@@ -187,7 +206,7 @@ var _costsSettings = (function () {
     // ------------------------------------------------------------------ Transfer prices
     function renderTransfer() {
         var D = state.data, e = state.editTransfer || { material: 'oil_kernel' };
-        var h = '<div class="card mb-3"><div class="card-header"><strong>' + (e.id ? 'Change a transfer price' : 'Add a transfer price') + '</strong></div><div class="card-body">' +
+        var h = !canEdit() ? '' : '<div class="card mb-3"><div class="card-header"><strong>' + (e.id ? 'Change a transfer price' : 'Add a transfer price') + '</strong></div><div class="card-body">' +
             '<p class="cst-help">What the kernel plant is credited per kg for material it sends to the oil plant, and what the oil plant pays for it. ' +
             'This is the standard by-product method: the kernel keeps the cost, and these by-products are taken off it at a set value. Kg come from the daily production page (oil kernel and cracker dust kg).</p>' +
             '<div class="row g-2"><div class="col-sm-4"><label class="form-label small mb-0" for="cstTrMat">Material</label><select class="form-select form-select-sm" id="cstTrMat">' +
