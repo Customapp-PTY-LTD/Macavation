@@ -33,13 +33,28 @@ var _growerIntakeGrid = function () {
     // MacView layout (30 Nov 2026): the table grouped by month is the main view; the stage board sits
     // behind Table | Board (remembered on this device). Released batches whose bags are all cracked
     // show as "In production" rows (table only, never on the board).
-    var STAGES = INTAKE_KANBAN_COLUMNS.concat([{ key: 'production', label: 'In production' }]);
-    var STAGE_TONE = { receiving: 'neutral', intake_received: 'info', quality_approved: 'warning', released: 'success', production: 'accent' };
+    var STAGES = INTAKE_KANBAN_COLUMNS.concat([{ key: 'production', label: 'In production' }, { key: 'qa', label: 'At QA' }, { key: 'complete', label: 'Complete' }]);
+    var STAGE_TONE = { receiving: 'neutral', intake_received: 'info', quality_approved: 'warning', released: 'success', production: 'accent', qa: 'accent', complete: 'neutral' };
     var VIEW_KEY = 'mac.growerIntake.view';
     var TRUCKS_OPEN_KEY = 'mac.growerIntake.trucksOpen';
     var LAB_FETCH_CAP = 80;
 
-    function stageKey(b) { return b._inProduction ? 'production' : getIntakeColumnKey(b); }
+    function stageKey(b) { return b._stageKey || (b._inProduction ? 'production' : getIntakeColumnKey(b)); }
+    // Rows past intake (released, in production, at QA, complete): the intake-stage actions (edit the delivery,
+    // release, archive, take the sample) are for batches still at intake and must not show on these.
+    function isIntakeStage(b) { return !b._released && !b._inProduction; }
+    var INTAKE_STATUSES = ['intake', 'receiving', 'intake_received', 'quality_pending', 'quality_approved'];
+    /** Every active delivery arrives in one list whatever its status; sort each into the same kinds of row the
+     *  screen always had: at intake, ready to crack (bags waiting), in production, at QA, complete. */
+    function classifyBatch(b, gib) {
+        var st = String(b.status || '').trim();
+        if (INTAKE_STATUSES.indexOf(st) >= 0 || !st) return b;
+        if (st === 'production') {
+            if (gib && gib.hasWaitingBags && gib.hasWaitingBags(b.id)) return Object.assign({}, b, { _released: true });
+            return Object.assign({}, b, { _inProduction: true });
+        }
+        return Object.assign({}, b, { _inProduction: true, _stageKey: st === 'qa' ? 'qa' : st === 'complete' ? 'complete' : 'production' });
+    }
     function stageLabel(key) { return (STAGES.filter(function (s) { return s.key === key; })[0] || { label: key || '' }).label; }
     function readPref(key, fallback) { try { var v = window.localStorage.getItem(key); return v == null ? fallback : v; } catch (e) { return fallback; } }
     function writePref(key, value) { try { window.localStorage.setItem(key, value); } catch (e) { /* private mode: not remembered */ } }
@@ -442,9 +457,7 @@ var _growerIntakeGrid = function () {
             const scope = _growerIntakeGrid;
             const searchTerm = ($('#searchIntakeBatchesInput').val() || '').toLowerCase();
             const gib = (typeof _giBags !== 'undefined') ? _giBags : null;
-            const released = gib ? gib.releasedBatches() : [];
-            const inProduction = gib && gib.productionBatches ? gib.productionBatches() : [];
-            const all = scope.intakeBatches.concat(released, inProduction);
+            const all = scope.intakeBatches.map((b) => classifyBatch(b, gib));
             scope._fillPeriods(all);
             const range = scope._periodRange();
             var rows = all.filter((b) => {
@@ -507,7 +520,7 @@ var _growerIntakeGrid = function () {
                 ['skr', 'uskr', 'moist'].forEach((k) => {
                     if (r[k] != null && r.nis > 0) { w[k][0] += r[k] * r.nis; w[k][1] += r.nis; }
                 });
-                if (!b._released && !(b.has_ziplock_sample && b.has_5kg_sample)) awaiting++;
+                if (isIntakeStage(b) && !(b.has_ziplock_sample && b.has_5kg_sample)) awaiting++;
                 if (r.lab && (r.lab.outcome === 'fail' || r.lab.outcome === 'reject')) over++;
                 else if (r.lab && (r.lab.marginal || []).length) marginal++;
             });
@@ -551,7 +564,7 @@ var _growerIntakeGrid = function () {
                 });
             }
             if (typeof df.getKernelIntakeLab !== 'function') return;
-            var want = all.filter((b) => !b._released && b.id && !(b.id in scope.labById) && !scope._labBusy[b.id]).slice(0, LAB_FETCH_CAP);
+            var want = all.filter((b) => isIntakeStage(b) && b.id && !(b.id in scope.labById) && !scope._labBusy[b.id]).slice(0, LAB_FETCH_CAP);
             if (!want.length) return;
             want.forEach((b) => { scope._labBusy[b.id] = true; });
             var i = 0;
@@ -587,7 +600,8 @@ var _growerIntakeGrid = function () {
                 return;
             }
             try {
-                const all = await df.getKernelBatches(null, forceRefresh, { status: 'intake,receiving', limit: 500 });
+                // Every active delivery whatever its status (the period box does the filtering); 500 is the server's page size.
+                const all = await df.getKernelBatches(null, forceRefresh, { status: null, limit: 500 });
                 scope.intakeBatches = all || [];
                 if (forceRefresh) { scope.labById = {}; scope._labBusy = {}; }
                 scope.filterIntakeBatches();
@@ -642,7 +656,7 @@ var _growerIntakeGrid = function () {
             var gib = (typeof _giBags !== 'undefined') ? _giBags : null;
             var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
             var shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            var STAGE_N = { receiving: 1, intake_received: 2, quality_approved: 3, released: 4, production: 5 };
+            var STAGE_N = { receiving: 1, intake_received: 2, quality_approved: 3, released: 4, production: 5, qa: 5, complete: 5 };
             var LOC_TONE = { drying: 'drying', shelter: 'shelter', fuels_depot: 'fuels-depot' };
             var fmtKg = function (v) { return v == null ? '–' : _common.formatKg(v); };
             var num = function (v, dp) { return '<td class="text-end">' + (v == null ? '–' : escHtml(Number(v).toFixed(dp == null ? 1 : dp))) + '</td>'; };
@@ -667,7 +681,7 @@ var _growerIntakeGrid = function () {
                     var b = g.rows[i];
                     kg += r.nis || 0;
                     bags += r.bags || 0;
-                    if (!b._released && !(b.has_ziplock_sample && b.has_5kg_sample)) due++;
+                    if (isIntakeStage(b) && !(b.has_ziplock_sample && b.has_5kg_sample)) due++;
                     if (r.stockKg > 0.005) inStock++;
                     var name = String(b.grower_name || '').trim().toLowerCase();
                     if (name) sup[name] = 1;
@@ -696,14 +710,14 @@ var _growerIntakeGrid = function () {
                     var batchNum = (b.batch_number || '').toString();
                     var id = escHtml(b.id);
                     var codeTxt = escHtml(macBatchNo.format(batchNum));
-                    var batchCell = b._released
+                    var batchCell = !isIntakeStage(b)
                         ? '<span class="mac-codelink">' + codeTxt + '</span>'
                         : '<a href="#" class="mac-codelink js-intake-batch-number-link" role="button" data-batch-id="' + id + '" data-has-checklist="' + (checklistDone ? '1' : '0') +
                           '" data-sample-done="' + (sampleDone ? '1' : '0') + '">' + codeTxt + '</a>';
 
                     // Sample: MacView's "Do" button runs our next intake step (Receiving checklist, then the batch sample).
                     var sample;
-                    if (b._released) sample = '<span class="rsabtn done is-ro">&#10003; Done</span>';
+                    if (!isIntakeStage(b)) sample = (b._released || sampleDone) ? '<span class="rsabtn done is-ro">&#10003; Done</span>' : '–';
                     else if (!checklistDone) sample = '<button type="button" class="rsabtn js-intake-checklist-btn" data-batch-id="' + id + '" title="Receiving checklist, then the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
                     else if (!sampleDone) sample = '<button type="button" class="rsabtn js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="Take the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
                     else sample = '<button type="button" class="rsabtn done js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="View the intake sample">&#10003; Done</button>';
@@ -731,7 +745,7 @@ var _growerIntakeGrid = function () {
 
                     // Row pencil: our edit, release, bags and archive.
                     var items = [];
-                    if (!b._released) {
+                    if (isIntakeStage(b)) {
                         items.push('<a class="dropdown-item js-intake-edit" href="#" data-batch-id="' + id + '"><i class="fas fa-pen me-2"></i>Edit delivery (receiving checklist)</a>');
                         items.push(canRelease
                             ? '<a class="dropdown-item js-intake-release-btn" href="#" data-batch-id="' + id + '"><i class="fas fa-arrow-right me-2"></i>Release to production</a>'
@@ -739,7 +753,7 @@ var _growerIntakeGrid = function () {
                     }
                     if (r.st) items.push('<a class="dropdown-item js-gib-toggle" href="#" data-kernel-id="' + id + '"><i class="fas fa-boxes-stacked me-2"></i>Bags</a>');
                     if (r.lab) items.push('<a class="dropdown-item js-gi-lab" href="#" data-kernel-id="' + id + '"><i class="fas fa-flask me-2"></i>Lab results</a>');
-                    if (!b._released) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
+                    if (isIntakeStage(b)) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
                     var pencil = items.length ? '<div class="dropdown mac-table-actions"><button class="gi-pencil" type="button" id="giAct' + id + '" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Edit">' +
                         '<i class="fas fa-pencil" aria-hidden="true"></i></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="giAct' + id + '">' +
                         items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' : '';

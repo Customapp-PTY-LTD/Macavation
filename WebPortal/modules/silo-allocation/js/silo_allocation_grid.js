@@ -321,7 +321,7 @@ var _siloAllocationGrid = (function () {
                 var l = x.loc || '';
                 if (l === 'cracked' || l.indexOf('silo:') === 0) { return; }
                 (per[l] = per[l] || { kg: 0, bags: [] });
-                per[l].kg += Number(x.kg) || 0;
+                per[l].kg += Number(x.left != null ? x.left : x.kg) || 0;
                 per[l].bags.push(x.no);
             });
             Object.keys(per).forEach(function (l) {
@@ -510,7 +510,7 @@ var _siloAllocationGrid = (function () {
                 if (!l) { return; }
                 var key = l === 'cracked' ? 'cracked' : l;
                 (per[key] = per[key] || { kg: 0, n: 0 });
-                per[key].kg += Number(x.kg) || 0;
+                per[key].kg += Number(x.left != null ? x.left : x.kg) || 0;
                 per[key].n++;
             });
             Object.keys(per).forEach(function (l) {
@@ -636,7 +636,7 @@ var _siloAllocationGrid = (function () {
     // ------------------------------------------------------------------
 
     function safe(p) {
-        return p.catch(function (e) { return { success: false, error: String(e) }; });
+        return p.catch(function (e) { return { success: false, error: (e && e.message) ? String(e.message) : String(e) }; });
     }
 
     function load() {
@@ -1300,7 +1300,7 @@ var _siloAllocationGrid = (function () {
         }).then(function (c) {
             if (!c.isConfirmed) { return; }
             $('#siloAllocBtn').prop('disabled', true);
-            return dataFunctions.allocateBagsToSilo(batch.kernel_id, nos, silo, c.value).then(function (r) {
+            return safe(dataFunctions.allocateBagsToSilo(batch.kernel_id, nos, silo, c.value)).then(function (r) {
                 if (isOk(r)) { return load(); }
                 $('#siloAllocBtn').prop('disabled', false);
                 $('#siloAllocMsg').html('<div class="alert alert-danger mb-0">' +
@@ -1420,7 +1420,7 @@ var _siloAllocationGrid = (function () {
         }).then(function (c) {
             if (!c.isConfirmed) { return; }
             $('#siloAllocBtn').prop('disabled', true);
-            return dataFunctions.allocateBagsToSiloWeighed(batch.kernel_id, nos, silo, c.value.pre, c.value.weights).then(function (r) {
+            return safe(dataFunctions.allocateBagsToSiloWeighed(batch.kernel_id, nos, silo, c.value.pre, c.value.weights)).then(function (r) {
                 if (isOk(r)) { return load(); }
                 $('#siloAllocBtn').prop('disabled', false);
                 $('#siloAllocMsg').html('<div class="alert alert-danger mb-0">' + esc(errText(r, 'Could not allocate those bags.')) + '</div>');
@@ -1433,7 +1433,7 @@ var _siloAllocationGrid = (function () {
 
     function undo(no) {
         var batch = currentBatch();
-        dataFunctions.unallocateSiloBag(batch.kernel_id, no).then(function (r) {
+        safe(dataFunctions.unallocateSiloBag(batch.kernel_id, no)).then(function (r) {
             if (!isOk(r)) {
                 Swal.fire({ icon: 'error', text: errText(r, 'Could not undo that allocation.') });
             }
@@ -1484,7 +1484,7 @@ var _siloAllocationGrid = (function () {
             }
         }).then(function (c) {
             if (!c.isConfirmed) { return; }
-            return dataFunctions.openSilo(no, c.value).then(function (r) {
+            return safe(dataFunctions.openSilo(no, c.value)).then(function (r) {
                 if (!isOk(r)) { Swal.fire({ icon: 'error', text: errText(r, 'Could not open the silo.') }); }
                 return refresh();
             });
@@ -1686,7 +1686,7 @@ var _siloAllocationGrid = (function () {
         }).then(function (c) {
             if (!(c.isConfirmed || c.isDenied) || !c.value) { return; }
             var p = c.value;
-            dataFunctions.closeSilo(no, p.left, p.openedAt, p.closedAt).then(function (r) {
+            safe(dataFunctions.closeSilo(no, p.left, p.openedAt, p.closedAt)).then(function (r) {
                 // Downtime is saved on the run once it is closed (close_silo returns run_id).
                 if (isOk(r) && r.run_id && p.down && p.down.minutes > 0) {
                     return dataFunctions.setSiloRunDowntime(r.run_id, p.down.minutes, p.down.reason).then(function (d) {
@@ -1725,7 +1725,7 @@ var _siloAllocationGrid = (function () {
             cancelButtonText: 'Keep it open'
         }).then(function (c) {
             if (!c.isConfirmed) { return; }
-            return dataFunctions.cancelSiloOpen(no).then(function (r) {
+            return safe(dataFunctions.cancelSiloOpen(no)).then(function (r) {
                 if (!isOk(r)) {
                     Swal.fire({ icon: 'error', text: errText(r, 'Could not cancel the opening.') });
                 } else {
@@ -1752,7 +1752,7 @@ var _siloAllocationGrid = (function () {
             cancelButtonText: 'Keep it'
         }).then(function (c) {
             if (!c.isConfirmed) { return; }
-            return dataFunctions.undoSiloRun(run.id).then(function (r) {
+            return safe(dataFunctions.undoSiloRun(run.id)).then(function (r) {
                 if (!isOk(r)) {
                     Swal.fire({ icon: 'error', text: errText(r, 'Could not undo the run.') });
                 } else {
@@ -1837,10 +1837,10 @@ var _siloAllocationGrid = (function () {
             var v = c.value;
             var downChanged = (Number(run.downtime_minutes) || 0) !== v.down.minutes ||
                 (v.down.minutes > 0 && String(run.downtime_reason || '') !== v.down.reason);
-            return dataFunctions.updateSiloRunTimes(run.id, v.s, v.e).then(function (r) {
+            return safe(dataFunctions.updateSiloRunTimes(run.id, v.s, v.e)).then(function (r) {
                 if (!isOk(r)) { Swal.fire({ icon: 'error', text: errText(r, 'Could not save the times.') }); return; }
                 if (!downChanged) { return; }
-                return dataFunctions.setSiloRunDowntime(run.id, v.down.minutes, v.down.reason).then(function (d) {
+                return safe(dataFunctions.setSiloRunDowntime(run.id, v.down.minutes, v.down.reason)).then(function (d) {
                     if (!isOk(d)) { Swal.fire({ icon: 'error', text: errText(d, 'Could not save the downtime.') }); }
                 });
             }).then(function () { return refresh(); });
@@ -1848,9 +1848,9 @@ var _siloAllocationGrid = (function () {
     }
 
     function bindEvents() {
-        // Namespaced on the module root, which the router replaces on each visit, so handlers
-        // never stack up.
-        $('#siloAllocationModule')
+        // Namespaced on the module root and on the two dialogs (Add bags, Cracking log), which sit
+        // outside it. .off() first, so handlers never stack up if a root survives a revisit.
+        $('#siloAllocationModule, #shAllocModal, #shCrackModal')
             .off('.siloAlloc')
             .on('change.siloAlloc', '#siloBatchSel', function () {
                 state.batchId = $(this).val();

@@ -55,6 +55,25 @@ var _giBags = (function () {
     function mark(t) { return t.fa ? '<i class="fas ' + t.fa + '" aria-hidden="true"></i>' : esc(t.l); }
     function icon(t) { return '<span class="gib-ic ' + t.cls + '" aria-hidden="true">' + mark(t) + '</span>'; }
 
+    /** Bags in a silo count for what is left of them: share each batch's remaining kg in a silo over its bags there
+     *  (x.left). Without the silo figures (not loaded) every bag keeps its full weight. */
+    function applySiloLeft(batches, silos) {
+        if (!silos) return;
+        var left = {};
+        silos.forEach(function (s) {
+            (s.contents || []).forEach(function (c) { left[String(c.kernel_id) + '|silo:' + s.silo_number] = Number(c.kg) || 0; });
+        });
+        batches.forEach(function (b) {
+            var tot = {};
+            b.bags.forEach(function (x) { if (x.loc.indexOf('silo:') === 0) tot[x.loc] = (tot[x.loc] || 0) + x.kg; });
+            b.bags.forEach(function (x) {
+                if (x.loc.indexOf('silo:') !== 0) return;
+                var l = left[String(b.kernel_id) + '|' + x.loc];
+                x.left = (l == null || !(tot[x.loc] > 0)) ? x.kg : x.kg * (l / tot[x.loc]);
+            });
+        });
+    }
+
     function bagKg(b) { return b.bags.reduce(function (s, x) { return s + (Number(x.kg) || 0); }, 0); }
     function movableNos(b) { return b.bags.filter(function (x) { return tagOf(x.loc).movable; }).map(function (x) { return x.no; }); }
 
@@ -321,7 +340,7 @@ var _giBags = (function () {
         var b = state.loaded ? state.byId[kernelId] : null;
         if (!b || !b.bags.length) return null;
         var stockKg = 0, notPlaced = 0, places = [], codes = [];
-        b.bags.forEach(function (x) { if (x.loc !== 'cracked') stockKg += Number(x.kg) || 0; if (!x.loc) notPlaced++; });
+        b.bags.forEach(function (x) { if (x.loc !== 'cracked') stockKg += Number(x.left != null ? x.left : x.kg) || 0; if (!x.loc) notPlaced++; });
         groups(b).forEach(function (g) { if (g.key && g.key !== 'cracked') { places.push(g.label); codes.push(g.key); } });
         return { bags: b.bags.length, stockKg: stockKg, notPlaced: notPlaced, places: places, codes: codes,
                  allCracked: !b.bags.some(function (x) { return x.loc !== 'cracked'; }) };
@@ -432,7 +451,7 @@ var _giBags = (function () {
             var n = 0;
             b.bags.forEach(function (x) {
                 if (!match(x.loc || '')) return;
-                n++; kgSum += Number(x.kg) || 0;
+                n++; kgSum += Number(x.left != null ? x.left : x.kg) || 0;
                 if (x.est) estKg += Number(x.kg) || 0;
             });
             if (n) { bags += n; batches++; }
@@ -775,6 +794,13 @@ var _giBags = (function () {
         load: async function () {
             var res = (typeof dataFunctions !== 'undefined' && dataFunctions.getIntakeBagOverview)
                 ? await dataFunctions.getIntakeBagOverview(400) : null;
+            // What is left in each silo (silo_allocations.remaining_kg, the figure on the silo cards).
+            // A bag's own kg is its delivery weight; part of it may already be cracked.
+            var silos = null;
+            try {
+                var so = (res && typeof dataFunctions.getSiloOverview === 'function') ? await dataFunctions.getSiloOverview() : null;
+                if (so && so.success !== false && Array.isArray(so.silos)) { silos = so.silos; }
+            } catch (e) { silos = null; }
             if (!res) {
                 state.failed = true;
                 state.loaded = false;
@@ -786,11 +812,13 @@ var _giBags = (function () {
                 state.batches = (Array.isArray(res.batches) ? res.batches : []).map(function (b) {
                     return Object.assign({}, b, {
                         bags: (Array.isArray(b.bags) ? b.bags : []).map(function (x) {
-                            return { no: parseInt(x.no, 10), kg: Number(x.kg) || 0, loc: x.loc || '',
+                            var w = Number(x.kg) || 0;
+                            return { no: parseInt(x.no, 10), kg: w, left: w, loc: x.loc || '',
                                      est: !!x.est, at: x.at || null, estKg: x.est_kg != null ? Number(x.est_kg) : null };
                         }).filter(function (x) { return x.no > 0; })
                     });
                 });
+                applySiloLeft(state.batches, silos);
                 state.byId = {};
                 state.batches.forEach(function (b) { state.byId[b.kernel_id] = b; });
                 // keep picks only for bags that can still move
@@ -824,6 +852,8 @@ var _giBags = (function () {
         productionBatches: productionBatches,
         batchStats: batchStats,
         isLoaded: function () { return state.loaded; },
+        /** True when the batch still has a bag that is not cracked (Receiving: "Ready to crack"). */
+        hasWaitingBags: function (id) { var b = state.loaded ? state.byId[id] : null; return !!b && b.bags.some(function (x) { return x.loc !== 'cracked'; }); },
         /** Stockholding draws its own location cards: a read-only copy of the areas and batches with bags. */
         snapshot: function () {
             return {
