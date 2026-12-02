@@ -69,6 +69,12 @@ var _costsMargins = (function () {
             $('#cmgBody').html('<div class="alert alert-warning">' + esc((d && d.error) || 'Costs and margins are not set up on this database yet.') + '</div>');
             return;
         }
+        // Preview ("View as a role"): the server answers as the real user, so ask the previewed role here.
+        if (typeof MacPriceAccess !== 'undefined' && !MacPriceAccess.canSeeMargins()) {
+            $('#cmgBody').html('<div class="alert alert-info">Costs and margins are hidden for your role. Ask an administrator for the "See costs and margins" setting if you need them.</div>');
+            return;
+        }
+        if (typeof MacPriceAccess !== 'undefined' && !MacPriceAccess.canSee()) d.sees_prices = false;
         state.data = d;
         renderTop();
         render();

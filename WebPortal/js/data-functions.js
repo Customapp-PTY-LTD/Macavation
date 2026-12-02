@@ -5351,7 +5351,7 @@ var _dataFunctions = function () {
             return {
                 total_production_kg: Number(row.total_production_kg) || 0,
                 active_batches: Number(row.active_batches) || 0,
-                total_sales: Number(row.total_sales) || 0,
+                total_sales: row.total_sales == null ? null : (Number(row.total_sales) || 0),   // null = role without "See costs and prices"
                 quality_pass_rate: Number(row.quality_pass_rate) || 0
             };
         },

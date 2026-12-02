@@ -54,6 +54,19 @@ var _budgets = (function () {
             $('#budBody').html('<div class="alert alert-warning">' + esc((d && d.error) || 'Budgets are not set up on this database yet.') + '</div>');
             return;
         }
+        // The server answers as the real user. During "View as a role" the preview must hide what that role cannot see.
+        if (typeof MacPriceAccess !== 'undefined') {
+            var seesP = MacPriceAccess.canSee(), seesM = MacPriceAccess.canSeeMargins();
+            if (!seesP) d.sees_prices = false;
+            if (!seesM) d.sees_margins = false;
+            (d.lines || []).forEach(function (l) {
+                if (l.money && !seesP) l.hidden = true;
+                else if (l.group === 'Costs' && !seesM) {
+                    l.ytd_actual = null;
+                    (l.months || []).forEach(function (m) { m.actual = null; });
+                }
+            });
+        }
         state.data = d;
         var canEdit = !!d.can_edit && (typeof window.hasAction !== 'function' || window.hasAction('reports.target.edit'));
         $('#budEdit').toggleClass('d-none', !canEdit)
