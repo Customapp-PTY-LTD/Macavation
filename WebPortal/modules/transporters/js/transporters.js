@@ -28,6 +28,10 @@ var _transporters = (function () {
         return (typeof _common !== 'undefined' && _common.escapeHtml) ? _common.escapeHtml(v) : String(v == null ? '' : v);
     }
     function canEdit() { return typeof window.hasAction === 'function' && !!window.hasAction('transport_rates.edit'); }
+    /* Rand rule (migration 20261128170000): rates and spend show only to a role with "See costs and prices", or one that
+       keeps the rate sheet (transport_rates.edit). Same test the server uses in get_transport_sheet. */
+    function seesPrices() { return typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee(); }
+    function seesRates() { return seesPrices() || canEdit(); }
     function money(n) { return TransportRateSheet.money(n); }
     function day(iso) { return iso ? TransportRateSheet.day(iso) : ''; }
     function today() { return (state.sheet && state.sheet.today) || TransportRateSheet.todayIso(); }
@@ -103,7 +107,7 @@ var _transporters = (function () {
                 '<td class="trp-code">' + esc(r.code) + (r.is_active ? '' : ' <span class="badge bg-light text-muted border">Not used</span>') + '</td>' +
                 '<td>' + esc(r.origin) + '</td><td>' + esc(r.destination) + '</td>' +
                 '<td class="text-end">' + (r.km != null ? esc(r.km) : '—') + '</td>' +
-                '<td>' + (ch ? '<strong>' + esc(money(ch.rate_zar)) + '</strong> <span class="text-muted">' + esc(ch.transporter_name) + '</span>' : '<span class="text-muted">No current rate</span>') + '</td>' +
+                '<td>' + (!seesRates() ? '<span class="text-muted">—</span>' : ch ? '<strong>' + esc(money(ch.rate_zar)) + '</strong> <span class="text-muted">' + esc(ch.transporter_name) + '</span>' : '<span class="text-muted">No current rate</span>') + '</td>' +
                 '<td class="text-end">' + esc(r.current_rates) + '</td>' +
                 '<td class="text-end">' + (canEdit() ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-trp-act="edit-route" data-id="' + esc(r.id) + '">Edit</button>' : '') + '</td></tr>';
         }).join('');
@@ -139,8 +143,8 @@ var _transporters = (function () {
             var renew = canEdit() && (soon || (r.status === 'expired' && !replacedBy(r)));
             return '<tr>' +
                 '<td>' + esc(r.transporter_name) + '</td><td class="trp-code">' + esc(r.route_code) + '</td>' +
-                '<td class="text-end fw-semibold">' + esc(money(r.rate_zar)) + '</td>' +
-                '<td class="text-end">' + (r.per_km != null ? esc(money(r.per_km)) : '—') + '</td>' +
+                '<td class="text-end fw-semibold">' + (seesRates() && r.rate_zar != null ? esc(money(r.rate_zar)) : '—') + '</td>' +
+                '<td class="text-end">' + (seesRates() && r.per_km != null ? esc(money(r.per_km)) : '—') + '</td>' +
                 '<td>' + esc(day(r.valid_from)) + '</td><td>' + (r.valid_to ? esc(day(r.valid_to)) : '<span class="text-muted">No end date</span>') + '</td>' +
                 '<td><span class="badge border ' + cls + '">' + esc(label) + '</span></td>' +
                 '<td class="trp-notes" title="' + esc(r.notes || '') + '">' + esc(r.notes || '') + '</td>' +
@@ -157,6 +161,7 @@ var _transporters = (function () {
 
     /** Routes x transporters, today's current rates; cheapest per route green, others "+x%". */
     function renderCompare() {
+        if (!seesRates()) { $('#trpCompareBody').empty(); return; }
         var on = today();
         var current = (state.sheet.rates || []).filter(function (r) { return TransportRateSheet.statusOn(r, on) === 'current'; });
         var trIds = {};
@@ -292,7 +297,8 @@ var _transporters = (function () {
         var inbound = dir === 'in';
         var nKernel = L.filter(function (l) { return l.stream === 'kernel'; }).length, nOil = L.length - nKernel;
         var trNames = groupBy(L, function (l) { return l.transporter || 'Transporter not recorded'; });
-        var C = !P.hidden && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee());
+        var C = !P.hidden && seesPrices();
+        var dash = '<span class="text-muted">—</span>';
 
         var h = '<p class="small text-muted mb-2">' + esc(day(p.from)) + ' to ' + esc(day(p.to)) + ' · arrows compare with ' + esc(p.word) +
             ' (' + esc(day(p.pFrom)) + ' to ' + esc(day(p.pTo)) + ')</p>';
@@ -327,12 +333,12 @@ var _transporters = (function () {
             (rows.map(function (a) {
                 return '<tr><td class="fw-semibold">' + esc(a.nm) + '</td>' +
                     '<td class="text-end">' + esc(a.n) + '</td><td class="text-end">' + esc(_common.formatKg(a.kg)) + '</td>' +
-                    '<td class="text-end fw-semibold">' + (a.priced ? esc(money(a.spend)) : '—') + (a.prev && a.priced ? '<div>' + trend(a.spend, a.prev.spend, true) + '</div>' : '') + '</td>' +
-                    '<td class="text-end">' + (a.perLoad != null ? esc(money(a.perLoad)) : '—') + '</td>' +
-                    '<td class="text-end">' + esc(perKgText(a.perKg)) + '</td>' +
+                    '<td class="text-end fw-semibold">' + (!C ? dash : a.priced ? esc(money(a.spend)) : '—') + (C && a.prev && a.priced ? '<div>' + trend(a.spend, a.prev.spend, true) + '</div>' : '') + '</td>' +
+                    '<td class="text-end">' + (!C ? dash : a.perLoad != null ? esc(money(a.perLoad)) : '—') + '</td>' +
+                    '<td class="text-end">' + (C ? esc(perKgText(a.perKg)) : dash) + '</td>' +
                     (inbound ? '<td class="text-end">' + (a.checked ? esc(a.bad) + ' <span class="small text-muted">of ' + esc(a.checked) + '</span>' : '—') + '</td>' +
                         '<td class="small">' + esc(a.topProblem || '') + '</td>' +
-                        '<td class="text-end' + (a.save ? ' text-danger' : '') + '">' + (a.save ? esc(money(a.save)) : '—') + '</td>' : '') +
+                        '<td class="text-end' + (C && a.save ? ' text-danger' : '') + '">' + (C && a.save ? esc(money(a.save)) : '—') + '</td>' : '') +
                     '<td>' + esc(day(a.last)) + '</td></tr>';
             }).join('') || '<tr><td colspan="10" class="text-center text-muted py-4">No loads in this period.</td></tr>') +
             '</tbody></table></div></div></div>';
@@ -356,14 +362,14 @@ var _transporters = (function () {
                             : '<span class="text-muted">No route captured</span>') + '</td>' +
                         '<td class="text-end">' + (km != null ? esc(km) : '—') + '</td>' +
                         '<td class="text-end">' + esc(a.n) + '</td><td class="text-end">' + esc(_common.formatKg(a.kg)) + '</td>' +
-                        '<td class="text-end fw-semibold">' + (a.priced ? esc(money(a.spend)) : '—') + '</td>' +
-                        '<td class="text-end">' + (a.perLoad != null ? esc(money(a.perLoad)) + (km ? '<div class="small text-muted">' + esc(money(a.perLoad / km)) + '/km</div>' : '') : '—') + '</td>' +
+                        '<td class="text-end fw-semibold">' + (C && a.priced ? esc(money(a.spend)) : '—') + '</td>' +
+                        '<td class="text-end">' + (C && a.perLoad != null ? esc(money(a.perLoad)) + (km ? '<div class="small text-muted">' + esc(money(a.perLoad / km)) + '/km</div>' : '') : '—') + '</td>' +
                         '<td class="small">' + esc(a.trs.join(', ')) + '</td>' +
-                        '<td>' + (a.now ? esc(money(a.now.rate_zar)) + ' <span class="small text-muted">' + esc(a.now.transporter_name) + '</span>' : '<span class="text-muted">—</span>') + '</td>' +
-                        '<td class="text-end' + (a.save ? ' text-danger' : '') + '">' + (a.save ? esc(money(a.save)) : '—') + '</td></tr>';
+                        '<td>' + (C && a.now ? esc(money(a.now.rate_zar)) + ' <span class="small text-muted">' + esc(a.now.transporter_name) + '</span>' : '<span class="text-muted">—</span>') + '</td>' +
+                        '<td class="text-end' + (C && a.save ? ' text-danger' : '') + '">' + (C && a.save ? esc(money(a.save)) : '—') + '</td></tr>';
                 }).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">No nut-in-shell loads in this period.</td></tr>') +
                 '</tbody></table></div></div></div>' +
-                '<p class="small text-muted mt-2">"Could have saved" compares what was paid for a load with the cheapest rate on its route that was current on the day (any transporter). Loads with no route, no cost, or no current rate are not counted.</p>';
+                (!C ? '' : '<p class="small text-muted mt-2">"Could have saved" compares what was paid for a load with the cheapest rate on its route that was current on the day (any transporter). Loads with no route, no cost, or no current rate are not counted.</p>');
         }
         $('#trpPerfBody').html(h);
     }
@@ -377,6 +383,8 @@ var _transporters = (function () {
             var on = this.getAttribute('data-tab') === state.tab;
             $(this).toggleClass('active', on).attr('aria-selected', on ? 'true' : 'false');
         });
+        if (state.tab === 'compare' && !seesRates()) state.tab = 'transporters';
+        $('#trpModule .trp-tab[data-tab="compare"]').closest('li').toggleClass('d-none', !seesRates());
         Object.keys(PANES).forEach(function (k) { $(PANES[k]).toggleClass('d-none', k !== state.tab); });
         $('#trpAdd').toggleClass('d-none', !canEdit() || !ADD_LABELS[state.tab]);
         $('#trpAddLabel').text(ADD_LABELS[state.tab] || '');
@@ -603,6 +611,7 @@ var _transporters = (function () {
             await load();
         } catch (e) {
             $('#trpModalError').text(e.message || String(e));
+            toast('Not saved: ' + (e.message || String(e)), 'error');
         } finally {
             $('#trpModalSave').prop('disabled', false);
         }
@@ -616,8 +625,18 @@ var _transporters = (function () {
                 showCancelButton: true, confirmButtonText: 'Remove rate' });
             if (!ok.isConfirmed) return;
         }
-        var res = await dataFunctions.saveTransportRate({ id: m.rec.id, is_active: false });
-        if (!res || res.success === false) { $('#trpModalError').text((res && res.error) || 'Could not remove.'); return; }
+        var res;
+        try {
+            res = await dataFunctions.saveTransportRate({ id: m.rec.id, is_active: false });
+        } catch (e) {
+            res = { success: false, error: (e && e.message) || 'Could not remove the rate.' };
+        }
+        if (!res || res.success === false) {
+            var why = 'Could not remove the rate: ' + ((res && res.error) || 'no answer from the server') + ' The rate is still there.';
+            $('#trpModalError').text(why);
+            toast(why, 'error');
+            return;
+        }
         closeModal();
         toast('Rate removed.');
         await load();

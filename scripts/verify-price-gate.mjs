@@ -21,6 +21,8 @@ const GATED = [
   'get_kernel_style_prices', 'get_kernel_dashboard_sales', 'get_kernel_dashboard_dispatch_sales',
   'get_transport_performance', 'get_report_transport', 'get_kernel_dispatch_returns',
   'get_data_kernel_sales_lines', 'get_data_oil_sales_lines', 'get_data_oil_export_register',
+  // 2 Dec 2026: Home sales tile and the Transporters rate sheet
+  'get_executive_kpis', 'get_transport_sheet',
   // new screens built with the gate inside them
   'get_customer_performance', 'get_kernel_stock_prices', 'get_shell_overview',
   // round 4: budgets and the Targets screen's rand rows

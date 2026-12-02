@@ -81,9 +81,9 @@ var TransportRateSheet = (function () {
         });
         var cur = rs.filter(function (r) { return statusOn(r, on) === 'current'; })
             .sort(function (a, b) { return String(b.valid_from || '').localeCompare(String(a.valid_from || '')); })[0];
-        if (cur) return { rate: Number(cur.rate_zar), row: cur, expired: false };
+        if (cur && cur.rate_zar != null) return { rate: Number(cur.rate_zar), row: cur, expired: false };
         var old = rs.sort(function (a, b) { return String(b.valid_to || '').localeCompare(String(a.valid_to || '')); })[0];
-        return old ? { rate: Number(old.rate_zar), row: old, expired: true } : null;
+        return old && old.rate_zar != null ? { rate: Number(old.rate_zar), row: old, expired: true } : null;   // rate_zar null = role that may not see rates
     }
 
     /** The cheapest current rate on a route (any transporter), or null. */
@@ -91,7 +91,7 @@ var TransportRateSheet = (function () {
         if (!sheet || !routeId) return null;
         on = on || todayIso();
         return (sheet.rates || []).filter(function (r) {
-            return String(r.route_id) === String(routeId) && statusOn(r, on) === 'current';
+            return String(r.route_id) === String(routeId) && statusOn(r, on) === 'current' && r.rate_zar != null;
         }).sort(function (a, b) { return Number(a.rate_zar) - Number(b.rate_zar); })[0] || null;
     }
 
@@ -184,7 +184,7 @@ var TransportRateSheet = (function () {
                 line.appendChild(when);
             } else {
                 line.className = 'text-warning-emphasis';
-                line.textContent = 'No rate on file for ' + ((opts.transporterName && opts.transporterName()) || 'this transporter') + ' on ' + code + '.';
+                line.textContent = (opts.sheet && opts.sheet.prices_hidden ? 'Rates are not shown for your role. Type the cost as quoted; the portal still checks it against the rate sheet. ' : '') + 'No rate on file for ' + ((opts.transporterName && opts.transporterName()) || 'this transporter') + ' on ' + code + '.';
             }
             info.appendChild(line);
             var ch = cheapestOn(opts.sheet, routeId, on);

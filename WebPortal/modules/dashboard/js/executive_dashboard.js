@@ -2123,7 +2123,12 @@ var _executiveDashboard = function () {
         renderKPIs: () => {
             const scope = _executiveDashboard;
             $('#totalProduction').text(_common.formatKg(Number(scope.kpis.total_production_kg || 0), 0));
-            $('#totalSalesZar').text('R ' + Number(scope.kpis.total_sales || 0).toLocaleString('en-ZA', { maximumFractionDigits: 0 }));
+            // Rand rule (20261128170000): the sales tile shows only to a role with "See costs and prices";
+            // the server also sends no figure to the others (migration 20261202120000).
+            var seesSales = (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee()) && scope.kpis.total_sales != null;
+            $('#totalSalesTile').toggleClass('d-none', !seesSales);
+            if (seesSales) $('#totalSalesZar').text('R ' + Number(scope.kpis.total_sales).toLocaleString('en-ZA', { maximumFractionDigits: 0 }));
+            else $('#totalSalesZar').text('');
             var qEl = $('#qualityPassRate');
             if (qEl.length) qEl.text((scope.kpis.quality_pass_rate || '0') + '%');
         },

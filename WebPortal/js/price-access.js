@@ -6,12 +6,18 @@
  * functions that return prices (portal_actor_sees_prices); this is the screen side, so a page can
  * hide a column instead of showing it empty.
  *
- *   MacPriceAccess.canSee()   true / false
+ *   MacPriceAccess.canSee()          true / false  (costs, prices, rand values)
+ *   MacPriceAccess.canSeeMargins()   true / false  (switch 'see-costs-margins')
+ *
+ * Both read Session.get('user' | 'featureKeys'), which "View as a role" (js/view-as.js) answers as the
+ * PREVIEWED role during a preview, so a preview hides what that role cannot see even though the server
+ * still answers as the real super_user. Screens that trust a server flag (sees_prices) must also ask here.
  */
 var MacPriceAccess = (function () {
     'use strict';
 
     var KEY = 'see-costs-prices';
+    var MARGINS_KEY = 'see-costs-margins';
     var ALWAYS = ['super_user', 'admin'];
 
     function roleName() {
@@ -34,5 +40,10 @@ var MacPriceAccess = (function () {
         return featureKeys().indexOf(KEY) !== -1;
     }
 
-    return { canSee: canSee, KEY: KEY };
+    function canSeeMargins() {
+        if (ALWAYS.indexOf(roleName()) !== -1) return true;
+        return featureKeys().indexOf(MARGINS_KEY) !== -1;
+    }
+
+    return { canSee: canSee, canSeeMargins: canSeeMargins, KEY: KEY };
 })();
