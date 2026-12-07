@@ -193,7 +193,7 @@ AS $$
                 'route_id', x.route_id, 'route_code', x.route_code, 'rate_zar', x.rate_zar,
                 'valid_from', x.valid_from, 'valid_to', x.valid_to, 'notes', x.notes,
                 'status', x.rate_status,
-                'per_km', CASE WHEN x.km > 0 THEN round(x.rate_zar / x.km, 2) END))
+                'per_km', CASE WHEN x.km > 0 THEN round(x.rate_zar / x.km, 2) END)
                 ORDER BY x.transporter_name, x.route_code, x.valid_from DESC)
             FROM rates x), '[]'::jsonb)
     );
