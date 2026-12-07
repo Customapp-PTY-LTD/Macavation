@@ -101,8 +101,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_macview_dashboard_data(date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.get_macview_dashboard_data(date) TO authenticated, service_role;
+-- The portal calls PostgREST with the anon key (the role check lives in role_permissions), so anon
+-- must be able to execute it, as with every other dashboard read. Revoking anon broke the page (7 Dec 2026).
+GRANT EXECUTE ON FUNCTION public.get_macview_dashboard_data(date) TO anon, authenticated, service_role;
 
 -- API layer: every role that can already read the dashboard's kernel stats.
 INSERT INTO public.role_permissions (role_id, object_type, object_name, operation, allowed)
