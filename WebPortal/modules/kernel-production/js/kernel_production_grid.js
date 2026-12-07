@@ -38,23 +38,6 @@ function withKernelBatchEditDialog(run) {
 var _kernelProductionGrid = function () {
     'use strict';
 
-    // --- TEMPORARY: Role-based UI (hardcoded). To remove: delete this ROLE_FEATURE block and the "if (isKpDataAdmin)" branch in renderBatches (keep only the dropdown branch). ---
-    const ROLE_FEATURE = {
-        /** Role name that sees only the Production button instead of the full Actions dropdown. */
-        KP_DATA_ADMIN_ROLE: 'KP Data Admin',
-        /** Returns true if current user has role "KP Data Admin" (from localStorage user_info). */
-        isKpDataAdmin: function () {
-            try {
-                const user = typeof localStorage !== 'undefined' && Session.get('user');
-                if (!user) return false;
-                return user.role_name === ROLE_FEATURE.KP_DATA_ADMIN_ROLE;
-            } catch (e) {
-                return false;
-            }
-        }
-    };
-    // --- End TEMPORARY role feature ---
-
     const delay = (ms) => {
         const end = Date.now() + ms;
         return new Promise((resolve) => {
@@ -295,20 +278,22 @@ var _kernelProductionGrid = function () {
         return index;
     };
 
-    const KANBAN_COLUMNS = [
-        { key: 'awaiting_production', label: 'Ready to crack' },
-        { key: 'in_production', label: 'In production' },
-        { key: 'awaiting_test', label: 'Awaiting lab results' },
-        { key: 'release_ready', label: 'Ready for stock' }
+    // MacView's production steps, exactly (prodPanels / PT_TABS).
+    const STEP_TABS = [
+        ['crack', 'Cracking'],
+        ['wash', 'Washing'],
+        ['sort', 'Sorting & sizing'],
+        ['pack', 'Packing'],
+        ['reports', 'Reports']
     ];
+    const STEP_PANE = { crack: 'crack', wash: 'shift', sort: 'shift', pack: 'shift', reports: 'reports' };
 
     return {
         batches: [],
         filteredBatches: [],
         searchDebounceToken: 0,
-        currentView: 'kanban',
-        /** When true, only show batches that are in Release ready and have an approved job card. */
-        approvedJobcardsOnly: false,
+        /** The production step on screen (MacView's PT.tab). */
+        step: 'crack',
         productionCalendarMonth: null,
         selectedProductionCalendarDate: null,
         productionCalendarEntriesByDate: {},
@@ -321,7 +306,11 @@ var _kernelProductionGrid = function () {
         init: () => {
             const scope = _kernelProductionGrid;
             if (typeof BatchStatus !== 'undefined') BatchStatus.applyModuleSubtitle('kernel-production-grid');
-            if (typeof HandoffDialog !== 'undefined') HandoffDialog.applyPendingSearchForRoute('kernel-production-grid');
+            // "Open Production" from another screen carries a batch number: there is no search box any more, so open
+            // Packing (its lab and stock list is where the handed-off batches wait) and pick the batch out.
+            var pending = typeof HandoffDialog !== 'undefined' ? HandoffDialog.applyPendingSearchForRoute('kernel-production-grid') : null;
+            scope.focusSearch = pending && pending.search ? String(pending.search) : null;
+            if (scope.focusSearch) scope.step = 'pack';
             if (typeof _app !== 'undefined' && typeof _app.checkSession === 'function' && !_app.checkSession()) {
                 return;
             }
@@ -329,6 +318,7 @@ var _kernelProductionGrid = function () {
             scope.bindEvents();
             // Cracking card at the top of the page (kernel_production_cracking.js), as on MacView's Production.
             if (typeof _kpCracking !== 'undefined' && _kpCracking.init) _kpCracking.init();
+            scope.setStep(scope.step || 'crack');
             // My Day "Count into stock" task opens the count sheet for its batch (migration 20261119090000).
             var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('kernel-production-grid') : null;
             Promise.resolve(scope.loadBatches()).then(function () {
@@ -369,19 +359,6 @@ var _kernelProductionGrid = function () {
             $('#exportBatchesBtn').off('click').on('click', (e) => {
                 e.preventDefault();
                 scope.exportBatches();
-            });
-            $('#searchBatchesInput').on('input', () => {
-                const token = ++scope.searchDebounceToken;
-                (async () => {
-                    await delay(300);
-                    if (token === scope.searchDebounceToken) scope.filterBatches();
-                })();
-            });
-            $('#filterBatchStatus').on('change', () => scope.filterBatches());
-            $('#clearBatchFiltersBtn').on('click', () => {
-                $('#searchBatchesInput').val('');
-                $('#filterBatchStatus').val('');
-                scope.filterBatches();
             });
             $(document).on('click', '.js-production-batch', function (e) {
                 e.preventDefault();
@@ -532,13 +509,6 @@ var _kernelProductionGrid = function () {
                     _modal_production_stages.showBatchSummaryForBatch(batchId);
                 }
             });
-            $(document).on('click', '#batchesTableBody tr.js-batch-row', function (e) {
-                if ($(e.target).closest('.dropdown').length || $(e.target).closest('button, .btn').length) return;
-                const batchId = $(this).data('batch-id');
-                if (batchId && typeof _modal_batch_history !== 'undefined' && _modal_batch_history.show) {
-                    _modal_batch_history.show(batchId);
-                }
-            });
             $(document).on('click', '.js-job-card-batch', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -549,26 +519,16 @@ var _kernelProductionGrid = function () {
                     _modal_kernel_job_card.showJobCardModalForBatch(batchId);
                 }
             });
-            // Kanban card click → batch history (card body only; not action buttons / More menu)
-            $(document).on('click', '#kpKanbanBoard .kanban-card', function (e) {
-                if ($(e.target).closest('.kanban-card-actions, .dropdown, button, .btn, a').length) return;
-                const batchId = $(this).data('batch-id');
-                if (batchId && typeof _modal_batch_history !== 'undefined' && _modal_batch_history.show) {
-                    _modal_batch_history.show(batchId);
-                }
+            // Step strip (MacView's .pt-bar).
+            $(document).off('click.kpstep').on('click.kpstep', '#kpStepBar [data-kp-step]', function (e) {
+                e.preventDefault();
+                _kernelProductionGrid.setStep(this.getAttribute('data-kp-step'));
             });
-            // View toggle
-            $('#kpViewKanban').on('click', function () { _kernelProductionGrid.toggleView('kanban'); });
-            $('#kpViewTable').on('click', function () { _kernelProductionGrid.toggleView('table'); });
-            // Shift entry uses the production-stages permission, checked here at render time (static data-action-perm
-            // is swept once only and the button lives in module HTML loaded per visit).
-            var canShift = typeof hasAction !== 'function' || hasAction('kernel.production_stages.edit');
-            $('#kpViewShift').toggle(canShift).on('click', function () { _kernelProductionGrid.toggleView('shift'); });
-            // Approved jobcards filter (release ready + job card approved only)
-            $('#kpApprovedJobcardsFilter').on('change', function () {
-                const scope = _kernelProductionGrid;
-                scope.approvedJobcardsOnly = !!this.checked;
-                scope.filterBatches();
+            // Packing lab/stock row: click the batch code for its history.
+            $(document).off('click.kplab').on('click.kplab', '#kpLabBody .js-batch-history-code', function (e) {
+                e.preventDefault();
+                const batchId = $(this).data('batch-id');
+                if (batchId && typeof _modal_batch_history !== 'undefined' && _modal_batch_history.show) _modal_batch_history.show(batchId);
             });
             $('#kpProductionCalendarPrevBtn').off('click').on('click', function () {
                 _kernelProductionGrid.shiftProductionCalendarMonth(-1);
@@ -589,147 +549,91 @@ var _kernelProductionGrid = function () {
             });
         },
 
-        toggleView: (view) => {
+        /** Show one production step, as MacView's production page does. */
+        setStep: (step) => {
             const scope = _kernelProductionGrid;
-            scope.currentView = view;
-            $('#kpViewKanban').toggleClass('active', view === 'kanban');
-            $('#kpViewTable').toggleClass('active', view === 'table');
-            $('#kpViewShift').toggleClass('active', view === 'shift');
-            $('#kpKanbanBoard').toggle(view === 'kanban');
-            $('#kpTableCard').toggle(view === 'table');
-            $('#kpShiftEntry').toggle(view === 'shift');
-            if (view === 'kanban') {
-                scope.renderKanban();
-            } else if (view === 'shift') {
-                // Shift entry: one card per batch in production (kernel_production_shift_entry.js).
-                if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show) _kpShiftEntry.show();
-            } else {
-                scope.renderBatches();
-            }
-            scope.renderProductionCalendar();
+            if (!STEP_PANE[step]) step = 'crack';
+            scope.step = step;
+            const pane = STEP_PANE[step];
+            $('.kp-pane').each(function () { $(this).toggle(this.getAttribute('data-kp-pane') === pane); });
+            if (pane === 'shift' && typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show) _kpShiftEntry.show(step);
+            if (pane === 'reports' && typeof _kpReports !== 'undefined' && _kpReports.show) _kpReports.show();
+            $('#kpLabCard').toggle(step === 'pack');
+            if (step === 'pack') scope.renderLab();
+            scope.renderStepBar();
         },
 
-        renderKanban: () => {
+        /** The step strip with MacView's waiting counts. Washing / sorting / packing counts come from the shift entry once it has loaded. */
+        renderStepBar: () => {
             const scope = _kernelProductionGrid;
-            if (typeof KanbanHelper === 'undefined') return;
-            KanbanHelper.render(
-                'kpKanbanBoard',
-                KANBAN_COLUMNS,
-                scope.filteredBatches,
-                function (batch) { return getBatchDisplayStatus(batch).filterValue; },
-                function (batch) {
-                    var receivedDate = (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY)
-                        ? (_common.formatDateDDMMYYYY(batch.received_date) || '') : '';
-                    var bbDisplay = (batch.best_before_date && (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY ? _common.formatDateDDMMYYYY(batch.best_before_date) : batch.best_before_date)) || '';
-                    var displayStatus = getBatchDisplayStatus(batch);
-                    var isJobCardApproved = isJobcardApproved(batch);
-                    var isReleaseReadyState = batch.status === 'qa' || batch.status === 'complete' || (batch.production_finished_at && batch.has_qa);
-                    var canReleaseToStock = isReleaseReadyState && isJobCardApproved && labPassed(batch);
-                    var primaryBtn = buildPrimaryProductionAction(batch, displayStatus, canReleaseToStock, isJobCardApproved);
-                    var moreItems = [
-                        '<li><a class="dropdown-item js-production-batch" href="#" data-batch-id="' + batch.id + '">Production stages</a></li>',
-                        '<li><a class="dropdown-item js-job-card-batch" href="#" data-batch-id="' + batch.id + '">Job card</a></li>',
-                        '<li><a class="dropdown-item js-end-sample-batch" href="#" data-batch-id="' + batch.id + '">End sample</a></li>',
-                        '<li><a class="dropdown-item js-batch-summary" href="#" data-batch-id="' + batch.id + '">Batch summary</a></li>',
-                        '<li><a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + batch.id + '">Edit batch details</a></li>'
-                    ];
-                    if (displayStatus.filterValue === 'release_ready' && canReleaseToStock) {
-                        moreItems.unshift('<li><a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Transfer to stock</a></li>');
-                    }
-                    var moreMenu = '<div class="dropdown d-inline-block">' +
-                        '<button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">More</button>' +
-                        '<ul class="dropdown-menu dropdown-menu-end">' + moreItems.join('') + '</ul></div>';
-                    return '<div class="kanban-card" data-batch-id="' + batch.id + '">' +
-                        '<div class="kanban-card-title">' + KanbanHelper._esc(macBatchNo.format(batch.batch_number || 'N/A')) + '</div>' +
-                        (typeof BatchStatus !== 'undefined'
-                            ? '<div class="kanban-card-status-row">' + BatchStatus.statusBadgeHtml(displayStatus) + '</div>'
-                            : '') +
-                        labNoteHtml(batch) +
-                        (scope.unfinishedSheetsByKernel[batch.id]
-                            ? '<div class="kanban-card-status-row">' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) + '</div>'
-                            : '') +
-                        '<div class="kanban-card-meta">' +
-                            '<span class="kanban-card-meta-item" title="Supplier"><i class="fas fa-user"></i> ' + KanbanHelper._esc(batch.grower_name || 'N/A') + '</span>' +
-                            '<span class="kanban-card-meta-item" title="Weighed total (kg)"><i class="fas fa-weight-hanging"></i> ' + KanbanHelper._esc(_common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0))) + ' kg</span>' +
-                            (receivedDate ? '<span class="kanban-card-meta-item" title="Received date"><i class="fas fa-calendar"></i> ' + KanbanHelper._esc(receivedDate) + '</span>' : '') +
-                            (bbDisplay ? '<span class="kanban-card-meta-item" title="Best Before Date (from Job Card)"><i class="fas fa-calendar-check"></i> Best Before Date ' + KanbanHelper._esc(bbDisplay) + '</span>' : '') +
-                        '</div>' +
-                        '<div class="kanban-card-actions d-flex flex-wrap gap-1 align-items-center">' +
-                            primaryBtn + moreMenu +
-                        '</div></div>';
-                }
-            );
-
-            // Drag-and-drop: forward transitions only
-            var colOrder = ['awaiting_production', 'in_production', 'awaiting_test', 'release_ready'];
-            KanbanHelper.enableDragDrop('kpKanbanBoard', function (batchId, fromKey, toKey) {
-                if (fromKey === 'awaiting_test' && toKey === 'release_ready') {
-                    var labBatch = scope.getBatch(batchId);
-                    if (labBatch && labBatch._lab && labBatch._lab.state !== 'passed') {
-                        if (typeof Swal !== 'undefined') {
-                            Swal.fire({ icon: 'info', title: 'Lab results', text: 'A batch moves to Ready for stock once its lab results are entered on the End sample as Passed.' });
-                        }
-                        scope.loadBatches(true);
-                        return;
-                    }
-                }
-                var fromIdx = colOrder.indexOf(fromKey);
-                var toIdx = colOrder.indexOf(toKey);
-                if (toIdx <= fromIdx) return; // block backward moves
-
-                if (fromKey === 'awaiting_production' && toKey === 'release_ready') {
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'info',
-                            title: 'Complete production first',
-                            text: 'Move the batch through Production and End sample to reach Ready for stock, then approve the job card, then count the boxes and transfer it to stock.'
-                        });
-                    }
-                    scope.loadBatches(true);
-                    return;
-                }
-
-                if (fromKey === 'awaiting_production' && toKey === 'in_production') {
-                    if (typeof _modal_production_stages !== 'undefined' && _modal_production_stages.showProductionStagesModalForBatch) {
-                        _modal_production_stages.showProductionStagesModalForBatch(batchId);
-                    }
-                } else if (fromKey === 'in_production' && toKey === 'awaiting_test') {
-                    if (typeof _modal_end_sample !== 'undefined' && _modal_end_sample.show) {
-                        _modal_end_sample.show(batchId);
-                    }
-                } else if (fromKey === 'awaiting_test' && toKey === 'release_ready') {
-                    var batch = scope.getBatch(batchId);
-                    if (batch && batch.has_qa && typeof _modal_end_sample_view !== 'undefined' && _modal_end_sample_view.show) {
-                        _modal_end_sample_view.show(batchId);
-                    } else if (typeof _modal_end_sample !== 'undefined' && _modal_end_sample.show) {
-                        _modal_end_sample.show(batchId);
-                    }
-                }
-            });
+            const el = document.getElementById('kpStepBar');
+            if (!el) return;
+            const fv = (b) => getBatchDisplayStatus(b).filterValue;
+            const shift = (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.counts) ? _kpShiftEntry.counts() : {};
+            const cnt = {
+                crack: scope.batches.filter((b) => fv(b) === 'awaiting_production').length,
+                wash: shift.wash, sort: shift.sort, pack: shift.pack
+            };
+            const tip = { crack: 'batches ready to crack' };
+            el.innerHTML = STEP_TABS.map((t, i) => (i ? '<i class="pt-arr" aria-hidden="true">›</i>' : '') +
+                '<button type="button" role="tab" class="pt-tab' + (scope.step === t[0] ? ' on' : '') + '" aria-selected="' + (scope.step === t[0]) + '" data-kp-step="' + t[0] + '">' +
+                '<span>' + escapeHtml(t[1]) + '</span>' +
+                (cnt[t[0]] != null ? '<b title="' + escapeHtml(tip[t[0]] || 'batches waiting') + '">' + cnt[t[0]] + '</b>' : '') + '</button>').join('');
         },
 
-        filterBatches: () => {
+        /** Top of Packing: MacView-style queues (.qsec / .qlist / .qrow) for packed batches on the lab and the stock count. */
+        renderLab: () => {
             const scope = _kernelProductionGrid;
-            const searchTerm = ($('#searchBatchesInput').val() || '').toLowerCase();
-            const statusFilter = $('#filterBatchStatus').val();
-            scope.filteredBatches = scope.batches.filter((batch) => {
-                const displayStatus = getBatchDisplayStatus(batch);
-                const matchesSearch = !searchTerm ||
-                    (batch.batch_number && (batch.batch_number.toLowerCase().indexOf(searchTerm) >= 0 || macBatchNo.matches(batch.batch_number, searchTerm))) ||
-                    (batch.grower_name && batch.grower_name.toLowerCase().indexOf(searchTerm) >= 0) ||
-                    (batch.status && batch.status.toLowerCase().indexOf(searchTerm) >= 0) ||
-                    (displayStatus.label && displayStatus.label.toLowerCase().indexOf(searchTerm) >= 0);
-                const matchesStatus = !statusFilter || displayStatus.filterValue === statusFilter;
-                const matchesApprovedJobcards = !scope.approvedJobcardsOnly ||
-                    (displayStatus.filterValue === 'release_ready' && isJobcardApproved(batch));
-                return matchesSearch && matchesStatus && matchesApprovedJobcards;
-            });
-            if (scope.currentView === 'kanban') {
-                scope.renderKanban();
-            } else {
-                scope.renderBatches();
+            const el = document.getElementById('kpLabBody');
+            if (!el) return;
+            const fv = (b) => getBatchDisplayStatus(b).filterValue;
+            const byCode = (a, b) => String(a.batch_number || '').localeCompare(String(b.batch_number || ''));
+            const fdate = (d) => (d && _common.formatDateDDMMYYYY) ? _common.formatDateDDMMYYYY(d) : (d || '');
+            const canArchive = typeof hasAction === 'function' && hasAction('kernel.batch.archive');
+            const row = (batch) => {
+                const id = escapeHtml(String(batch.id));
+                const ds = getBatchDisplayStatus(batch);
+                const approved = isJobcardApproved(batch);
+                const releaseReady = batch.status === 'qa' || batch.status === 'complete' || (batch.production_finished_at && batch.has_qa);
+                const canRelease = releaseReady && approved && labPassed(batch);
+                const kg = batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0);
+                const bits = [_common.formatKg(kg) + ' kg received'];
+                if (batch.received_date) bits.push('received ' + fdate(batch.received_date));
+                if (batch.best_before_date) bits.push('best before ' + fdate(batch.best_before_date));
+                if (ds.filterValue === 'release_ready') bits.push(approved ? 'job card approved' : 'job card not approved yet');
+                const more = [
+                    '<li><a class="dropdown-item js-production-batch" href="#" data-batch-id="' + id + '">Production stages</a></li>',
+                    '<li><a class="dropdown-item js-end-sample-batch" href="#" data-batch-id="' + id + '">' + (batch.has_qa ? '&#10003; ' : '') + 'End sample</a></li>',
+                    '<li><a class="dropdown-item js-job-card-batch" href="#" data-batch-id="' + id + '">' + (approved ? '&#10003; ' : '') + 'Job card</a></li>',
+                    '<li><a class="dropdown-item js-batch-summary" href="#" data-batch-id="' + id + '">Batch summary</a></li>',
+                    '<li><a class="dropdown-item js-batch-history" href="#" data-batch-id="' + id + '">Batch history</a></li>',
+                    '<li><a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + id + '">Edit batch details</a></li>'
+                ];
+                if (canArchive) more.push('<li><a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + id + '">Archive batch</a></li>');
+                const moreMenu = '<div class="dropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">More</button>' +
+                    '<ul class="dropdown-menu dropdown-menu-end">' + more.join('') + '</ul></div>';
+                const flag = scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '';
+                return '<div class="qrow" data-batch-id="' + id + '"><div class="qmain"><div>' +
+                    '<a href="#" class="kpl-code js-batch-history-code" data-batch-id="' + id + '" title="Batch history">' + escapeHtml(macBatchNo.format(batch.batch_number || 'N/A')) + '</a> ' +
+                    '<span class="text-muted">' + escapeHtml(batch.grower_name || '') + '</span>' + flag + '</div>' +
+                    '<small>' + bits.map(escapeHtml).join(' · ') + '</small>' + labNoteHtml(batch) + '</div>' +
+                    '<div class="qside">' + (typeof BatchStatus !== 'undefined' ? BatchStatus.statusBadgeHtml(ds) : '') +
+                    buildPrimaryProductionAction(batch, ds, canRelease, approved) + moreMenu + '</div></div>';
+            };
+            const sec = (title, note, list, empty) => '<div class="qsec"><div class="crk-sub"><h3>' + escapeHtml(title) + ' <span class="qn">' + list.length + '</span></h3><span class="text-muted">' + note + '</span></div>' +
+                (list.length ? '<div class="qlist">' + list.map(row).join('') + '</div>' : '<p class="text-muted qempty">' + empty + '</p>') + '</div>';
+            const lab = scope.batches.filter((b) => fv(b) === 'awaiting_test').sort(byCode);
+            const ready = scope.batches.filter((b) => fv(b) === 'release_ready').sort(byCode);
+            const hit = scope.focusSearch;
+            el.innerHTML =
+                sec('Packed, waiting for the lab', 'Packing is finished. Take the end sample and enter the lab results; a pass moves the batch on.', lab, 'Nothing waiting on the lab.') +
+                sec('Lab passed, ready for stock', 'Approve the job card, then count the boxes and transfer the batch to stock.', ready, 'Nothing ready to count into stock.');
+            if (hit && scope.batches.length) {
+                scope.focusSearch = null;
+                const match = scope.batches.filter((b) => b.batch_number && (macBatchNo.matches(b.batch_number, hit) || b.batch_number.toLowerCase().indexOf(hit.toLowerCase()) >= 0))[0];
+                const rowEl = match ? el.querySelector('.qrow[data-batch-id="' + String(match.id).replace(/"/g, '') + '"]') : null;
+                if (rowEl) { rowEl.classList.add('kpl-hit'); rowEl.scrollIntoView({ block: 'center' }); }
             }
-            scope.renderProductionCalendar();
         },
 
         /** Best-effort: a missing function or a failed call just shows no flags. */
@@ -807,11 +711,8 @@ var _kernelProductionGrid = function () {
                     var today = new Date();
                     scope.productionCalendarMonth = new Date(today.getFullYear(), today.getMonth(), 1);
                 }
-                if (scope.currentView === 'kanban') {
-                    scope.renderKanban();
-                } else {
-                    scope.renderBatches();
-                }
+                scope.renderStepBar();
+                if (scope.step === 'pack') scope.renderLab();
                 scope.renderProductionCalendar();
                 console.log('[Kernel Production] Batches loaded in ' + (performance.now() - startTime).toFixed(2) + 'ms, count: ' + scope.batches.length);
             }).catch((err) => {
@@ -898,66 +799,6 @@ var _kernelProductionGrid = function () {
             detailEl.innerHTML = html;
         },
 
-        renderBatches: () => {
-            const scope = _kernelProductionGrid;
-            const tbody = $('#batchesTableBody');
-            tbody.empty();
-            if (scope.filteredBatches.length === 0) {
-                if (scope.batches.length === 0) {
-                    tbody.html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-info-circle me-2"></i>No production batches. Release batches from Receiving.</td></tr>');
-                } else {
-                    tbody.html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-filter me-2"></i>No batches match your search.</td></tr>');
-                }
-                return;
-            }
-            scope.filteredBatches.forEach((batch) => {
-                const displayStatus = getBatchDisplayStatus(batch);
-                const isReleaseReady = batch.status === 'qa' || batch.status === 'complete' || (batch.production_finished_at && batch.has_qa);
-                const isJobCardApproved = isJobcardApproved(batch);
-                const canReleaseToStock = isReleaseReady && isJobCardApproved && labPassed(batch);
-                const receivedDate = (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY)
-                    ? (_common.formatDateDDMMYYYY(batch.received_date) || 'N/A')
-                    : (batch.received_date ? (batch.received_date.toString().split ? batch.received_date.toString().split('T')[0] : batch.received_date) : 'N/A');
-                const bbDisplay = (batch.best_before_date && (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY ? _common.formatDateDDMMYYYY(batch.best_before_date) : batch.best_before_date)) || '—';
-                const productionLabel = batch.production_finished_at ? '&#10003; Production' : 'Production';
-                const endSampleLabel = batch.has_qa ? '&#10003; End sample' : 'End sample';
-                const jobCardLabel = isJobCardApproved ? '&#10003; Job Card' : 'Job Card';
-                const jobCardItem = '<a class="dropdown-item js-job-card-batch" href="#" data-batch-id="' + batch.id + '">' + jobCardLabel + '</a>';
-                const summaryItem = '<a class="dropdown-item js-batch-summary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-calculator me-1"></i>Batch summary</a>';
-                let menuItems = [
-                    '<a class="dropdown-item js-production-batch" href="#" data-batch-id="' + batch.id + '">' + productionLabel + '</a>',
-                    '<a class="dropdown-item js-end-sample-batch" href="#" data-batch-id="' + batch.id + '">' + endSampleLabel + '</a>',
-                    jobCardItem,
-                    summaryItem
-                ];
-                if (canReleaseToStock) {
-                    menuItems.push('<a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Transfer to stock</a>');
-                } else {
-                    menuItems.push('<span class="dropdown-item text-muted js-release-to-stock-disabled" role="button" tabindex="0">Transfer to stock</span>');
-                }
-                menuItems.push('<a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-pen me-1"></i>Edit batch details</a>');
-                if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
-                    menuItems.push('<a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-archive me-1"></i>Archive batch</a>');
-                }
-                // TEMPORARY: KP Data Admin sees only Production button. Remove when replacing with real auth.
-                const isKpDataAdmin = typeof ROLE_FEATURE !== 'undefined' && ROLE_FEATURE.isKpDataAdmin && ROLE_FEATURE.isKpDataAdmin();
-                let actionsCell;
-                if (isKpDataAdmin) {
-                    actionsCell = '<td class="mac-table-actions-col"><button type="button" class="btn btn-sm btn-outline-secondary js-production-batch" data-batch-id="' + batch.id + '">' + productionLabel + '</button></td>';
-                } else {
-                    actionsCell = MacTableActions.renderCell({
-                        id: 'batchActions' + batch.id,
-                        items: menuItems
-                    });
-                }
-                var stagePos = displayStatus.filterValue === 'awaiting_production' ? 'first' : displayStatus.filterValue === 'release_ready' ? 'last' : 'mid';
-                const bbTitle = bbDisplay !== '—' ? 'Best Before Date' : 'Best Before Date (set when Job Card is completed)';
-                const row = '<tr class="js-batch-row" data-batch-id="' + batch.id + '"><td>' + macBatchNo.format(batch.batch_number || 'N/A') + (scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '') + '</td><td>' + (batch.grower_name || 'N/A') + '</td><td title="Received date">' + receivedDate + '</td><td title="' + (bbTitle.replace(/"/g, '&quot;')) + '">' + bbDisplay + '</td><td>' + _common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0)) + '</td><td>' + KanbanHelper.statusBadge(displayStatus.label, stagePos) + labNoteHtml(batch) + '</td>' + actionsCell + '</tr>';
-                tbody.append(row);
-            });
-            MacTableActions.init(document.getElementById('batchesTable'));
-        },
-
         getNextStepAndStatus: (currentStep) => {
             const step = currentStep != null ? currentStep : 1;
             if (step >= 17) return { nextStep: 17, nextStatus: 'in_finished_stock', stage: 'finished_stock' };
@@ -1013,8 +854,8 @@ var _kernelProductionGrid = function () {
             };
             scope.batches = (scope.batches || []).map(patchRow);
             scope.filteredBatches = (scope.filteredBatches || scope.batches).map(patchRow);
-            if (scope.currentView === 'kanban') scope.renderKanban();
-            else scope.renderBatches();
+            scope.renderStepBar();
+            if (scope.step === 'pack') scope.renderLab();
         },
 
         getBatch: (batchId) => {

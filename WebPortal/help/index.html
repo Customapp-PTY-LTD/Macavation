@@ -1130,7 +1130,7 @@
   <section id="modal-kernel-job-card" class="guide-section" data-guide-id="modal-kernel-job-card">
     <h2>Kernel Job Card (dialog)</h2>
 <p class="guide-lead">The job card for one batch: what came in, moisture, packing dates, cartons and kg per style, waste and the mass balance. Check it, press Save job card to keep a draft, and press Jobcard approved to put the cartons into stock on hand.</p>
-    <p class="guide-how">Open it from <strong>Kernel processing &rsaquo; Production</strong>: press <strong>Approve job card</strong> on a Ready for stock card, or choose <strong>Job card</strong> in the <strong>More</strong> menu (Board) or the row's <strong>Actions</strong> menu (Table). When you press <strong>Finish batch production</strong>, empty style lines are prefilled from the production days. The dialog is titled <strong>Production Job Card</strong>.</p>
+    <p class="guide-how">Open it from <strong>Kernel processing &rsaquo; Production</strong>: press <strong>Approve job card</strong> on a Ready for stock row, or choose <strong>Job card</strong> in the batch's <strong>More</strong> menu at the top of <strong>Packing</strong>. When you press <strong>Finish batch production</strong>, empty style lines are prefilled from the production days. The dialog is titled <strong>Production Job Card</strong>.</p>
 
     <h3 class="guide-subhead">Check and approve a job card</h3>
     <ol class="guide-page-steps">
@@ -1164,41 +1164,40 @@
   <section id="kernel-production-grid" class="guide-section" data-guide-id="kernel-production-grid">
     <h2>Production (module)</h2>
 <p class="guide-lead">Start production on a received batch, record each day's cracking, washing, sorting and packing, enter the lab result, approve the job card and release the batch to stock. Also how to fix a mistake: archive a batch, send it for a retest, reprocess it, or correct its details.</p>
-    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Production</strong> from the sidebar. A batch appears here once its delivery is released to production on Receiving. The <strong>Board</strong> has four columns, left to right: <strong>Ready to crack</strong>, <strong>In production</strong>, <strong>Awaiting lab results</strong> and <strong>Ready for stock</strong>. Press <strong>Table</strong> for a list instead.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Production</strong> from the sidebar. A batch appears here once its delivery is released to production on Receiving. The page works like MacView's: a strip of steps across the top, in the order a batch travels: <strong>Cracking</strong> &rsaquo; <strong>Washing</strong> &rsaquo; <strong>Sorting &amp; sizing</strong> &rsaquo; <strong>Packing</strong> &rsaquo; <strong>Reports</strong>. Press a step to show it; the number on each step is how many batches are waiting there. There is no board or table view any more. <strong>Reports</strong> shows MacView's paper production sheets, daily production summaries and completed job cards, as a cross-check only: nothing there adds to stock.</p>
     <figure class="guide-flow">
       <object data="./assets/kernel-batch-lifecycle.svg" type="image/svg+xml" width="880" height="200" aria-label="Kernel batch lifecycle"></object>
     </figure>
 
     <h3 class="guide-subhead">Move a batch through production</h3>
     <ol class="guide-page-steps">
-      <li>On a <strong>Ready to crack</strong> card press <strong>Start production</strong>. The Production dialog opens (see Production dialog). Once the batch has production entered, the same button reads <strong>Production</strong>.</li>
-      <li>When all production days are done, open <strong>Batch summary</strong> from <strong>More</strong> and press <strong>Finish batch production</strong>. The batch moves to <strong>Awaiting lab results</strong>.</li>
-      <li>Press <strong>End sample</strong>. After the sample goes to the lab, the card shows a line such as "Day 3 of 10 · due Fri 20 Nov" (red, with "days late", when the lab is overdue). Press <strong>Enter lab results</strong> when they come back.</li>
+      <li><strong>Cracking:</strong> open a drying silo and stop it when it is done. <strong>Washing</strong>, <strong>Sorting &amp; sizing</strong> and <strong>Packing:</strong> pick the shift date, fill in each batch's card and press <strong>Save</strong>. The Production dialog is still under <strong>More</strong> &rsaquo; <strong>Production stages</strong> on a packed batch at the top of <strong>Packing</strong>.</li>
+      <li>When all production days are done, go to <strong>Packing</strong>, open <strong>Batch summary</strong> from the batch's <strong>More</strong> menu and press <strong>Finish batch production</strong>. The batch moves to <strong>Awaiting lab results</strong>.</li>
+      <li>Press <strong>End sample</strong>. After the sample goes to the lab, the batch's row at the top of <strong>Packing</strong> (<strong>Packed, waiting for the lab</strong>) shows a line such as "Day 3 of 10 · due Fri 20 Nov" (red, with "days late", when the lab is overdue). Press <strong>Enter lab results</strong> when they come back.</li>
       <li>A batch moves to <strong>Ready for stock</strong> once its lab results are entered on the End sample as <strong>Passed</strong>. Press <strong>Approve job card</strong>, check the quantities, and press <strong>Jobcard approved</strong> in the job card.</li>
       <li>Press <strong>Release to stock</strong> and confirm. The stock on hand then matches the saved job card style quantities. The button only works when the job card is approved and the lab result is Passed; the grey button explains what is missing when you press it.</li>
     </ol>
 
     <h3 class="guide-subhead">Lab results that do not pass</h3>
     <ul class="guide-page-steps">
-      <li><strong>Failed a lab test:</strong> the card says "Failed a lab test" and shows <strong>Send for retest</strong>. The failed test goes back to Waiting and the day count starts again from today. Enter the retest result on the End sample.</li>
+      <li><strong>Failed a lab test:</strong> the row says "Failed a lab test" and shows <strong>Send for retest</strong>. The failed test goes back to Waiting and the day count starts again from today. Enter the retest result on the End sample.</li>
       <li><strong>Failed the retest:</strong> choose <strong>Reprocess and test again</strong> (the batch goes back into production with the same batch number and needs a new End sample and lab test; earlier results are kept) or <strong>Reject</strong>. Reject asks for a reason, and a rejected batch can never be released to stock.</li>
     </ul>
 
     <h3 class="guide-subhead">Fix a mistake</h3>
     <ul class="guide-page-steps">
-      <li><strong>Wrong supplier, weight or other batch detail:</strong> open <strong>More</strong> (Board) or the row's <strong>Actions</strong> menu (Table) and press <strong>Edit batch details</strong>.</li>
+      <li><strong>Wrong supplier, weight or other batch detail:</strong> at the top of <strong>Packing</strong> open the batch's <strong>More</strong> menu, or use <strong>Batch overview</strong>, and press <strong>Edit batch details</strong>.</li>
       <li><strong>Wrong production figures for a day:</strong> open the Production dialog and change that day. Changes save by themselves.</li>
-      <li><strong>Batch should not be here:</strong> in Table view press <strong>Archive batch</strong> in the row's Actions menu and confirm "Yes, archive". It leaves the production lists and can be restored from Stock &rarr; <strong>View archive</strong>.</li>
-      <li><strong>Batch moved too far on the Board:</strong> dragging only works forward. A batch cannot be dragged back, cannot jump from Ready to crack to Ready for stock, and cannot move to Ready for stock until its lab result is Passed.</li>
+      <li><strong>Batch should not be here:</strong> at the top of <strong>Packing</strong> press <strong>Archive batch</strong> in the batch's More menu and confirm "Yes, archive". It leaves the production lists and can be restored from Stock &rarr; <strong>View archive</strong>.</li>
       <li><strong>Released to stock by mistake:</strong> this screen cannot undo a release. The job card's own message points to <strong>Send back to production</strong> on Stock on Hand.</li>
     </ul>
 
     <h3 class="guide-subhead">Finding things</h3>
     <ul class="guide-page-steps">
-      <li><strong>Search</strong> by batch number, grower or status. <strong>Status</strong> narrows to one column. <strong>Approved job cards only</strong> shows release-ready batches with an approved job card. <strong>Clear</strong> resets all three.</li>
+      <li>The top of <strong>Packing</strong> lists packed batches in two groups: <strong>Packed, waiting for the lab</strong> and <strong>Lab passed, ready for stock</strong>. Press a batch number for its history. To find any batch, use <strong>Batch overview</strong>.</li>
       <li><strong>Production Calendar</strong> (the calendar button): days with saved production are highlighted. Press a day to see which batches were processed and whether cracking, washing, sorting or packing was done.</li>
       <li><strong>Sheet to finish</strong> (red button): silo runs for that batch reached the cracking log but no shell bags are entered on the cracking sheet yet. Press it to open the sheet.</li>
-      <li><strong>Export</strong> downloads the batch list with batch number, supplier, received date, best before date, weighed total and status. A tick in the Table menu shows that step is done.</li>
+      <li><strong>Export</strong> downloads the batch list with batch number, supplier, received date, best before date, weighed total and status. A tick in a batch's More menu shows that step is done.</li>
     </ul>
     <figure class="guide-shot">
       <img src="./assets/screenshots/kernel-production-grid.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
