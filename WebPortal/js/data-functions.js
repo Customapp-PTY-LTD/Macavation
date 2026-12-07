@@ -2442,6 +2442,24 @@ var _dataFunctions = function () {
             }
         },
 
+        /**
+         * Everything the Home dashboard (the MacView dashboard) needs, in one read: intake, daily
+         * cracking and packing, last year's months, targets, kernel and oil sales (rand only for
+         * roles that may see prices), oil raws, oil pressing, packing and the kernel stock count.
+         * Migration 20261207120000. Returns null when the read fails (the page says so).
+         */
+        getMacviewDashboardData: async function (token = null) {
+            try {
+                var raw = this._kpUnwrap(await this.callFunction('get_macview_dashboard_data', {}, token, { useCache: false }));
+                if (raw && raw.get_macview_dashboard_data) raw = raw.get_macview_dashboard_data;
+                if (Array.isArray(raw) && raw[0]) raw = raw[0].get_macview_dashboard_data || raw[0];
+                return raw && raw.success ? raw : null;
+            } catch (e) {
+                console.warn('[Dashboard] get_macview_dashboard_data failed. Apply migration 20261207120000_macview_dashboard_data.sql if needed.', e.message);
+                return null;
+            }
+        },
+
         /** Kernel SOH vs forecast demand runway summary. */
         getKernelRunwaySummary: async function (token = null) {
             try {
