@@ -434,6 +434,11 @@ var _stockManagementGrid = function () {
                 // "All lines" (and the On lab hold tile's "release" link) open the batch x style grid pop-up.
                 $('#kernelAllLinesBtn').off('click.ksLayout').on('click.ksLayout', function () { scope.openKernelAllLines(); });
                 $('#fgTiles').off('click.fg').on('click.fg', '.js-fg-open-lines', function (e) { e.preventDefault(); scope.openKernelAllLines(); });
+                // Shell is not in the menu (as in MacView): its bags and sales open from the Nut in Shell tile.
+                $('#fgTiles').off('click.fgshell').on('click.fgshell', '.js-fg-open-shell', function (e) {
+                    e.preventDefault();
+                    if (typeof _appRouter !== 'undefined' && _appRouter.routeTo) _appRouter.routeTo('shell', true);
+                });
                 $('#kernelAllLinesModal').off('hidden.bs.modal.fg').on('hidden.bs.modal.fg', function () {
                     if (scope.kernelAdjustMode) scope.setKernelAdjustMode(false);
                 });
@@ -845,6 +850,7 @@ var _stockManagementGrid = function () {
             scope.loadKernelCountFlags();
             scope.loadKernelTransferDiffs();
             scope.loadKernelPositiveRelease();
+            scope.loadFgShell();
             return df.getKernelBatches(null, forceRefresh, { status: 'complete' }).then(function (all) {
                 all = (all || []).filter(function (b) {
                     var st = b && b.status != null ? String(b.status).trim() : '';
@@ -1833,6 +1839,13 @@ var _stockManagementGrid = function () {
                 escapeHtml(fmtC(T.soonLines) + ' batch lines') + (T.expKg ? ' · <b class="down">' + escapeHtml(fkg(T.expKg) + ' expired') + '</b>' : ''));
             h += tile('Next to expire', T.next ? escapeHtml(fdate(T.next.bestBefore)) : dash,
                 T.next ? escapeHtml(scope.fgStyleName(T.nextStyle) + ' · ' + macBatchNo.format(T.next.batch) + ' · ' + fmtC(T.next.ctn) + ' cartons') : '');
+            // Nut in Shell (MacView: "Nut in Shell on hand" tile; shell bags and shell sales open from it).
+            var nisAll = scope.fgShell || [];
+            var nisBags = nisAll.reduce(function (a, o) { return a + o.bags; }, 0), nisKg = nisAll.reduce(function (a, o) { return a + o.kg; }, 0);
+            if (nisAll.length) {
+                h += tile('Nut in Shell on hand', escapeHtml(fkg(nisKg)),
+                    escapeHtml(fmtC(nisBags) + ' bags · shell yard · sold as ZRNMNIS') + ' · <a href="#" class="js-fg-open-shell">bags &amp; sales</a>');
+            }
             // Positive release = MacView's "On lab hold" tile: only while packed kernel is at the lab.
             var prList = scope.kernelPositiveReleaseBatches();
             if (prList.length) {
@@ -1870,10 +1883,18 @@ var _stockManagementGrid = function () {
                     '<td class="fg-mix">' + bar(g.bands, g.kg) + '</td><td>' + (g.next ? escapeHtml(fdate(g.next.bestBefore)) : dash) + '</td></tr>';
             });
             var sCols = showValue ? 8 : 6;
-            if (!onHand.length) sh += '<tr><td colspan="' + sCols + '" class="fg-empty">No kernel stock on hand.</td></tr>';
+            if (nisAll.length) {
+                var nOn = V.style === 'ZRNMNIS';
+                sh += '<tr class="fg-srow' + (nOn ? ' on' : '') + '" data-fg-style="ZRNMNIS" tabindex="0" role="button" aria-pressed="' + (nOn ? 'true' : 'false') + '">' +
+                    '<td><b>Nut in Shell (Crush)</b> <span class="fg-muted fg-nis-code">ZRNMNIS · shell yard</span></td><td class="num">' + escapeHtml(fmtC(nisAll.length)) + '</td>' +
+                    '<td class="num">' + escapeHtml(fmtC(nisBags)) + ' <span class="fg-muted fg-nis-code">bags</span></td><td class="num">' + escapeHtml(_common.formatKg(nisKg)) + '</td>' +
+                    (showValue ? '<td class="num">' + dash + '</td><td class="num">' + dash + '</td>' : '') +
+                    '<td class="fg-muted">no best-before</td><td>' + dash + '</td></tr>';
+            }
+            if (!onHand.length && !nisAll.length) sh += '<tr><td colspan="' + sCols + '" class="fg-empty">No kernel stock on hand.</td></tr>';
             sh += '</tbody>';
             if (onHand.length) {
-                sh += '<tfoot><tr><td>Total</td><td class="num">' + escapeHtml(fmtC(T.lines)) + '</td><td class="num">' + escapeHtml(fmtC(T.ctn)) + '</td>' +
+                sh += '<tfoot><tr><td>Total kernel <span class="fg-muted fg-nis-code">(excl. nut in shell)</span></td><td class="num">' + escapeHtml(fmtC(T.lines)) + '</td><td class="num">' + escapeHtml(fmtC(T.ctn)) + '</td>' +
                     '<td class="num">' + escapeHtml(_common.formatKg(T.kg)) + '</td>' +
                     (showValue ? '<td></td><td class="num">' + (T.value ? escapeHtml(rand(T.value)) : '') + '</td>' : '') +
                     '<td class="fg-mix">' + bar(T.bands, T.kg) + '</td><td>' + (T.next ? escapeHtml(fdate(T.next.bestBefore)) : '') + '</td></tr></tfoot>';
@@ -1881,9 +1902,10 @@ var _stockManagementGrid = function () {
             $('#fgStyleTable').html(sh);
 
             // ---- Stock by batch, grouped by style ----
-            if (V.style && !built.groups.some(function (g) { return g.style === V.style; })) V.style = '';
+            if (V.style && V.style !== 'ZRNMNIS' && !built.groups.some(function (g) { return g.style === V.style; })) V.style = '';
+            if (V.style === 'ZRNMNIS' && !nisAll.length) V.style = '';
             $('#fgBatchSub').html(V.style
-                ? escapeHtml(scope.fgStyleName(V.style) + ' only') + ' · <a href="#" class="js-fg-all-styles">show all styles</a>'
+                ? escapeHtml((V.style === 'ZRNMNIS' ? 'Nut in Shell (Crush)' : scope.fgStyleName(V.style)) + ' only') + ' · <a href="#" class="js-fg-all-styles">show all styles</a>'
                 : 'Grouped by style · oldest best-before first');
             var q = V.q;
             var cols = 9 + (showValue ? 1 : 0);
@@ -1930,6 +1952,27 @@ var _stockManagementGrid = function () {
                         '<td>' + (r.kid && !r.sold ? '<button type="button" class="btn btn-sm btn-outline-secondary fg-edit edit-kernel-batch-btn" data-kernel-id="' + escapeHtml(r.kid) + '">Edit</button>' : '') + '</td></tr>';
                 });
             });
+            // Nut in Shell batches (MacView: their own group after the kernel styles, bags instead of cartons).
+            if (!V.style || V.style === 'ZRNMNIS') {
+                var supOf = {};
+                built.groups.forEach(function (g) { g.rows.forEach(function (r) { if (r.kid && r.supplier) supOf[r.kid] = r.supplier; }); });
+                var nis = nisAll.filter(function (o) { return !q || macBatchNo.matches(o.batch, q) || String(supOf[o.kid] || '').toLowerCase().indexOf(q.toLowerCase()) !== -1 || 'nut in shell zrnmnis'.indexOf(q.toLowerCase()) !== -1; });
+                if (nis.length) {
+                    if (!first) bh += '<tr class="fg-gap"><td class="fg-gap-td" colspan="' + cols + '"></td></tr>';
+                    first = false;
+                    bh += '<tr class="fg-day"><td colspan="6">' + escapeHtml('Nut in Shell (Crush) · ' + nis.length + ' batch' + (nis.length === 1 ? '' : 'es')) + '</td>' +
+                        '<td class="num">' + escapeHtml(fmtC(nis.reduce(function (a, o) { return a + o.bags; }, 0))) + ' bags</td>' +
+                        '<td class="num">' + escapeHtml(_common.formatKg(nis.reduce(function (a, o) { return a + o.kg; }, 0))) + '</td>' +
+                        (showValue ? '<td></td>' : '') + '<td></td></tr>';
+                    nis.forEach(function (o) {
+                        shown++;
+                        bh += '<tr><td><span class="fg-code">' + escapeHtml(macBatchNo.format(o.batch)) + '</span></td><td>' + escapeHtml(supOf[o.kid] || dash) + '</td>' +
+                            '<td class="fg-muted">' + dash + '</td><td class="fg-muted">no best-before</td><td class="num">' + dash + '</td><td class="num">' + dash + '</td>' +
+                            '<td class="num"><b>' + escapeHtml(fmtC(o.bags)) + '</b> <span class="fg-muted fg-nis-code">bags</span></td><td class="num">' + escapeHtml(_common.formatKg(o.kg)) + '</td>' +
+                            (showValue ? '<td class="num">' + dash + '</td>' : '') + '<td></td></tr>';
+                    });
+                }
+            }
             if (!shown) bh += '<tr><td colspan="' + cols + '" class="fg-empty">Nothing matches.</td></tr>';
             bh += '</tbody>';
             $('#fgBatchTable').html(bh);
@@ -1979,6 +2022,32 @@ var _stockManagementGrid = function () {
                 scope.kernelStockPrices = r && r.sees_prices ? r : null;
                 if (scope.kernelFinishedBatches) scope.renderKernelStockByStyle();
             }).catch(function () { scope.kernelStockPrices = null; });
+        },
+
+        /**
+         * Shell on Finished goods, as in MacView (its Shell page was folded into Finished goods: shell from washing
+         * is kept here as Nut in Shell, ZRNMNIS, counted in bags). Bags on hand per batch from get_shell_overview;
+         * failure or no access leaves fgShell null and nothing renders.
+         */
+        loadFgShell: function () {
+            var scope = _stockManagementGrid;
+            if (typeof dataFunctions === 'undefined' || !dataFunctions || typeof dataFunctions.getShellOverview !== 'function') return Promise.resolve();
+            return dataFunctions.getShellOverview().then(function (d) {
+                var by = {};
+                ((d && d.batches) || []).forEach(function (x) {
+                    if (x.gone || !(Number(x.left) > 0)) return;
+                    var k = String(x.kernel_id || x.batch || '');
+                    var o = by[k] = by[k] || { kid: x.kernel_id || null, batch: x.batch || '', bags: 0, kg: 0, day: x.day || '' };
+                    o.bags += Number(x.left) || 0;
+                    o.kg += Number(x.left_kg) || 0;
+                    if (x.day && (!o.day || x.day < o.day)) o.day = x.day;
+                });
+                scope.fgShell = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return String(a.day).localeCompare(String(b.day)); });
+                try { scope.renderFinishedGoods(); } catch (e) { console.warn('[Stock Management] finished goods view failed:', e && e.message); }
+            }).catch(function (e) {
+                console.warn('[Stock Management] shell overview unavailable:', e && e.message);
+                scope.fgShell = null;
+            });
         },
 
         /** Positive release (packed kernel still at the lab). Failure or missing RPC leaves kernelPositiveRelease null and nothing new renders. */
