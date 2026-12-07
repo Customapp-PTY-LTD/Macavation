@@ -127,6 +127,21 @@
     --mac-nut-light: #E9CFA0;
     --mac-nut-mid: #B88A4E;
     --mac-nut-dark: #7A5228;
+    /* Dashboard graphs (the MacView dashboard palette, 7 Dec 2026) */
+    --mac-mv-1: #5FB872;
+    --mac-mv-2: #6FB3D9;
+    --mac-mv-3: #D9C07A;
+    --mac-mv-4: #E8A04B;
+    --mac-mv-5: #8C6A4F;
+    --mac-mv-6: #B07CC6;
+    --mac-mv-7: #6B8FB3;
+    --mac-mv-8: #A8998A;
+    --mac-mv-ty: #2F8F5B;
+    --mac-mv-ly: #A8998A;
+    --mac-mv-target: #9A9288;
+    --mac-mv-oil: #C99A2E;
+    --mac-mv-up: #5FB872;
+    --mac-mv-down: #E5484D;
     /* MacView calendar (company calendar + activity calendars) */
     --mac-cal-holiday: #E5484D;
     --mac-cal-shutdown: #6E6469;
