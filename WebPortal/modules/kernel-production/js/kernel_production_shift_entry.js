@@ -33,6 +33,8 @@ var _kpShiftEntry = (function () {
         packRows: null,    // get_packing_log rows for the period
         budget: null,
         loading: false,
+        loaded: false,
+        active: 'wash',    // the step on screen (wash / sort / pack)
         saving: false,
         token: 0
     };
@@ -166,6 +168,7 @@ var _kpShiftEntry = (function () {
             state.rows = (rows || []).filter(Boolean);
             snapshot();
             state.loading = false;
+            state.loaded = true;
             render();
         }).catch(function (e) {
             state.loading = false;
@@ -192,13 +195,20 @@ var _kpShiftEntry = (function () {
         var seg = PERIODS.map(function (p) { return '<button type="button" class="' + (p[0] === state.period ? 'on' : '') + '" data-kps-period="' + p[0] + '">' + esc(p[1]) + '</button>'; }).join('');
         var bar = '<div class="kps-pbar"><div><span class="kps-pchip">' + esc(r.label) + '</span> <span class="kps-muted">' + esc(fdate(r.from)) + (r.from !== r.to ? ' – ' + esc(fdate(r.to)) : '') + '</span></div>' +
             '<div class="kps-seg" role="group" aria-label="Period">' + seg + '</div></div>';
-        var rail = '<nav class="kps-jump" aria-label="Jump to">' +
-            '<button type="button" data-kps-crack="1"><b>Crack</b><span>Cracking (Silos page)</span></button>' +
-            ['wash', 'sort', 'pack'].map(function (k) { return '<button type="button" data-kps-jump="' + k + '"><b>' + STEPS[k].short + '</b><span>' + esc(STEPS[k].label) + '</span></button>'; }).join('') +
-            '<button type="button" class="top" data-kps-jump="top" title="Back to the top"><b>↑</b></button></nav>';
-        $root.html('<div class="kps-wrap">' + rail + '<div class="kps-main">' + bar +
-            '<section class="card kps-card" id="kpsWash"></section><section class="card kps-card" id="kpsSort"></section><section class="card kps-card" id="kpsPack"></section></div></div>');
+        // One step on screen at a time (the Production step strip picks it); all three stay in the page so
+        // unsaved figures survive a switch to another step and back.
+        $root.html('<div class="kps-main">' + bar +
+            '<section class="card kps-card" id="kpsWash"></section><section class="card kps-card" id="kpsSort"></section><section class="card kps-card" id="kpsPack"></section></div>');
         renderStep('wash'); renderStep('sort'); renderStep('pack');
+        applyActive();
+        var grid = typeof _kernelProductionGrid !== 'undefined' ? _kernelProductionGrid : null;
+        if (grid && grid.renderStepBar && !state.loading) grid.renderStepBar();
+    }
+
+    function applyActive() {
+        ['wash', 'sort', 'pack'].forEach(function (k) {
+            $('#' + { wash: 'kpsWash', sort: 'kpsSort', pack: 'kpsPack' }[k]).toggle(k === state.active);
+        });
     }
 
     function secHead(step, sub) {
@@ -688,29 +698,27 @@ var _kpShiftEntry = (function () {
                 if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
         });
-        $(document).on('click.kps', '#kpShiftEntry [data-kps-jump]', function () {
-            var k = this.getAttribute('data-kps-jump');
-            var el = k === 'top' ? document.getElementById('kpShiftEntry') : document.getElementById({ wash: 'kpsWash', sort: 'kpsSort', pack: 'kpsPack' }[k]);
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-        $(document).on('click.kps', '#kpShiftEntry [data-kps-crack]', function () {
-            // Cracking is captured on the Silos page (silo runs, cracking log); open it through its menu link.
-            var link = document.querySelector('[route="silo-allocation-grid"]');
-            if (link) link.click();
-        });
     }
 
     return {
-        /** Called by _kernelProductionGrid.toggleView('shift'). */
-        show: function () {
+        /** Called by _kernelProductionGrid.setStep('wash' | 'sort' | 'pack'). Loads once per visit to the page. */
+        show: function (step) {
             if (!window.KernelShiftMaths || !window.MacTargetChart) {
-                $('#kpShiftEntry').html('<div class="mac-empty-state">Shift entry needs a page refresh to load. Please refresh the page.</div>');
+                $('#kpShiftEntry').html('<div class="mac-empty-state">This step needs a page refresh to load. Please refresh the page.</div>');
                 return;
             }
+            if (STEPS[step]) state.active = step;
+            // The module HTML is re-injected on every visit, so an empty root means a fresh page: load again.
+            if (state.loaded && $('#kpsWash').length) { applyActive(); return; }
             var t = todayIso();
             ['wash', 'sort', 'pack'].forEach(function (s) { if (!state.dates[s]) state.dates[s] = t; });
             bind();
             load();
+        },
+        /** Batches waiting at each step on its shift date, for the step strip. Empty until loaded. */
+        counts: function () {
+            if (!state.loaded) return {};
+            return { wash: captureRows('wash').length, sort: captureRows('sort').length, pack: captureRows('pack').length };
         },
         _state: state,
         _buildEntry: buildEntry

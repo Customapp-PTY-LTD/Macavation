@@ -2435,10 +2435,9 @@ var _modal_production_stages = (function () {
                 scope.clearProductionStagesDraft(batchId);
                 scope.loadUnfinishedSheetDays(batchId);
                 if (typeof _kernelProductionGrid !== 'undefined' && _kernelProductionGrid.loadUnfinishedSheets) {
-                    // Board flags follow the save (re-render only; the batches themselves are unchanged).
+                    // "Sheet to finish" flags follow the save (re-render only; the batches themselves are unchanged).
                     Promise.resolve(_kernelProductionGrid.loadUnfinishedSheets()).then(function () {
-                        if (_kernelProductionGrid.currentView === 'kanban') _kernelProductionGrid.renderKanban();
-                        else _kernelProductionGrid.renderBatches();
+                        if (_kernelProductionGrid.step === 'pack' && _kernelProductionGrid.renderLab) _kernelProductionGrid.renderLab();
                     }).catch(function () { /* non-blocking */ });
                 }
                 // Shell stock: call whenever a Total Shell Waste value exists (0 included; the DB adjusts by difference per batch + production day).

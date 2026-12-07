@@ -10,7 +10,7 @@ import { navigateToModule } from '../helpers/navigation.helper';
 
 const KERNEL_MODULES: { route: string; name: string; contentSelector: string }[] = [
   { route: 'grower-intake-grid', name: 'Receiving', contentSelector: '.module-content, #growerIntakeGrid' },
-  { route: 'kernel-production-grid', name: 'Production', contentSelector: '#kpKanbanBoard, #kpTableCard, .module-content' },
+  { route: 'kernel-production-grid', name: 'Production', contentSelector: '#kpStepBar, .module-content' },
   { route: 'stock-management-kernel', name: 'Stock on Hand', contentSelector: '#kernelBatchJourneyCard, #stockManagementTitle, .module-content' },
   { route: 'kernel-dispatch-grid', name: 'Dispatch and Sales', contentSelector: '#kdKanbanBoard, #kdTableCards, .module-content' },
 ];

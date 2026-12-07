@@ -9,7 +9,7 @@
  * The only part of the old dashboard kept is the raw material runway forecast, which now sits on
  * the Procurement tab (js/runway_forecast.js).
  *
- * Data: one read, get_macview_dashboard_data (migration 20261207120000), returns the rows already
+ * Data: one read, get_macview_dashboard_data (migrations 20261207120000 and 20261207170000), returns the rows already
  * shaped like MacView's own collections; the sums below are MacView's own, ported.
  *
  * Security: every database value reaches the page through esc() (text and attributes) or
@@ -84,7 +84,25 @@ var _dashboard = function () {
     const normSup = n => { n = String(n || '–').trim(); return /golden/i.test(n) && /mc\s?nut/i.test(n) ? 'Golden Macadamias Processing + Mcnut' : /^golden/i.test(n) ? 'Golden Macadamias Processing' : n; };
     const procRows = () => arr('oil_raws').filter(r => r.date).map(r => ({ date: r.date, supplier: normSup(r.supplier), cracker: num(r.cracker), kdust: num(r.kdust), fgk: num(r.fgk), crude: num(r.crude) }));
     const procTot = r => PROC_T.reduce((q, t) => q + r[t[0]], 0);
-    const pkKg = p => Object.values(p.styles || {}).reduce((q, n) => q + num(n), 0) * (num(p.cartonKg) || CTN_KG) + num(p.butterKg);
+    /* MacView's own settings (budgets, carton weight, oil working days), from the archive. Null on a database without it. */
+    const ST = () => (D && D.mv_settings) || null;
+    const ctnKg = () => num((ST() || {}).cartonKg) || CTN_KG;
+    const pkCtn = p => Object.values(p.styles || {}).reduce((q, n) => q + num(n), 0);
+    const pkKg = p => Math.round(pkCtn(p) * (num(p.cartonKg) || ctnKg()) * 100) / 100;
+    const bnKey = b => String(b || '').replace(/^BN\s*/i, '').split('.').map(x => /^\d+$/.test(x.trim()) ? String(+x) : x.trim()).join('.');
+
+    /** Cracked kg by day, as MacView counts it: the cracking log, then the daily summary on days the log does not cover. */
+    function crackRows() {
+        const log = arr('cracking').filter(x => x.end || x.start), have = new Set(log.filter(x => x.end).map(x => String(x.end).slice(0, 10)));
+        return log.map(x => ({ date: String(x.end || x.start).slice(0, 10), kg: num(x.crackedKg) }))
+            .concat(arr('dailyprod').filter(x => x.date && num(x.cracked) > 0 && !have.has(x.date)).map(x => ({ date: x.date, kg: num(x.cracked) })));
+    }
+    /** Packed kg by day, as MacView counts it: the packing log, then the daily summary on days the log does not cover. */
+    function packRows() {
+        const log = arr('packing').filter(p => p.date), have = new Set(log.map(p => p.date));
+        return log.map(p => ({ date: p.date, kg: pkKg(p), ctn: pkCtn(p) }))
+            .concat(arr('dailyprod').filter(x => x.date && num(x.packed) > 0 && !have.has(x.date)).map(x => ({ date: x.date, kg: num(x.packed), ctn: Math.round(num(x.packed) / CTN_KG * 10) / 10 })));
+    }
 
     /** Monthly target for a metric, pro-rated by calendar days over [a, b]. */
     function tgtFor(metric, a, b) {
@@ -99,28 +117,80 @@ var _dashboard = function () {
     }
     const tgtMonth = (metric, m) => { const x = arr('targets').find(t => t.metric === metric && t.month === m); return x ? num(x.value) : null; };
 
-    /** Kernel in stock by style: the last count, plus packing since it, less kernel sales since it. */
+    /* ---- MacView's working-day calendar: SA public holidays, then shutdowns / extra working days ---- */
+    const easter = y => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = (h + l - 7 * m + 114) % 31 + 1; return y + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0'); };
+    const HOL_CACHE = {};
+    function saHolidays(y) {
+        if (HOL_CACHE[y]) return HOL_CACHE[y];
+        const e = easter(y), out = {};
+        out[addDays(e, -2)] = 1; out[addDays(e, 1)] = 1;
+        ['01-01', '03-21', '04-27', '05-01', '06-16', '08-09', '09-24', '12-16', '12-25', '12-26'].forEach(md => { const d = y + '-' + md; out[d] = 1; if (new Date(d + 'T00:00:00Z').getUTCDay() === 0) { let m = addDays(d, 1); while (out[m]) m = addDays(m, 1); out[m] = 1; } });
+        return (HOL_CACHE[y] = out);
+    }
+    const CAL_W = { shutdown: 'off', holiday: 'off', working: 'on', half: 'half', event: 'none' };
+    const calW = k => { const c = ((ST() || {}).calCats || []).find(x => x && x.k === k); return c ? c.w : (CAL_W[k] || 'none'); };
+    function calOccs(e, from, to) {
+        const len = e.endDate && e.endDate > e.date ? dDiff(e.date, e.endDate) : 0, rep = e.repeat || 'none', out = [], lim = e.until && e.until < to ? e.until : to;
+        const add = s => { const en = addDays(s, len); if (s >= e.date && s <= lim && en >= from && s <= to && !(e.skip || []).includes(s)) out.push(s); };
+        if (rep === 'none') add(e.date);
+        else if (rep === 'weekly' || rep === 'fortnight') { const sp = rep === 'weekly' ? 7 : 14; let k = Math.max(0, Math.floor((dDiff(e.date, from) - len) / sp)); for (let n = 0; n < 400; n++, k++) { const s = addDays(e.date, k * sp); if (s > lim) break; add(s); } }
+        else if (rep === 'monthly' || rep === 'yearly') { const sp = rep === 'yearly' ? 12 : 1; for (let k = 0; k < 600; k++) { const s = addMonths(e.date, k * sp); if (s > lim) break; add(s); } }
+        else if (rep === 'lastfri') { for (let m = from.slice(0, 7) + '-01'; m <= to; m = addMonths(m, 1)) { let d = addDays(addMonths(m, 1), -1); while (new Date(d + 'T00:00:00Z').getUTCDay() !== 5) d = addDays(d, -1); add(d); } }
+        return out;
+    }
+    function dayWork(d, line) {
+        const ws = arr('calendar').filter(e => e.date && (!e.scope || e.scope === 'all' || e.scope === line) && calOccs(e, d, d).length).map(e => calW(e.kind));
+        const w = new Date(d + 'T00:00:00Z').getUTCDay(); let v = w > 0 && w < 6 ? 1 : 0;
+        if (saHolidays(+d.slice(0, 4))[d]) v = 0; if (ws.includes('off')) v = 0; if (ws.includes('on')) v = 1; if (ws.includes('half')) v = 0.5;
+        return v;
+    }
+    const oilDayWork = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(), n = num(((ST() || {}).oilUse || {}).days) || 4; return w >= 1 && w <= n ? dayWork(d, 'oil') : 0; };
+    const OIL_MW = {};
+    const oilMonthWork = ms => { if (!(ms in OIL_MW)) { let n = 0; for (let y = ms, me = mEnd(ms); y <= me; y = addDays(y, 1)) n += oilDayWork(y); OIL_MW[ms] = n; } return OIL_MW[ms]; };
+    /** MacView's oil target over [a, b]: each month's budget spread over its oil working days. */
+    function oilBud(k, a, b) {
+        const mo = Object.assign({ crude: 60000, food: 10000 }, (ST() || {}).oilMonth || {}), m = num(mo[k]);
+        if (!m) return 0;
+        let t = 0;
+        for (let x = a; x <= b; x = addDays(x, 1)) { if (!oilDayWork(x)) continue; const n = oilMonthWork(x.slice(0, 8) + '01'); t += n ? m / n : 0; }
+        return Math.round(t * 100) / 100;
+    }
+    /** Oil pressed target: MacView's budget when its settings are loaded, otherwise Macavation's monthly targets. */
+    const oilTarget = (a, b) => ST() ? oilBud('crude', a, b) + oilBud('food', a, b) : tgtFor('oil_produced_kg', a, b);
+    /** Monthly targets for the year-on-year lines, as MacView sets them (its budgets), or Macavation's when they are not loaded. */
+    function monthTargets(m) {
+        const s = ST();
+        if (!s) return { tB: tgtMonth('nis_procured_kg', m), tC: tgtMonth('kernel_nis_cracking_kg', m), tP: tgtMonth('kernel_sk_packing_kg', m), oilT: tgtMonth('oil_produced_kg', m) || 0 };
+        const wk = num((s.wkBudget || {}).nisCrack) || (num(s.crackTarget) || 5000) * 5;
+        return { tB: num(s.nisBuyMonth) || null, tC: wk * 4 || null, tP: num(s.packMonth) || null, oilT: oilTarget(m + '-01', mEnd(m + '-01')) };
+    }
+
+    /**
+     * Kernel in stock, as MacView works it out: each counted batch line, less kernel sales since the count
+     * (oldest best-before first), at a flat carton weight. Packing after the count only adds stock once the
+     * batch's lab results are cleared; MacView holds every batch packed from 24 Nov 2026 on lab hold and has
+     * no cleared results, so that packing is not stock yet.
+     */
+    const LAB_HOLD_FROM = '2026-11-24';
     function ksLines() {
-        const lines = {};
-        let at = '';
-        arr('kstock').forEach(x => {
-            const c = x.code; if (!c) return;
-            const l = lines[c] || (lines[c] = { code: c, cartons: 0, kg: 0 });
-            l.cartons += num(x.cartons); l.kg += num(x.kg);
-            if (x.asAt && x.asAt > at) at = x.asAt;
-        });
-        if (!at) return [];
-        const perCtn = c => { const l = lines[c]; return l && l.cartons ? l.kg / l.cartons : CTN_KG; };
-        arr('packing').filter(p => p.date > at).forEach(p => Object.entries(p.styles || {}).forEach(([s, n]) => {
+        const ck = ctnKg(), cnt = arr('kstock').filter(x => x.code);
+        if (!cnt.length) return [];
+        const gAt = cnt.reduce((a, x) => x.asAt > a ? x.asAt : a, '');
+        const lines = cnt.map(x => ({ code: x.code, batch: x.batch, asAt: x.asAt, bestBefore: x.bestBefore, open: num(x.cartons), plus: 0, minus: 0 }));
+        arr('packing').forEach(p => Object.entries(p.styles || {}).forEach(([s, n]) => {
             const c = PK2CODE[s]; if (!c || !num(n)) return;
-            const k = perCtn(c), l = lines[c] || (lines[c] = { code: c, cartons: 0, kg: 0 });
-            l.cartons += num(n); l.kg += num(n) * k;
+            let l = lines.find(x => x.code === c && bnKey(x.batch) === bnKey(p.batch));
+            const at = l ? (l.asAt || gAt) : gAt;
+            if (!at || p.date <= at || p.date >= LAB_HOLD_FROM) return;
+            if (!l) { l = { code: c, batch: p.batch, asAt: null, bestBefore: addMonths(p.date, 24), open: 0, plus: 0, minus: 0 }; lines.push(l); }
+            l.plus += num(n);
         }));
-        SALES('Kernel').filter(x => x.date > at && lines[x.code]).forEach(x => {
-            const l = lines[x.code], k = perCtn(x.code), ct = num(x.cartons) || num(x.kg) / k;
-            l.cartons -= ct; l.kg -= ct * k;
+        SALES('Kernel').filter(x => gAt && x.date > gAt).sort((a, b) => a.date.localeCompare(b.date)).forEach(x => {
+            let need = num(x.cartons) || Math.round(num(x.kg) / ck);
+            const pool = lines.filter(l => l.code === x.code && (!l.asAt || x.date > l.asAt)).sort((a, b) => (a.bestBefore || '').localeCompare(b.bestBefore || ''));
+            for (const l of pool) { if (need <= 0) break; const av = l.open + l.plus - l.minus; if (av <= 0) continue; const t = Math.min(av, need); l.minus += t; need -= t; }
         });
-        return Object.values(lines).map(l => ({ code: l.code, cartons: Math.max(0, Math.round(l.cartons)), kg: Math.max(0, l.kg) }));
+        return lines.map(l => { const c = l.open + l.plus - l.minus; return { code: l.code, cartons: c, kg: c * ck }; });
     }
 
     /* ---------------------------------------------------------------- period */
@@ -195,9 +265,8 @@ var _dashboard = function () {
     function stats(from, to) {
         const inR = x => x && x >= from && x <= to;
         const rec = arr('receipts').filter(r => inR(r.date));
-        const dp = arr('dailyprod').filter(r => inR(r.date));
-        const pk = arr('packing').filter(p => inR(p.date));
-        const nisKg = sum(dp, 'cracked'), packedKg = sum(dp, 'packed');
+        const dp = crackRows().filter(r => inR(r.date)), pk = packRows().filter(r => inR(r.date));
+        const nisKg = sum(dp, 'kg'), packedKg = sum(pk, 'kg');
         const ks = ksLines().filter(x => x.cartons > 0);
         return {
             from, to, rec, dp,
@@ -205,8 +274,8 @@ var _dashboard = function () {
             avgSKR: wavg(rec, 'skr'), avgUSK: wavg(rec, 'uskr'), avgMoist: wavg(rec, 'moisture'),
             sampled: rec.filter(r => has(r.skr) && num(r.skr) > 0).length,
             nisKg, packedKg, recovery: nisKg ? packedKg / nisKg * 100 : null,
-            crackDays: dp.filter(r => num(r.cracked) > 0).length,
-            packedUnits: pk.length ? pk.reduce((q, p) => q + Object.values(p.styles || {}).reduce((a, n) => a + num(n), 0), 0) : Math.round(packedKg / CTN_KG),
+            crackDays: new Set(dp.filter(r => r.kg > 0).map(r => r.date)).size,
+            packedUnits: Math.round(sum(pk, 'ctn')),
             stockKg: sum(ks, 'kg'), stockUnits: sum(ks, 'cartons')
         };
     }
@@ -270,22 +339,24 @@ var _dashboard = function () {
         return ms;
     }
     function homeData(ms) {
-        const hist = {}; arr('fyhist').forEach(h => { hist[h.month] = h; });
+        const hist = {}; arr('fyhist').forEach(h => { hist[h.month] = Object.assign({}, h); });
+        arr('fyhist_rec').forEach(h => { if (h.month) hist[h.month] = Object.assign(hist[h.month] || { month: h.month }, { recNis: h.recNis, recSkr: h.recSkr }); });
         const rc = arr('receipts').filter(r => r.date), rcN = by2(rc, r => r.date, r => num(r.net));
         const rs = rc.filter(r => num(r.skr) > 0 && num(r.net) > 0), rcS = by2(rs, r => r.date, r => num(r.net) * num(r.skr) / 100), rcW = by2(rs, r => r.date, r => num(r.net));
-        const ck = by2(arr('dailyprod'), r => r.date, r => num(r.cracked)), pk = by2(arr('dailyprod'), r => r.date, r => num(r.packed));
+        const ck = by2(crackRows(), r => r.date, r => r.kg), pk = by2(packRows(), r => r.date, r => r.kg);
         const oil = by2(OILP(), r => r.date, r => (num(r.crudeL) + num(r.foodL)) * OIL_DENS), pr = by2(procRows(), r => r.date, procTot);
         const prev = m => (+m.slice(0, 4) - 1) + m.slice(4), cm = today().slice(0, 7);
         return ms.map(m => {
-            const h = hist[prev(m)], hv = k => h && has(h[k]) ? num(h[k]) : null, lc = hv('cracked');
+            // as MacView: a month in last year's history counts a missing figure as 0
+            const h = hist[prev(m)], hv = k => h ? num(h[k]) : null, lc = hv('cracked'), T = monthTargets(m);
             return {
                 m, p: prev(m), cur: m >= cm,
                 bought: [hv('nis'), rcN[m] || 0], cracked: [lc, ck[m] || 0], packed: [hv('sk'), pk[m] || 0],
-                ratio: [lc && hv('sk') != null ? hv('sk') / lc * 100 : null, ck[m] ? (pk[m] || 0) / ck[m] * 100 : null],
-                comp: { ratio: [lc && hv('sk') != null ? [hv('sk'), lc] : null, [pk[m] || 0, ck[m] || 0]], skr: [null, [rcS[m] || 0, rcW[m] || 0]] },
-                skr: [null, rcW[m] ? rcS[m] / rcW[m] * 100 : null],
-                tB: tgtMonth('nis_procured_kg', m), tC: tgtMonth('kernel_nis_cracking_kg', m), tP: tgtMonth('kernel_sk_packing_kg', m),
-                oil: oil[m] || 0, oilL: oil[prev(m)] || null, oilT: tgtMonth('oil_produced_kg', m) || 0, proc: pr[m] || 0
+                ratio: [lc ? hv('sk') / lc * 100 : null, ck[m] ? (pk[m] || 0) / ck[m] * 100 : null],
+                comp: { ratio: [h ? [hv('sk'), lc] : null, [pk[m] || 0, ck[m] || 0]], skr: [h && hv('recNis') ? [hv('recSkr'), hv('recNis')] : null, [rcS[m] || 0, rcW[m] || 0]] },
+                skr: [h && hv('recNis') ? hv('recSkr') / hv('recNis') * 100 : null, rcW[m] ? rcS[m] / rcW[m] * 100 : null],
+                tB: T.tB, tC: T.tC, tP: T.tP,
+                oil: oil[m] || 0, oilL: oil[prev(m)] || null, oilT: T.oilT, proc: pr[m] || 0
             };
         });
     }
@@ -301,8 +372,7 @@ var _dashboard = function () {
             const val = (r, j) => r[key][j] == null ? null : r[key][j];
             const s0 = base.filter(r => val(r, 0) != null && val(r, 1) != null && r[key][1] > 0);
             let a = ratioKind ? null : s0.reduce((q, r) => q + r[key][0], 0), b = ratioKind ? null : s0.reduce((q, r) => q + r[key][1], 0);
-            if (ratioKind) { const avg = j => { const v = base.map(r => r[key][j]).filter(v => v != null); return v.length ? v.reduce((q, y) => q + y, 0) / v.length : null; }; a = avg(0); b = avg(1); }
-            if (!s0.length && !ratioKind) { a = null; b = base.reduce((q, r) => q + (r[key][1] || 0), 0); }
+            if (ratioKind) { const avg = j => { const v = s0.map(r => r[key][j]).filter(v => v != null); return v.length ? v.reduce((q, y) => q + y, 0) / v.length : null; }; a = avg(0); b = avg(1); }
             let P0 = rows.map(r => val(r, 0)), P1 = rows.map((r, k) => futI(k) || (r.cur && !r[key][1]) ? null : val(r, 1));
             if (CU) { if (ratioKind) { P0 = runR(key, 0); P1 = runR(key, 1); } else { P0 = cum(P0); P1 = cum(P1); } }
             const PT = tk ? (CU ? cum(rows.map(r => r[tk] || 0)) : rows.map(r => r[tk] || null)) : null;
@@ -362,7 +432,7 @@ var _dashboard = function () {
         const SP = seesPrices(), NOP = 'Prices are hidden for your role.';
         const R = x => !SP ? '–' : 'R ' + fmt(x / 1e6 >= 1 ? x / 1e6 : x / 1e3, 1) + (x / 1e6 >= 1 ? ' m' : ' k'), t1 = v => fmt(v / 1000, 1) + ' t';
         const byK = (a, kf, vf) => { const o = {}; a.forEach(x => { const k = kf(x) || 'Unknown'; o[k] = (o[k] || 0) + vf(x); }); return Object.entries(o).map(e => ({ n: e[0], v: e[1] })); };
-        const op = OILP().filter(inR), oilKg = op.reduce((q, x) => q + (num(x.crudeL) + num(x.foodL)) * OIL_DENS, 0), oilT = tgtFor('oil_produced_kg', from, to), oilPct = oilT ? oilKg / oilT * 100 : null;
+        const op = OILP().filter(inR), oilKg = op.reduce((q, x) => q + (num(x.crudeL) + num(x.foodL)) * OIL_DENS, 0), oilT = oilTarget(from, to), oilPct = oilT ? oilKg / oilT * 100 : null;
         const oilInp = op.reduce((q, x) => q + prIn(x), 0), oilYld = oilInp ? prYield(sum(op, 'crudeL'), oilInp) : null, cake = sum(op, 'cake');
         const anc = D && D.oil_fg_anchor;
         const procR = procRows().filter(inR), procKg = procR.reduce((q, r) => q + procTot(r), 0);
@@ -373,14 +443,16 @@ var _dashboard = function () {
         const attention = '<div class="card mv-card pad mv-attn" id="mvAttention"><h3>Needs attention</h3><div class="note">Lab failures and holds, missing results, truck checks, stock not released or near best-before, and low recovery</div><div id="mvAttentionList" class="text-muted small">Loading…</div></div>';
         let body = '';
         if (tab === 'overview') {
-            const kg = sum(kS, 'kg'), kv = kS.reduce((q, x) => q + saleVal(x), 0);
+            const kg = sum(kS, 'kg'), kv = kS.reduce((q, x) => q + saleVal(x), 0), ov = allS.reduce((q, x) => q + saleVal(x), 0);
             body = tiles([
                 tile('Nuts received', t1(s.intakeKg), fmt(s.rec.length) + ' deliveries', trK(s.intakeKg, s0.intakeKg, PP)),
                 tile('Nuts cracked', t1(s.nisKg), 'into the crackers', trK(s.nisKg, s0.nisKg, PP)),
                 tile('Kernel recovery', s.recovery == null ? '–' : fmt(s.recovery, 1) + '%', 'kernel per 100 kg cracked', trP(s.recovery, s0.recovery, PP)),
                 tile('Kernel packed', t1(s.packedKg), fmt(s.packedUnits) + ' cartons', trK(s.packedKg, s0.packedKg, PP)),
                 tile('Kernel sold', t1(kg), SP ? R(kv) + ' invoiced' : NOP),
-                tile('Oil pressed', t1(oilKg), oilPct == null ? 'crude + food grade' : fmt(oilPct, 0) + '% of the ' + t1(oilT) + ' target')
+                tile('Oil pressed', t1(oilKg), oilPct == null ? 'crude + food grade' : fmt(oilPct, 0) + '% of the ' + t1(oilT) + ' target'),
+                tile('Sales invoiced', R(ov), SP ? 'all products, excl. VAT' : NOP),
+                tile('Kernel in stock', t1(s.stockKg), 'finished goods, right now')
             ]) + g2([
                 dcard('From nuts to sale', 'Totals for the period, in kg', hbars([{ n: 'Nuts received', v: s.intakeKg, c: C('3') }, { n: 'Nuts cracked', v: s.nisKg, c: C('5') }, { n: 'Kernel packed', v: s.packedKg, c: C('1') }, { n: 'Kernel sold', v: kg, c: WARN }], t1)),
                 dcard('Where our sales income comes from', 'Invoiced value for the period', SP ? donut(byK(allS, grp, saleVal), R) : '<div class="text-muted small mv-empty">' + NOP + '</div>'),
@@ -398,7 +470,7 @@ var _dashboard = function () {
                   dcard('Oil raws procured by supplier', 'Cracker dust, kernel dust and kernel, kg', donut(byK(procR, r => r.supplier, procTot), t1)),
                   dcard('Oil raws by type', 'Share of the oil raws bought in the period', donut(PROC_T.map(t => ({ n: t[1], v: sum(procR, t[0]) })), t1))]);
         } else if (tab === 'production') {
-            const pkS = {}; arr('packing').filter(inR).forEach(p => Object.entries(p.styles || {}).forEach(e => { pkS[e[0]] = (pkS[e[0]] || 0) + num(e[1]) * (num(p.cartonKg) || CTN_KG); }));
+            const pkS = {}; arr('packing').filter(inR).forEach(p => Object.entries(p.styles || {}).forEach(e => { pkS[e[0]] = (pkS[e[0]] || 0) + num(e[1]) * ctnKg(); }));
             body = tiles([
                 tile('Nuts cracked', t1(s.nisKg), 'into the crackers', trK(s.nisKg, s0.nisKg, PP)),
                 tile('Recovery', s.recovery == null ? '–' : fmt(s.recovery, 1) + '%', 'kernel packed per 100 kg cracked', trP(s.recovery, s0.recovery, PP)),

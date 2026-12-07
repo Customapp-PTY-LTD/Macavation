@@ -18,13 +18,13 @@ test.describe('Production - Batch Management @kernel-production', () => {
   test('TC-KP-001: View Production Batches List', async ({ authenticatedPage }) => {
     await authenticatedPage.waitForTimeout(500);
     await expect(authenticatedPage.locator('h1:has-text("Production"), h2:has-text("Production")').first()).toBeVisible({ timeout: 10000 });
-    await expect(authenticatedPage.locator('#kpKanbanBoard, #kpTableCard').first()).toBeVisible({ timeout: 10000 });
+    await expect(authenticatedPage.locator('#kpStepBar').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('TC-KP-002: Production batches come from Receiving', async ({ authenticatedPage }) => {
     // Production receives batches via Receiving "Release to production" — no header create button.
     await expect(authenticatedPage.locator('h1:has-text("Production")')).toBeVisible({ timeout: 10000 });
-    await expect(authenticatedPage.locator('#kpKanbanBoard, #kpTableCard').first()).toBeVisible({ timeout: 10000 });
+    await expect(authenticatedPage.locator('#kpStepBar').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('TC-KP-003: Batch Status Workflow Steps', async ({ authenticatedPage }) => {
@@ -88,15 +88,18 @@ test.describe('Production - Batch Management @kernel-production', () => {
     await expect(exportBtn).toBeVisible({ timeout: 5000 });
   });
 
-  test('TC-KP-010: Board/Table view toggle', async ({ authenticatedPage }) => {
-    await expect(authenticatedPage.locator('#kpKanbanBoard, #kpTableCard').first()).toBeVisible({ timeout: 10000 });
-    const boardBtn = authenticatedPage.locator('#kpViewKanban');
-    const tableBtn = authenticatedPage.locator('#kpViewTable');
-    await expect(boardBtn).toHaveClass(/active/);
-    await tableBtn.click();
-    await authenticatedPage.waitForTimeout(500);
-    await expect(authenticatedPage.locator('#kpTableCard')).toBeVisible();
-    await expect(authenticatedPage.locator('#batchesTable')).toBeVisible({ timeout: 5000 });
+  test('TC-KP-010: Production steps like MacView (no board or table view)', async ({ authenticatedPage }) => {
+    const bar = authenticatedPage.locator('#kpStepBar');
+    await expect(bar).toBeVisible({ timeout: 10000 });
+    await expect(bar.locator('[data-kp-step]')).toHaveCount(5);
+    await expect(authenticatedPage.locator('#kpViewKanban, #kpViewTable, #kpKanbanBoard, #kpTableCard')).toHaveCount(0);
+    await expect(bar.locator('[data-kp-step="crack"]')).toHaveClass(/on/);
+    await expect(bar.locator('[data-kp-step]')).toHaveText([/Cracking/, /Washing/, /Sorting & sizing/, /Packing/, /Reports/]);
+    await bar.locator('[data-kp-step="pack"]').click();
+    await expect(authenticatedPage.locator('#kpLabCard')).toBeVisible({ timeout: 5000 });
+    await expect(authenticatedPage.locator('#kpCracking')).toBeHidden();
+    await bar.locator('[data-kp-step="reports"]').click();
+    await expect(authenticatedPage.locator('#kpReports')).toBeVisible({ timeout: 5000 });
   });
 
   test('TC-KP-011: Pagination', async ({ authenticatedPage }) => {
@@ -108,15 +111,14 @@ test.describe('Production - Batch Management @kernel-production', () => {
     expect(count).toBeGreaterThanOrEqual(0);
   });
 
-  test('TC-KP-012: Batch Number Format in Table view', async ({ authenticatedPage }) => {
-    await authenticatedPage.locator('#kpViewTable').click();
-    await authenticatedPage.waitForTimeout(500);
-    await expect(authenticatedPage.locator('#batchesTable')).toBeVisible({ timeout: 5000 });
-    const batchNumbers = authenticatedPage.locator('#batchesTable tbody td:first-child');
-    const count = await batchNumbers.count();
+  test('TC-KP-012: Batch Number Format on Packing', async ({ authenticatedPage }) => {
+    await authenticatedPage.locator('#kpStepBar [data-kp-step="pack"]').click();
+    await expect(authenticatedPage.locator('#kpLabCard')).toBeVisible({ timeout: 5000 });
+    const codes = authenticatedPage.locator('#kpLabBody .kpl-code');
+    const count = await codes.count();
     if (count > 0) {
-      const firstBatchNumber = await batchNumbers.first().textContent();
-      expect(firstBatchNumber?.trim().length).toBeGreaterThan(0);
+      const first = await codes.first().textContent();
+      expect(first?.trim().length).toBeGreaterThan(0);
     }
   });
 

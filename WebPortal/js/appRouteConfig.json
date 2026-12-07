@@ -299,7 +299,8 @@
                 "js/kernel_production_grid.js",
                 "js/kernel_production_batch_actions.js",
                 "js/kernel_production_shift_entry.js",
-                "js/kernel_production_cracking.js"
+                "js/kernel_production_cracking.js",
+                "js/kernel_production_reports.js"
             ],
             "css": [
                 "../../css/mac-silo-view.css",
