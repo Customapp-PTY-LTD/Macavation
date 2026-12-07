@@ -603,12 +603,10 @@ var _appRouter = function () {
                     if (typeof _financialManagementGrid !== 'undefined' && _financialManagementGrid.init) _financialManagementGrid.init();
                 },
                 'amanda-dashboard': () => {
-                    if (typeof initializeAmandaDashboard === 'function') {
-                        initializeAmandaDashboard();
-                    }
+                    if (typeof initializeDashboard === 'function') initializeDashboard();
                 },
                 'executive-dashboard': () => {
-                    if (typeof _executiveDashboard !== 'undefined' && _executiveDashboard.init) _executiveDashboard.init();
+                    if (typeof initializeDashboard === 'function') initializeDashboard();
                 },
                 'document-management-grid': () => {
                     if (typeof initializeDocumentManagementGrid === 'function') {

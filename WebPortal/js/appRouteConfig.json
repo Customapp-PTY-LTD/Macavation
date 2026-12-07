@@ -31,13 +31,10 @@
             "html": "html/dashboard_unified.html",
             "js": [
                 "js/dashboard.js",
-                "js/amanda_dashboard.js",
-                "js/executive_dashboard.js"
+                "js/runway_forecast.js"
             ],
             "css": [
-                "css/dashboard.css",
-                "css/amanda_dashboard.css",
-                "css/executive_dashboard.css"
+                "css/dashboard.css"
             ]
         },
         "my-day": {
@@ -971,10 +968,11 @@
             "path": "dashboard",
             "html": "html/dashboard_unified.html",
             "js": [
-                "js/amanda_dashboard.js"
+                "js/dashboard.js",
+                "js/runway_forecast.js"
             ],
             "css": [
-                "css/amanda_dashboard.css"
+                "css/dashboard.css"
             ]
         },
         "executive-dashboard": {
@@ -982,10 +980,11 @@
             "path": "dashboard",
             "html": "html/dashboard_unified.html",
             "js": [
-                "js/executive_dashboard.js"
+                "js/dashboard.js",
+                "js/runway_forecast.js"
             ],
             "css": [
-                "css/executive_dashboard.css"
+                "css/dashboard.css"
             ]
         },
         "document-management-grid": {
