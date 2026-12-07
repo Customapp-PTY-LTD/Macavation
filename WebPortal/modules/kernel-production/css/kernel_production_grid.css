@@ -122,23 +122,27 @@
 
 .kp-production-calendar-weekdays div {
     text-align: center;
-    font-size: 0.8rem;
+    font-size: 11px;
     font-weight: 600;
-    color: var(--mac-text);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--mac-text-secondary);
 }
 
+/* MacView calendar look (same as the company calendar and css/mac-activity-calendar.css) */
 .kp-production-calendar-day {
     min-height: 84px;
     border: 1px solid var(--mac-border);
-    border-radius: 0.5rem;
-    background: var(--mac-bg-secondary);
-    padding: 0.5rem;
+    border-radius: 8px !important;
+    background: var(--mac-surface-soft);
+    padding: 4px 5px;
     text-align: left;
+    color: var(--mac-text);
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 .kp-production-calendar-day:hover {
-    border-color: var(--mac-green);
+    border-color: var(--mac-accent2);
 }
 
 .kp-production-calendar-day.is-outside-month {
@@ -146,29 +150,33 @@
 }
 
 .kp-production-calendar-day.is-active {
-    border-color: var(--mac-green);
-    box-shadow: 0 0 0 2px rgba(var(--mac-green-rgb), 0.15);
+    outline: 2px solid var(--mac-green);
+    outline-offset: -1px;
 }
 
 .kp-production-calendar-day.has-production {
-    background: var(--mac-green-light);
-    border-color: var(--mac-green);
+    background: var(--mac-surface-soft);
 }
 
 .kp-production-calendar-daynum {
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     color: var(--mac-text);
 }
 
 .kp-production-calendar-count {
-    display: inline-block;
-    margin-top: 0.4rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--mac-green);
-    color: #fff;
-    font-size: 0.72rem;
+    display: block;
+    margin-top: 2px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(var(--mac-green-rgb), .2);
+    border-left: 3px solid var(--mac-green);
+    color: var(--mac-text);
+    font-size: 10.5px;
     font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .kp-production-calendar-empty {
@@ -183,9 +191,10 @@
 .kp-production-calendar-detail {
     min-height: 300px;
     border: 1px solid var(--mac-border);
-    border-radius: 0.75rem;
-    background: var(--mac-bg);
-    padding: 1rem;
+    border-top: 3px solid var(--mac-green);
+    border-radius: 14px;
+    background: var(--mac-panel);
+    padding: 12px 14px;
 }
 
 .kp-production-calendar-detail-title {
@@ -200,11 +209,16 @@
 }
 
 .kp-production-calendar-entry {
-    border: 1px solid var(--mac-border);
-    border-radius: 0.6rem;
-    background: var(--mac-bg-secondary);
-    padding: 0.75rem;
-    margin-bottom: 0.75rem;
+    border: 0;
+    border-top: 1px dashed var(--mac-border);
+    background: transparent;
+    padding: 8px 0;
+    margin-bottom: 0;
+}
+
+.kp-production-calendar-entry:first-of-type {
+    border-top: 0;
+    padding-top: 0;
 }
 
 .kp-production-calendar-entry:last-child {
@@ -257,3 +271,126 @@
    a plain href (no cache-bust), so edits here can lag behind the freshly-fetched
    module HTML. Keep that layout in the HTML. */
 
+/* ---- Shift entry, laid out like MacView's production page (washPanel / sortPanel / packPanel, jump rail, period bar).
+   Shared tiles + chart: css/mac-target-chart.css. Tokens only. ---- */
+#kpShiftEntry .kps-wrap { display: flex; gap: 12px; align-items: flex-start; }
+#kpShiftEntry .kps-main { flex: 1; min-width: 0; }
+#kpShiftEntry .kps-jump { position: sticky; top: 35vh; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+#kpShiftEntry .kps-jump button { position: relative; font: inherit; display: flex; align-items: center; justify-content: center; width: 52px; height: 34px; border-radius: 10px; border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary); cursor: pointer; padding: 0; }
+#kpShiftEntry .kps-jump button b { font-size: 11px; font-weight: 700; }
+#kpShiftEntry .kps-jump button span { position: absolute; left: 58px; top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--mac-panel); border: 1px solid var(--mac-border); color: var(--mac-text); font-size: 12px; padding: 4px 9px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+#kpShiftEntry .kps-jump button:hover span { opacity: 1; }
+#kpShiftEntry .kps-jump button:hover { color: var(--mac-text); border-color: var(--mac-accent); }
+#kpShiftEntry .kps-jump button.top { height: 28px; margin-top: 4px; }
+#kpShiftEntry .kps-pbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+#kpShiftEntry .kps-pchip { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--mac-accent); color: var(--mac-on-accent); }
+#kpShiftEntry .kps-seg { display: inline-flex; border: 1px solid var(--mac-border); border-radius: 999px; padding: 3px; gap: 2px; background: var(--mac-panel); }
+#kpShiftEntry .kps-seg button { font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent; color: var(--mac-text-secondary); padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+#kpShiftEntry .kps-seg button.on { background: var(--mac-accent); color: var(--mac-on-accent); }
+#kpShiftEntry .kps-card { margin-bottom: 14px; scroll-margin-top: 16px; }
+#kpShiftEntry .kps-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+#kpShiftEntry .kps-h h2 { margin: 0; font-size: 1.1rem; color: var(--mac-accent2, var(--mac-text)); }
+#kpShiftEntry .kps-hsub { font-size: 12px; max-width: 120ch; }
+#kpShiftEntry .kps-muted { color: var(--mac-text-secondary); }
+#kpShiftEntry .kps-date { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--mac-text-secondary); white-space: nowrap; }
+#kpShiftEntry .kps-date input { width: auto; }
+#kpShiftEntry .kps-sub { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--mac-border); padding-top: 12px; margin: 14px 0 8px; }
+#kpShiftEntry .kps-sub h3 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--mac-accent2, var(--mac-text)); }
+#kpShiftEntry .kps-sub .kps-muted { font-size: 12.5px; }
+#kpShiftEntry .kps-ecard { border: 1px solid var(--mac-border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+#kpShiftEntry .kps-ecard.kps-dirty { border-color: var(--mac-accent); }
+#kpShiftEntry .kps-ecard.kps-warn { border-color: var(--mac-danger); }
+#kpShiftEntry .kps-ech { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+#kpShiftEntry .kps-ech .kps-muted { font-size: 12.5px; }
+#kpShiftEntry .kps-ech .kps-done { margin-left: auto; }
+#kpShiftEntry .kps-code { font-family: var(--mac-font-mono); font-weight: 700; }
+#kpShiftEntry .kps-saved { font-size: .7rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--mac-success-light); color: var(--mac-success); }
+#kpShiftEntry .kps-2c { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+#kpShiftEntry .kps-grp { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mac-text-secondary); margin: 6px 0 8px; }
+#kpShiftEntry .kps-rows { display: flex; flex-direction: column; gap: 8px; }
+#kpShiftEntry .kps-rows > label { display: flex; align-items: center; gap: 10px; font-size: 13.5px; margin: 0; }
+#kpShiftEntry .kps-rows > label > span { flex: 1; min-width: 0; }
+#kpShiftEntry .kps-ckgbox { display: flex; align-items: center; gap: 10px; width: 250px; flex: none; }
+#kpShiftEntry .kps-in, #kpShiftEntry .kps-sbin { font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+#kpShiftEntry .kps-ckgbox .kps-in { width: 104px; flex: none; }
+#kpShiftEntry .kps-rows > label > .kps-kgw { width: 104px; flex: none; margin-right: 146px; }
+#kpShiftEntry .kps-ckg { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--mac-text-secondary); white-space: nowrap; }
+#kpShiftEntry .kps-kgin { width: 104px; flex: none; }
+#kpShiftEntry .kps-sb { display: flex; flex-direction: column; gap: 6px; }
+#kpShiftEntry .kps-sbh { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+#kpShiftEntry .kps-sbh small { color: var(--mac-text-secondary); font-size: 12px; margin-left: 4px; }
+#kpShiftEntry .kps-sbt { font-size: 12.5px; font-weight: 600; color: var(--mac-text-secondary); white-space: nowrap; }
+#kpShiftEntry .kps-sbl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#kpShiftEntry .kps-sbb { display: inline-flex; align-items: center; gap: 4px; }
+#kpShiftEntry .kps-sbb i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--mac-text-secondary); min-width: 12px; text-align: right; }
+#kpShiftEntry .kps-sbin { width: 96px; }
+#kpShiftEntry .kps-sbx { border: 0; background: transparent; color: var(--mac-text-secondary); font-size: 16px; line-height: 1; padding: 0 4px; cursor: pointer; }
+#kpShiftEntry .kps-sbx:hover { color: var(--mac-danger); }
+#kpShiftEntry .kps-calc { font-size: 12.5px; color: var(--mac-text-secondary); min-height: 18px; margin: 8px 0; }
+#kpShiftEntry .kps-calc b { color: var(--mac-text); }
+#kpShiftEntry .kps-bal { margin-top: 4px; }
+#kpShiftEntry .kps-calc b.kps-bal-good, #kpShiftEntry .kps-bal-good { color: var(--mac-success); font-weight: 700; }
+#kpShiftEntry .kps-calc b.kps-bal-warn, #kpShiftEntry .kps-bal-warn { color: var(--mac-warning-text, var(--mac-warning)); font-weight: 700; }
+#kpShiftEntry .kps-calc b.kps-bal-bad, #kpShiftEntry .kps-bal-bad { color: var(--mac-danger); font-weight: 700; }
+#kpShiftEntry .kps-bal-good span, #kpShiftEntry .kps-bal-warn span, #kpShiftEntry .kps-bal-bad span { font-weight: 400; }
+#kpShiftEntry .kps-line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#kpShiftEntry .kps-done { display: flex; gap: 6px; align-items: center; font-size: 13.5px; white-space: nowrap; margin: 0; }
+#kpShiftEntry .kps-done input { width: 20px; height: 20px; margin: 0; }
+#kpShiftEntry .kps-note { flex: 1; min-width: 180px; text-align: left; font-size: 14px; }
+#kpShiftEntry .kps-ecard > .kps-note { width: 100%; margin-top: 6px; }
+#kpShiftEntry .kps-sty { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 8px; }
+#kpShiftEntry .kps-sty label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--mac-text-secondary); margin: 0; }
+#kpShiftEntry .kps-sty .kps-in { width: 100%; }
+#kpShiftEntry .kps-sty em { font-style: normal; font-size: 10.5px; min-height: 12px; }
+#kpShiftEntry .kps-lock { font-size: 12.5px; margin: 4px 0; }
+#kpShiftEntry .kps-save { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
+#kpShiftEntry .kps-save .btn { padding: 10px 18px; font-size: 14px; }
+#kpShiftEntry .kps-count { font-size: 12.5px; color: var(--mac-text-secondary); }
+#kpShiftEntry .kps-empty { padding: 10px 2px; font-size: 13px; }
+#kpShiftEntry .kps-tw { max-height: 420px; overflow-y: auto; }
+#kpShiftEntry table.kps-log { overflow: visible; margin-bottom: 0; }
+#kpShiftEntry table.kps-log thead th { position: sticky; top: 0; background: var(--mac-panel); z-index: 1; }
+#kpShiftEntry .kps-log td.text-end, #kpShiftEntry .kps-log th.text-end { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#kpShiftEntry .kps-log .kps-day td { background: var(--mac-bg-tertiary); font-weight: 700; }
+#kpShiftEntry .kps-log .kps-day:not(:first-child) td { border-top: 3px solid var(--mac-border-strong, var(--mac-border)); }
+#kpShiftEntry .kps-bd { font-size: 11px; white-space: normal; }
+#kpShiftEntry .kps-bad { color: var(--mac-danger); }
+#kpShiftEntry .kps-z { color: var(--mac-text-tertiary, var(--mac-text-secondary)); }
+#kpShiftEntry .kps-tgt { font-weight: 600; font-size: .8em; margin-left: .5rem; }
+#kpShiftEntry .kps-tgt.up { color: var(--mac-success); }
+#kpShiftEntry .kps-tgt.mid { color: var(--mac-warning-text, var(--mac-warning)); }
+#kpShiftEntry .kps-tgt.low { color: var(--mac-danger); }
+@media (max-width: 991.98px) {
+    #kpShiftEntry .kps-2c { grid-template-columns: 1fr; }
+    #kpShiftEntry .kps-rows > label > .kps-kgw { margin-right: 0; }
+}
+@media (max-width: 700px) {
+    #kpShiftEntry .kps-jump button { width: 40px; height: 30px; }
+    #kpShiftEntry .kps-jump button span { display: none; }
+    #kpShiftEntry .kps-ckgbox { width: auto; }
+}
+
+/* Production > Cracking, like MacView's production page (kernel_production_cracking.js). The silo cells
+   come from css/mac-silo-view.css; tiles and chart from css/mac-target-chart.css. */
+.kpc { margin-bottom: 1.25rem; }
+.kpc-period { margin-bottom: 12px; }
+.kpc .crkcard { padding: 14px 16px; }
+.kpc .crk-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.kpc .crk-h h2 { margin: 0; font-size: 1.15rem; color: var(--mac-accent2); font-weight: 600; }
+.kpc-target { font-size: 12px; }
+.kpc .silo-gear { border: 0; background: transparent; color: var(--mac-text-secondary); font-size: 15px; line-height: 1; padding: 3px 5px; border-radius: 6px; cursor: pointer; transition: transform .25s; }
+.kpc .silo-gear:hover { color: var(--mac-accent2); transform: rotate(45deg); }
+.kpc .crk-sub { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--mac-border); }
+.kpc .crk-sub.kpc-first { border-top: 0; padding-top: 4px; margin-top: 10px; }
+.kpc .crk-sub h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--mac-accent2); }
+.kpc .crk-sub .text-muted { font-size: 12px; }
+.kpc .crk-sub a { color: var(--mac-accent2); }
+.kpc-tiles .mtc-tiles { margin-top: 14px; }
+.kpc .crk-log { font-size: 13px; font-variant-numeric: tabular-nums; }
+.kpc .crk-log td { white-space: nowrap; }
+.kpc .crk-log tr.crk-day > td { background: var(--mac-hover); font-weight: 700; color: var(--mac-text); }
+.kpc .crk-log tr.crk-day > td:first-child { text-transform: uppercase; letter-spacing: .04em; font-size: 12.5px; }
+.kpc .crk-log tr.crk-gap > td { height: 14px; border: 0; background: transparent; }
+.kpc .crk-log tr.crk-on > td { background: var(--mac-success-light); }
+.kpc-good { color: var(--mac-success); }
+.kpc-logwrap { max-height: 420px; overflow: auto; }

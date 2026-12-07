@@ -270,24 +270,58 @@ var _batchJourneyGrid = (function () {
         if (tabs) tabs.classList.toggle('d-none', !show);
         var kernelPanel = document.getElementById('bjKernelPanel');
         var oilPanel = document.getElementById('bjOilPanel');
+        var docsPanel = document.getElementById('bjDocsPanel');
         if (!show) {
             if (kernelPanel) kernelPanel.style.display = 'none';
             if (oilPanel) oilPanel.style.display = 'none';
+            if (docsPanel) docsPanel.style.display = 'none';
+            var sp = document.getElementById('bjStagesPanel');
+            if (sp) sp.style.display = 'none';
+            var tp = document.getElementById('bjTracePanel');
+            if (tp) tp.style.display = 'none';
             return;
         }
         if (kernelPanel) kernelPanel.style.display = scope.activeStream === 'kernel' ? '' : 'none';
         if (oilPanel) oilPanel.style.display = scope.activeStream === 'oil' ? '' : 'none';
+        if (docsPanel) docsPanel.style.display = scope.activeStream === 'documents' ? '' : 'none';
+        var stagesPanel = document.getElementById('bjStagesPanel');
+        if (stagesPanel) stagesPanel.style.display = scope.activeStream === 'stages' ? '' : 'none';
+        var tracePanel = document.getElementById('bjTracePanel');
+        if (tracePanel) tracePanel.style.display = scope.activeStream === 'trace' ? '' : 'none';
+    }
+
+    function canSeeDocuments() {
+        return typeof roleMenuConfig !== 'undefined' && roleMenuConfig.hasAccess('document-management-grid');
+    }
+
+    /** Documents tab: mount the document-management module's own markup once per visit, then init it. */
+    async function loadDocsPanel() {
+        if (scope.docsLoaded) return;
+        scope.docsLoaded = true;
+        var panel = document.getElementById('bjDocsPanel');
+        if (!panel) return;
+        var res = await _appRouter.fetchHtml(_appRouter.basePath + '/document-management/html/document_management_grid.html');
+        if (!res.success) {
+            scope.docsLoaded = false;
+            panel.innerHTML = '<div class="alert alert-warning">Documents could not be loaded. Please refresh the page.</div>';
+            return;
+        }
+        panel.innerHTML = res.data;
+        // The tab already names the section; drop the standalone page title, keep its Help/New folder/Upload buttons.
+        $(panel).find('.module-content > .border-bottom h1').remove();
+        if (typeof initializeDocumentManagementGrid === 'function') initializeDocumentManagementGrid();
     }
 
     /**
      * Kernel row click → the batch page (batch_journey_detail.js). The list is only hidden, so its search,
      * filter and sort are exactly as they were when the user comes back.
      */
-    function openKernelBatchPage(batchId) {
+    function openKernelBatchPage(batchId, section) {
         var src = 'modules/batch-journey/js/batch_journey_detail.js';
         if (typeof _appRouterWithVersion === 'function') src = _appRouterWithVersion(src);
         withEditDialog('_batchJourneyDetail', src, function () {
             _batchJourneyDetail.open(batchId, {
+                section: section || null,
                 getBatch: function (id) {
                     return scope.batches.find(function (b) { return String(b.id) === String(id); }) || null;
                 },
@@ -327,6 +361,7 @@ var _batchJourneyGrid = (function () {
         if (countEl) countEl.textContent = scope.filteredBatches.length + ' batch' + (scope.filteredBatches.length !== 1 ? 'es' : '');
 
         var html = '';
+        var canArchive = typeof hasAction === 'function' && hasAction('kernel.batch.archive');
         for (var i = 0; i < scope.filteredBatches.length; i++) {
             var b = scope.filteredBatches[i];
             var displayStatus = getDisplayStatus(b);
@@ -339,7 +374,7 @@ var _batchJourneyGrid = (function () {
             var routeInfo = typeof BatchStatus !== 'undefined' ? BatchStatus.getKernelRouteForStatus(displayStatus) : { label: 'Open' };
             var ddSuffix = String(b.id || '').replace(/-/g, '');
             html += '<tr class="js-bj-row" data-batch-id="' + kid + '">'
-                + '<td>' + (b.batch_number || '-') + '</td>'
+                + '<td>' + macBatchNo.format(b.batch_number || '-') + '</td>'
                 + '<td>' + (b.grower_name || '-') + '</td>'
                 + '<td>' + statusBadgeHtml(displayStatus) + '</td>'
                 + '<td>' + receivedDate + '</td>'
@@ -352,9 +387,8 @@ var _batchJourneyGrid = (function () {
                     id: 'bjActions' + ddSuffix,
                     wrapLi: true,
                     items: [
-                        { label: 'Edit batch details', className: 'js-bj-edit-batch', icon: 'fas fa-pen', dataAttrs: { 'batch-id': b.id } },
-                        { label: 'Archive', className: 'bj-archive-batch', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': b.id } }
-                    ]
+                        { label: 'Edit batch details', className: 'js-bj-edit-batch', icon: 'fas fa-pen', dataAttrs: { 'batch-id': b.id } }
+                    ].concat(canArchive ? [{ label: 'Archive', className: 'bj-archive-batch', icon: 'fas fa-archive', dataAttrs: { 'kernel-id': b.id } }] : [])
                 })
                 + '</td>'
                 + '</tr>';
@@ -420,7 +454,7 @@ var _batchJourneyGrid = (function () {
             if (!statusFilterMatches(b, statusFilter)) return false;
             if (search) {
                 var haystack = ((b.batch_number || '') + ' ' + (b.grower_name || '')).toLowerCase();
-                if (haystack.indexOf(search) === -1) return false;
+                if (haystack.indexOf(search) === -1 && !macBatchNo.matches(haystack, search)) return false;
             }
             return true;
         });
@@ -452,17 +486,34 @@ var _batchJourneyGrid = (function () {
         renderOilTable();
     }
 
+    var traceOpts = null; // { code } from a handoff, used once by the Trace a code tab
+    var stageOpts = null; // { search } from a handoff, used once by the Batch stages tab
+
     function setActiveStream(stream) {
-        scope.activeStream = stream === 'oil' ? 'oil' : 'kernel';
+        scope.activeStream = (stream === 'oil' || stream === 'stages' || stream === 'trace' || (stream === 'documents' && canSeeDocuments())) ? stream : 'kernel';
         var kernelPanel = document.getElementById('bjKernelPanel');
         var oilPanel = document.getElementById('bjOilPanel');
+        var docsPanel = document.getElementById('bjDocsPanel');
         if (kernelPanel) kernelPanel.style.display = scope.activeStream === 'kernel' ? '' : 'none';
         if (oilPanel) oilPanel.style.display = scope.activeStream === 'oil' ? '' : 'none';
+        if (docsPanel) docsPanel.style.display = scope.activeStream === 'documents' ? '' : 'none';
+        var stagesPanel = document.getElementById('bjStagesPanel');
+        if (stagesPanel) stagesPanel.style.display = scope.activeStream === 'stages' ? '' : 'none';
+        var tracePanel = document.getElementById('bjTracePanel');
+        if (tracePanel) tracePanel.style.display = scope.activeStream === 'trace' ? '' : 'none';
         document.querySelectorAll('#bjStreamTabs .nav-link').forEach(function (btn) {
             var s = btn.getAttribute('data-stream');
             btn.classList.toggle('active', s === scope.activeStream);
         });
-        if (scope.activeStream === 'oil' && !scope.oilBatches.length) {
+        if (scope.activeStream === 'trace') {
+            if (typeof _traceAnyCode !== 'undefined') _traceAnyCode.show(traceOpts);
+            traceOpts = null;
+        } else if (scope.activeStream === 'stages') {
+            if (typeof _batchStages !== 'undefined') _batchStages.show(stageOpts);
+            stageOpts = null;
+        } else if (scope.activeStream === 'documents') {
+            loadDocsPanel();
+        } else if (scope.activeStream === 'oil' && !scope.oilBatches.length) {
             loadOilBatches();
         } else if (scope.activeStream === 'oil') {
             filterAndSortOil();
@@ -614,7 +665,7 @@ var _batchJourneyGrid = (function () {
             else window.alert('Archive is not available.');
             return;
         }
-        var batchLabel = (label && String(label).trim()) ? String(label).trim() : 'this batch';
+        var batchLabel = (label && String(label).trim()) ? macBatchNo.format(String(label).trim()) : 'this batch';
         if (typeof Swal === 'undefined') {
             if (!window.confirm('Archive batch ' + batchLabel + '?')) return;
             df.deactivateKernelBatch(kernelId).then(function (result) {
@@ -696,11 +747,33 @@ var _batchJourneyGrid = (function () {
     }
 
     return {
+        /** Open a kernel batch's own page (used by Trace a code's "Open batch page"). */
+        openBatch: function (kernelId) { openKernelBatchPage(kernelId); },
         init: function () {
             if (typeof BatchStatus !== 'undefined') BatchStatus.applyModuleSubtitle('batch-journey');
             if (typeof HandoffDialog !== 'undefined') HandoffDialog.applyPendingSearchForRoute('batch-journey');
+            // Fresh markup every visit, so the Documents panel must be mounted again when next opened.
+            scope.docsLoaded = false;
+            if (scope.activeStream === 'documents') scope.activeStream = 'kernel';
+            var docsTab = document.getElementById('bjDocsTabItem');
+            if (docsTab) docsTab.classList.toggle('d-none', !canSeeDocuments());
             bindEvents();
             loadBatches();
+            // Handoff { tab: 'documents' }: the old Documents menu link lands here.
+            var h = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('batch-journey') : null;
+            if (h && h.tab === 'documents') setActiveStream('documents');
+            // Handoff { tab: 'stages', search }: My Day invoice tasks land on Batch stages.
+            // Handoff { tab: 'trace', code }: open Trace a code, optionally tracing a code straight away.
+            if (h && h.tab === 'trace') { traceOpts = { code: h.code || '' }; setActiveStream('trace'); }
+            if (h && h.tab === 'stages') { stageOpts = { search: h.search || '' }; setActiveStream('stages'); }
+            // Mike's Batch overview (stage cards + stage list) is the page you land on, unless a handoff
+            // asked for another tab or a search was handed to the full kernel list.
+            if (!h || (!h.tab && !h.openKernelId)) {
+                var si = document.getElementById('bjSearchInput');
+                if (!si || !si.value) setActiveStream('stages');
+            }
+            // Handoff { openKernelId, section }: My Day lab-result tasks open that delivery's batch page.
+            if (h && h.openKernelId) openKernelBatchPage(h.openKernelId, h.section || null);
 
             if (typeof _appRouter !== 'undefined' && _appRouter.loadContent) {
                 _appRouter.loadContent({
@@ -719,7 +792,7 @@ var _modal_oil_batch_history = {
         var d = typeof BatchStatus !== 'undefined' ? BatchStatus.getOilDisplayStatus(batch) : { label: batch.status || '—' };
         var routeInfo = typeof BatchStatus !== 'undefined' ? BatchStatus.getOilRouteForStatus(d) : null;
         var html = '<dl class="text-start small mb-0">'
-            + '<dt>Batch</dt><dd>' + (typeof BatchStatus !== 'undefined' ? BatchStatus.escapeHtml(batch.batch_number || '—') : (batch.batch_number || '—')) + '</dd>'
+            + '<dt>Batch</dt><dd>' + (typeof BatchStatus !== 'undefined' ? BatchStatus.escapeHtml(macBatchNo.format(batch.batch_number || '—')) : macBatchNo.format(batch.batch_number || '—')) + '</dd>'
             + '<dt>Supplier</dt><dd>' + (batch.supplier_name || batch.grower_name || '—') + '</dd>'
             + '<dt>Status</dt><dd>' + d.label + '</dd>'
             + '<dt>Quantity (kg)</dt><dd>' + (batch.quantity_kg != null ? batch.quantity_kg : '—') + '</dd>'

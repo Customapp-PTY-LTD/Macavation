@@ -1,0 +1,17 @@
+/* Budgets (modules/budgets) — MacView round 4. Colours are design tokens only. */
+#budModule .bud-scroll { overflow-x: auto; }
+#budModule .bud-table { min-width: 1100px; }
+#budModule .bud-table th, #budModule .bud-table td { white-space: nowrap; vertical-align: top; }
+#budModule .bud-table thead th { position: sticky; top: 0; background: var(--mac-panel); z-index: 1; }
+#budModule .bud-table .bud-line { position: sticky; left: 0; background: var(--mac-panel); z-index: 1; min-width: 190px; }
+#budModule .bud-cell { text-align: right; font-variant-numeric: tabular-nums; }
+#budModule .bud-act { font-weight: 600; }
+#budModule .bud-bud { font-size: .78em; color: var(--bs-secondary-color); }
+#budModule .bud-var { font-size: .78em; font-weight: 600; }
+#budModule .bud-up { color: var(--bs-success); }
+#budModule .bud-down { color: var(--bs-danger); }
+#budModule .bud-future { opacity: .6; }
+#budModule .bud-part { box-shadow: inset 0 -2px 0 var(--mac-accent, var(--bs-primary)); }
+#budModule .bud-ytd { border-left: 2px solid var(--bs-border-color); }
+#budModule .bud-input { width: 92px; text-align: right; padding: 2px 4px; font-size: .85em; }
+#budModule .bud-group td { font-weight: 600; text-transform: uppercase; font-size: .75em; letter-spacing: .04em; color: var(--bs-secondary-color); }

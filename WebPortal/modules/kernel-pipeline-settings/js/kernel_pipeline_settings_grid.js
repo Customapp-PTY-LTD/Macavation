@@ -17,10 +17,10 @@ var _kernelPipelineSettingsGrid = (function () {
     var SILO_COUNT = 12;
     var STAGE_LABELS = { washing: 'Washing', sorting: 'Sorting' };
 
-    var TAB_LABELS = { intake: 'Intake & quality', plant: 'Plant', prices: 'Prices' };
-    var PANES = { intake: '#kpsPaneIntake', plant: '#kpsPanePlant', prices: '#kpsPanePrices' };
+    var TAB_LABELS = { intake: 'Intake & quality', plant: 'Plant', prices: 'Prices', alerts: 'Stock alerts' };
+    var PANES = { intake: '#kpsPaneIntake', plant: '#kpsPanePlant', prices: '#kpsPanePrices', alerts: '#kpsPaneAlerts' };
 
-    var state = { cfg: null, roles: null, actions: null, roleActions: null, roleAccessOk: false, tab: null, tabs: [], pricesInit: false };
+    var state = { cfg: null, roles: null, actions: null, roleActions: null, roleAccessOk: false, tab: null, tabs: [], pricesInit: false, alertsInit: false };
 
     function esc(v) {
         return (typeof _common !== 'undefined' && _common.escapeHtml)
@@ -39,10 +39,16 @@ var _kernelPipelineSettingsGrid = (function () {
         return typeof window.hasAction === 'function' && window.hasAction('kernel_prices.view');
     }
 
+    // Stock alerts keeps the access it had as its own menu item (the stock-alert-rules-grid feature).
+    function canAlerts() {
+        return typeof roleMenuConfig !== 'undefined' && roleMenuConfig.hasAccess('stock-alert-rules-grid');
+    }
+
     function visibleTabs() {
         var t = [];
         if (canSettings()) { t.push('intake'); t.push('plant'); }
         if (canPrices()) t.push('prices');
+        if (canAlerts()) t.push('alerts');
         return t;
     }
 
@@ -255,6 +261,40 @@ var _kernelPipelineSettingsGrid = (function () {
         return card('Daily production target', body, saveBtn('kpsSaveTarget'));
     }
 
+    // Positive release: how long a batch should be at the lab after its End sample (20261111090000).
+    function labDaysValue(cfg) {
+        var v = (cfg && cfg.settings && cfg.settings.lab_expected_days) || {};
+        var d = parseInt(v.days, 10);
+        return { days: isNaN(d) ? 10 : d, count: v.count === 'calendar' ? 'calendar' : 'working' };
+    }
+
+    function labDaysCard(cfg) {
+        var v = labDaysValue(cfg);
+        var opt = function (value, title, text) {
+            return '<label class="kps-choice' + (v.count === value ? ' is-on' : '') + '">' +
+                '<input class="form-check-input" type="radio" name="kpsLabCount" value="' + value + '"' + (v.count === value ? ' checked' : '') + dis() + '>' +
+                '<span><strong>' + esc(title) + '</strong><span class="d-block small text-muted">' + esc(text) + '</span></span></label>';
+        };
+        var body = '<div class="mb-3"><label class="form-label" for="kpsLabDays">Expected days at the lab</label>' +
+            '<input type="number" step="1" min="1" max="60" class="form-control kps-num" id="kpsLabDays" value="' + numAttr(v.days) + '"' + dis() + '>' +
+            '<div class="kps-hint">How long a batch should take at the lab after its End sample is sent. Past this it shows as late on Production and Stock on Hand. Changing it applies to every batch still at the lab.</div></div>' +
+            '<fieldset><legend class="form-label fw-semibold fs-6">Count the days as</legend>' +
+            opt('working', 'Working days', 'Working days on the company Calendar: public holidays and shutdowns are taken out.') +
+            opt('calendar', 'Calendar days', 'Every day, weekends included.') +
+            '</fieldset>';
+        return card('Positive release (lab)', body, saveBtn('kpsSaveLabDays'));
+    }
+
+    function saveLabDays(btn) {
+        var days = numOrNull($('#kpsLabDays').val());
+        if (days == null || !Number.isInteger(days) || days < 1 || days > 60) { toast('Expected days at the lab must be a whole number from 1 to 60.', 'error'); return; }
+        var v = { days: days, count: $('#kpsModule input[name="kpsLabCount"]:checked').val() === 'calendar' ? 'calendar' : 'working' };
+        var old = labDaysValue(state.cfg);
+        var calls = (old.days === v.days && old.count === v.count) ? [] :
+            [function () { return dataFunctions.setKernelPipelineSetting('lab_expected_days', v); }];
+        runAll(btn, calls, 'Lab days saved.');
+    }
+
     function listHtml(kind, items) {
         var rows = (items || []).map(function (it) {
             var active = it.is_active !== false;
@@ -274,7 +314,9 @@ var _kernelPipelineSettingsGrid = (function () {
     }
 
     function transportCard(cfg) {
-        var body = '<div class="row g-4"><div class="col-md-6"><h6>Transport companies</h6><div id="kpsTransporters">' +
+        var body = '<div class="row g-4"><div class="col-md-6"><h6>Transport companies</h6>' +
+            '<p class="kps-hint mb-2">Contacts, documents, routes and rates per load are on the <strong>Transporters</strong> page (Kernel menu).</p>' +
+            '<div id="kpsTransporters">' +
             listHtml('transporter', cfg.transporters) + '</div></div>' +
             '<div class="col-md-6"><h6>Transport types</h6><div id="kpsTransportTypes">' +
             listHtml('type', cfg.transport_types) + '</div></div></div>';
@@ -282,14 +324,17 @@ var _kernelPipelineSettingsGrid = (function () {
     }
 
     function siloCard(cfg) {
-        var cap = {};
-        (cfg.silos || []).forEach(function (s) { cap[s.silo_number] = s.capacity_kg; });
+        var cap = {}, ideal = {};
+        (cfg.silos || []).forEach(function (s) { cap[s.silo_number] = s.capacity_kg; ideal[s.silo_number] = s.ideal_kg; });
         var cells = '';
         for (var n = 1; n <= SILO_COUNT; n++) {
             cells += '<div class="col-6 col-md-3"><label class="form-label" for="kpsSilo' + n + '">Silo ' + n + ' (kg)</label>' +
-                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo js-kg-input" id="kpsSilo' + n + '" data-silo="' + n + '" value="' + kgAttr(cap[n]) + '"' + dis() + '></div>';
+                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo js-kg-input" id="kpsSilo' + n + '" data-silo="' + n + '" value="' + kgAttr(cap[n]) + '"' + dis() + '>' +
+                '<label class="form-label small text-muted mt-1 mb-0" for="kpsSiloIdeal' + n + '">Ideal fill (kg)</label>' +
+                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo-ideal js-kg-input" id="kpsSiloIdeal' + n + '" data-silo="' + n + '" placeholder="No ideal" value="' + (ideal[n] != null ? kgAttr(ideal[n]) : '') + '"' + dis() + '></div>';
         }
-        return card('Silo capacity', '<div class="row g-3 kps-silo-grid">' + cells + '</div>', saveBtn('kpsSaveSilos'));
+        return card('Silo capacity', '<p class="small text-muted mb-2">Ideal fill is the level a silo should reach before it is ready to crack. The Silos page shows <strong>Ready</strong> between the ideal and the capacity, and how many kg are still needed below it. Leave it blank for no ideal.</p>' +
+            '<div class="row g-3 kps-silo-grid">' + cells + '</div>', saveBtn('kpsSaveSilos'));
     }
 
     // Nut-in-shell storage areas (Grower Intake fill bars). Blank = no capacity, no bar.
@@ -302,7 +347,7 @@ var _kernelPipelineSettingsGrid = (function () {
         }).join('');
         if (!cells) return '';
         return card('Storage area capacity',
-            '<p class="text-muted small mb-2">How much nut in shell each area holds. Grower Intake shows how full each one is. Leave blank for no limit.</p>' +
+            '<p class="text-muted small mb-2">How much nut in shell each area holds. Receiving shows how full each one is. Leave blank for no limit.</p>' +
             '<div class="row g-3">' + cells + '</div>', saveBtn('kpsSaveAreas'));
     }
 
@@ -310,7 +355,7 @@ var _kernelPipelineSettingsGrid = (function () {
         var cfg = state.cfg;
         $('#kpsNotice').html('');
         $('#kpsPaneIntake').html(specCard(cfg) + crateCard(cfg) + batchCard(cfg) + bagWeighCard(cfg) + shelfCard(cfg));
-        $('#kpsPanePlant').html(targetCard(cfg) + transportCard(cfg) + siloCard(cfg) + storageCard(cfg));
+        $('#kpsPanePlant').html(targetCard(cfg) + labDaysCard(cfg) + transportCard(cfg) + siloCard(cfg) + storageCard(cfg));
     }
 
     function renderTabs() {
@@ -338,6 +383,14 @@ var _kernelPipelineSettingsGrid = (function () {
                 $('#ksp-body').html('<div class="alert alert-warning">Prices could not be loaded. Please refresh the page.</div>');
             }
         }
+        if (k === 'alerts' && !state.alertsInit) {
+            state.alertsInit = true;
+            if (typeof _stockAlertRulesGrid !== 'undefined' && _stockAlertRulesGrid.init) {
+                _stockAlertRulesGrid.init();
+            } else {
+                $('#stockAlertRulesTableBody').html('<tr><td colspan="7" class="text-center text-warning py-4">Stock alerts could not be loaded. Please refresh the page.</td></tr>');
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -357,6 +410,16 @@ var _kernelPipelineSettingsGrid = (function () {
         }
     }
 
+    // Silo ideal fill (get_silo_ideals, 20261129130000) merged onto cfg.silos; absent on an older DB.
+    async function attachIdeals(cfg) {
+        if (!dataFunctions.getSiloIdeals) return;
+        var r = await dataFunctions.getSiloIdeals();
+        if (!r || r.success === false || !Array.isArray(r.silos)) return;
+        var map = {};
+        r.silos.forEach(function (x) { map[x.silo_number] = x.ideal_kg; });
+        (cfg.silos || []).forEach(function (s) { s.ideal_kg = map[s.silo_number] != null ? Number(map[s.silo_number]) : null; });
+    }
+
     async function load() {
         var res;
         try { res = await dataFunctions.getKernelPipelineConfig(); } catch (e) { res = { success: false, error: e && e.message }; }
@@ -365,13 +428,14 @@ var _kernelPipelineSettingsGrid = (function () {
             return;
         }
         state.cfg = res;
+        await attachIdeals(state.cfg);
         await loadRoleAccess();
         render();
     }
 
     async function reloadConfig() {
         var res = await dataFunctions.getKernelPipelineConfig();
-        if (res && res.success !== false) { state.cfg = res; render(); }
+        if (res && res.success !== false) { state.cfg = res; await attachIdeals(state.cfg); render(); }
     }
 
     // ------------------------------------------------------------------
@@ -473,6 +537,17 @@ var _kernelPipelineSettingsGrid = (function () {
             calls.push(function () { return dataFunctions.upsertSiloCapacity(n, kg); });
         });
         if (bad) { toast('Silo capacity must be more than 0.', 'error'); return; }
+        // Ideal fill (MacView round 4). Blank clears it.
+        $('#kpsModule .kps-silo-ideal').each(function () {
+            var n = Number($(this).attr('data-silo')), raw = String($(this).val() || '').trim();
+            var v = raw === '' ? null : kgOrNull(raw);
+            var old = (state.cfg.silos || []).filter(function (s) { return Number(s.silo_number) === n; })[0] || {};
+            if (v != null && (isNaN(v) || v <= 0)) { bad = true; return false; }
+            if (same(old.ideal_kg == null ? null : old.ideal_kg, v)) return;
+            if (old.silo_number == null) return;   // the silo row is created by saving its capacity first
+            calls.push(function () { return dataFunctions.setSiloIdeal(n, v); });
+        });
+        if (bad) { toast('Ideal fill must be more than 0, or blank.', 'error'); return; }
         runAll(btn, calls, 'Silo capacity saved.');
     }
 
@@ -537,6 +612,7 @@ var _kernelPipelineSettingsGrid = (function () {
             $('#kpsModule input[name="' + this.name + '"]').each(function () { $(this).closest('.kps-choice').toggleClass('is-on', this.checked); });
         });
         $d.on('click' + NS, '#kpsSaveTarget', function () { saveTarget(this); });
+        $d.on('click' + NS, '#kpsSaveLabDays', function () { saveLabDays(this); });
         $d.on('click' + NS, '#kpsSaveSilos', function () { saveSilos(this); });
         $d.on('click' + NS, '#kpsSaveAreas', function () { saveAreas(this); });
         $d.on('click' + NS, '#kpsGoRolePerms', function () {
@@ -575,6 +651,7 @@ var _kernelPipelineSettingsGrid = (function () {
             _kernelPipelineSettingsGrid.destroy();
             bind();
             state.pricesInit = false;
+            state.alertsInit = false;
             state.tabs = visibleTabs();
             if (!state.tabs.length) {
                 $('#kpsTabs').empty();

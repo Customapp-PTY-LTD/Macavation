@@ -15,6 +15,7 @@
                 <div id="kdaFlag" class="kda-flag d-none" role="status"></div>
                 <div id="kdaReview" class="alert alert-info d-none" role="status"></div>
                 <div id="kdaApprovedInfo" class="alert alert-success d-none" role="status"></div>
+                <div id="kdaCustomer" class="kda-customer small d-none"></div>
                 <div class="kda-card kda-table-card">
                     <div class="table-responsive">
                         <table class="table align-middle mb-0 kda-table" id="kdaTable"></table>
@@ -22,36 +23,102 @@
                     <div class="kda-help" id="kdaTableHelp"></div>
                 </div>
                 <div id="kdaPickNoteWrap" class="kda-card d-none">
-                    <label class="form-label" for="kdaPickNote">Note for Pete (optional)</label>
+                    <label class="form-label" for="kdaPickNote">Note (optional). If you changed anything, Joslyn, Mike and Pete see it.</label>
                     <textarea class="form-control" id="kdaPickNote" rows="2" maxlength="1000"></textarea>
+                </div>
+                <div id="kdaInvoiceWrap" class="kda-card d-none">
+                    <h2 class="kda-card-title">Step 5 · Invoice sent</h2>
+                    <p class="mb-2">The truck has been loaded. Send the invoice and documents to the customer, then tick it off here.</p>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="kdaPoRef">Customer PO number</label>
+                            <input type="text" class="form-control" id="kdaPoRef" maxlength="100" autocomplete="off">
+                            <div class="mt-2">
+                                <input type="file" class="d-none" id="kdaPoFileInput" accept="image/*,application/pdf" multiple>
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="kdaPoAttachBtn">Attach the PO</button>
+                                <span class="text-muted small ms-1">PDF or photo, up to 6 MB</span>
+                            </div>
+                            <div class="mt-2" id="kdaPoFiles"></div>
+                            <div class="text-danger small d-none" id="kdaPoFileError"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="kdaInvRef">Our invoice number</label>
+                            <input type="text" class="form-control" id="kdaInvRef" maxlength="100" autocomplete="off">
+                            <div class="mt-2">
+                                <input type="file" class="d-none" id="kdaInvFileInput" accept="image/*,application/pdf" multiple>
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="kdaInvAttachBtn">Attach the invoice</button>
+                                <span class="text-muted small ms-1">PDF or photo, up to 6 MB</span>
+                            </div>
+                            <div class="mt-2" id="kdaInvFiles"></div>
+                            <div class="text-danger small d-none" id="kdaInvFileError"></div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="kdaInvoiceNote">Note (optional, e.g. who it went to)</label>
+                            <input type="text" class="form-control" id="kdaInvoiceNote" maxlength="500">
+                        </div>
+                    </div>
+                </div>
+                <div id="kdaPaperWrap" class="kda-card d-none">
+                    <h2 class="kda-card-title">PO and invoice</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="text-muted small">Customer PO number</div>
+                            <div class="fw-semibold" id="kdaPaperPoRef">-</div>
+                            <div class="mt-1" id="kdaPaperPoFiles"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">Our invoice number</div>
+                            <div class="fw-semibold" id="kdaPaperInvRef">-</div>
+                            <div class="mt-1" id="kdaPaperInvFiles"></div>
+                        </div>
+                        <div class="col-12 small d-none" id="kdaPaperNote"></div>
+                    </div>
                 </div>
                 <div class="kda-cards-row d-none" id="kdaApproveCards">
                     <div class="kda-card">
                         <h2 class="kda-card-title">Transport</h2>
-                        <fieldset class="kda-radio-grid">
-                            <legend class="form-label">Who pays for transport?</legend>
-                            <label class="kda-radio" for="kdaPayerMac"><input type="radio" name="kdaPayer" id="kdaPayerMac" value="macavation" checked>Macavation</label>
-                            <label class="kda-radio" for="kdaPayerCust"><input type="radio" name="kdaPayer" id="kdaPayerCust" value="customer">Customer collects</label>
-                        </fieldset>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="kdaCustomerPays">
+                            <label class="form-check-label" for="kdaCustomerPays">Customer pays transport (no cost to us)</label>
+                        </div>
+                        <small class="text-muted d-block">Leave unticked when Macavation pays. A sales cost in the monthly report.</small>
                         <div class="row g-3 mt-0">
+                            <div class="col-12">
+                                <label class="form-label" for="kdaTransporterSelect">Transporter</label>
+                                <div class="d-flex gap-2">
+                                    <select class="form-select" id="kdaTransporterSelect"><option value="">Select transporter</option></select>
+                                    <input type="text" class="form-control d-none" id="kdaTransportCompany" maxlength="200" placeholder="Transporter name">
+                                    <button type="button" class="btn btn-outline-primary flex-shrink-0" id="kdaTransporterAddBtn" title="Add transporter" aria-label="Add transporter">+</button>
+                                </div>
+                                <div class="input-group input-group-sm mt-1 d-none" id="kdaTransporterAddForm">
+                                    <input type="text" class="form-control" id="kdaTransporterAddName" maxlength="200" placeholder="New transporter name" aria-label="New transporter name">
+                                    <button type="button" class="btn btn-primary" id="kdaTransporterAddSave">Add</button>
+                                    <button type="button" class="btn btn-outline-secondary" id="kdaTransporterAddCancel">Cancel</button>
+                                </div>
+                                <div class="text-danger small d-none" id="kdaTransporterAddError"></div>
+                            </div>
                             <div class="col-6">
-                                <label class="form-label" for="kdaTransportCost">Transport cost (R)</label>
+                                <label class="form-label" for="kdaTransportCost">Total Cost (Excl. VAT)</label>
                                 <input type="number" class="form-control" id="kdaTransportCost" min="0" step="0.01" inputmode="decimal">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label" for="kdaTransportCostInc">Total Cost (Inc. VAT)</label>
+                                <input type="text" class="form-control" id="kdaTransportCostInc" readonly tabindex="-1" placeholder="Adds 15% VAT">
                             </div>
                             <div class="col-6">
                                 <label class="form-label" for="kdaPallets">Pallets</label>
                                 <input type="number" class="form-control" id="kdaPallets" min="0" step="1" inputmode="numeric">
                             </div>
-                            <div class="col-12">
-                                <label class="form-label" for="kdaTransportCompany">Transport company</label>
-                                <input type="text" class="form-control" id="kdaTransportCompany" maxlength="200" placeholder="From the dispatch form">
+                            <div class="col-6">
+                                <label class="form-label" for="kdaCostPerTon">Cost per ton (Excl. VAT)</label>
+                                <input type="text" class="form-control" id="kdaCostPerTon" readonly tabindex="-1" placeholder="Cost ÷ tons picked">
                             </div>
                         </div>
                     </div>
                     <div class="kda-card">
                         <h2 class="kda-card-title">Sale summary</h2>
                         <div class="kda-sum-row"><span>Goods (excl. VAT)</span><span id="kdaSumGoods">R 0.00</span></div>
-                        <div class="kda-sum-row d-none" id="kdaSumTransportRow"><span>Transport, paid by Macavation</span><span id="kdaSumTransport">- R 0.00</span></div>
+                        <div class="kda-sum-row d-none" id="kdaSumTransportRow"><span>Transport (excl. VAT), paid by Macavation</span><span id="kdaSumTransport">- R 0.00</span></div>
                         <div class="kda-sum-row kda-sum-net"><span>Net to Macavation</span><span id="kdaSumNet">R 0.00</span></div>
                         <div class="kda-sum-tiles">
                             <div class="kda-sum-tile"><div class="kda-sum-tile-label">Per kg</div><div class="kda-sum-tile-value" id="kdaSumPerKg">-</div></div>
@@ -67,7 +134,7 @@
                 <button type="button" class="btn btn-outline-secondary d-none" id="kdaSendBackBtn">Send back to Thando</button>
                 <button type="button" class="btn btn-primary d-none" id="kdaPrimaryBtn">Confirm picked</button>
             </div>
-            <div class="kda-footnote" id="kdaFootnote">Thando sees steps 1 and 2 without prices. The sale lands on the Kernel Dashboard as soon as it is approved.</div>
+            <div class="kda-footnote" id="kdaFootnote">Thando sees the picking without prices. The sale lands on the Kernel Dashboard when the pricing is confirmed, and is re-dated to the day the truck is loaded.</div>
         </div>
     </div>
 </div>

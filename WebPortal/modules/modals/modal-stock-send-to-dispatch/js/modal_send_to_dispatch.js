@@ -1,7 +1,9 @@
 /**
- * Modal: Send to Dispatch.
- * Step 1: Pick customer + planned collection and delivery dates.
+ * Modal: Send to Dispatch (opened from Dispatch and Sales since 6 Nov 2026).
+ * Step 1: Pick customer (their Contacts details show underneath) + planned collection date.
+ *         There is no separate delivery date any more: delivery_date is sent as the collection date.
  * Step 2: Shopping cart — browse kernel batches by style, pick quantities, then send.
+ *         Loads its own finished batches, so it works without the Stock on Hand page.
  */
 var _modal_stock_send_to_dispatch = (function () {
     'use strict';
@@ -28,6 +30,109 @@ var _modal_stock_send_to_dispatch = (function () {
     }
     var _dispatchLines = [];
     var _pendingDetails = null;
+    /** Finished kernel batches with stock (loaded by show()); contacts by id for the details card. */
+    var _batches = [];
+    var _contactsById = {};
+
+    function fmtBatch(v) {
+        return (typeof macBatchNo !== 'undefined') ? macBatchNo.format(v) : String(v == null ? '' : v);
+    }
+
+    function loadBatches() {
+        var df = (typeof dataFunctions !== 'undefined' && dataFunctions && dataFunctions.getKernelBatches) ? dataFunctions : null;
+        if (!df) {
+            _batches = (typeof _stockManagementGrid !== 'undefined' && _stockManagementGrid.kernelFinishedBatches) ? _stockManagementGrid.kernelFinishedBatches : [];
+            return Promise.resolve(_batches);
+        }
+        return df.getKernelBatches(null, true, { status: 'complete' }).then(function (all) {
+            _batches = (all || []).filter(function (b) {
+                var st = b && b.status != null ? String(b.status).trim() : '';
+                return (st === 'complete' || st === 'in_finished_stock') && b.is_active !== false;
+            });
+            return _batches;
+        }).catch(function (e) {
+            console.warn('[Dispatch Modal] could not load batches:', e);
+            _batches = [];
+            return _batches;
+        });
+    }
+    /** Positive release (kernel still at the lab): null when the RPC is missing, then nothing extra is shown. */
+    var _posRelease = null;
+    function loadPositiveRelease() {
+        if (typeof dataFunctions === 'undefined' || !dataFunctions || typeof dataFunctions.getKernelPositiveRelease !== 'function') {
+            _posRelease = null;
+            return Promise.resolve(null);
+        }
+        return dataFunctions.getKernelPositiveRelease().then(function (r) {
+            _posRelease = r || null;
+            return _posRelease;
+        }).catch(function () { _posRelease = null; return null; });
+    }
+    function posRelBatches() {
+        if (!_posRelease || !Array.isArray(_posRelease.batches)) return [];
+        return _posRelease.batches.filter(function (b) {
+            return b && ['at_lab', 'passed', 'failed', 'needs_decision'].indexOf(b.state) !== -1;
+        });
+    }
+    function fmtCartons(n) {
+        n = Number(n);
+        if (!isFinite(n)) return '0';
+        var r = Math.round(n * 100) / 100;
+        var parts = String(r).split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return parts.join('.');
+    }
+    function fmtShortDate(iso) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+        if (!m) return '';
+        var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' +
+            ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
+    }
+    /** Days past the expected lab time for an at-lab batch (0 when not late). */
+    function posRelDaysLate(b) {
+        if (!b || b.state !== 'at_lab' || b.is_late !== true) return 0;
+        var exp = _posRelease ? Number(_posRelease.expected_days) : NaN;
+        var n = (b.days_at_lab != null && isFinite(exp)) ? Number(b.days_at_lab) - exp : 0;
+        return n > 0 ? n : 0;
+    }
+    /** Short plain-English note for one batch, used in the warning: due date, late, or waiting. */
+    function posRelBatchNote(b) {
+        if (b.state === 'passed') return 'waiting for release';
+        if (b.state === 'failed') return 'retest due';
+        if (b.state === 'needs_decision') return 'needs a decision';
+        var late = posRelDaysLate(b);
+        if (b.is_late === true) return late > 0 ? late + (late === 1 ? ' day late' : ' days late') : 'late';
+        return b.due_on ? 'due ' + fmtShortDate(b.due_on) : 'at the lab';
+    }
+    /** Positive-release cartons for one style: { cartons, batches:[{b,c}] } (only batches with stock of it). */
+    function posRelForStyle(k) {
+        var out = { cartons: 0, batches: [] };
+        posRelBatches().forEach(function (b) {
+            var c = Number((b.cartons_by_style || {})[k]) || 0;
+            if (c > 0) { out.cartons += c; out.batches.push({ b: b, c: c }); }
+        });
+        return out;
+    }
+    /** On-hand cartons for one style across every batch in the grid (same whole-carton "max" the inputs use). */
+    function onHandForStyle(k) {
+        var t = 0;
+        (_batches || []).forEach(function (b) {
+            var cells = (b.remaining_by_style_cartons && typeof b.remaining_by_style_cartons === 'object') ? b.remaining_by_style_cartons
+                : ((b.yield_by_style_cartons && typeof b.yield_by_style_cartons === 'object') ? b.yield_by_style_cartons : {});
+            t += cartonsAvailable(cells, k);
+        });
+        return t;
+    }
+    function chosenForStyle(k) {
+        return _dispatchLines.reduce(function (a, l) { return String(l.style) === k ? a + (Number(l.cartons) || 0) : a; }, 0);
+    }
+    function mkTd(text, cls) {
+        var td = document.createElement('td');
+        if (cls) td.className = cls;
+        td.textContent = text;
+        return td;
+    }
     var DEFAULT_BB_BANDS = { green: 12, yellow: 6 };
     var _bbBands = DEFAULT_BB_BANDS;
 
@@ -115,6 +220,21 @@ var _modal_stock_send_to_dispatch = (function () {
             $(document).off('input.dispatchModalValid', '#sendToDispatchStep1 .is-invalid').on('input.dispatchModalValid', '#sendToDispatchStep1 .is-invalid', function () {
                 $(this).removeClass('is-invalid');
             });
+            $(document).off('change.dispatchModalDetails', '#dispatchBuyerContact').on('change.dispatchModalDetails', '#dispatchBuyerContact', function () {
+                api.renderCustomerDetails(this.value);
+            });
+            $(document).off('click.dispatchCustEdit', '#dispatchCustomerEditBtn').on('click.dispatchCustEdit', '#dispatchCustomerEditBtn', function (e) {
+                e.preventDefault();
+                api.showCustomerEdit();
+            });
+            $(document).off('click.dispatchCustEdit', '#dispatchCustEditCancelBtn').on('click.dispatchCustEdit', '#dispatchCustEditCancelBtn', function (e) {
+                e.preventDefault();
+                api.hideCustomerEdit();
+            });
+            $(document).off('click.dispatchCustEdit', '#dispatchCustEditSaveBtn').on('click.dispatchCustEdit', '#dispatchCustEditSaveBtn', function (e) {
+                e.preventDefault();
+                api.saveCustomerEdit();
+            });
             $(document).off('change.dispatchModalValid', '#dispatchBuyerContact').on('change.dispatchModalValid', '#dispatchBuyerContact', function () {
                 $(this).removeClass('is-invalid');
             });
@@ -139,7 +259,7 @@ var _modal_stock_send_to_dispatch = (function () {
             // Flatpickr init when modal opens
             if (typeof $ !== 'undefined') {
                 $(document).on('shown.bs.modal', '#sendToDispatchModal', function () {
-                    ['dispatchCollectionDate', 'dispatchDeliveryDate'].forEach(function (id) {
+                    ['dispatchCollectionDate'].forEach(function (id) {
                         var el = document.getElementById(id);
                         if (el && !el._flatpickr && typeof flatpickr !== 'undefined') {
                             flatpickr(el, FLATPICKR_DDMMYYYY);
@@ -179,12 +299,23 @@ var _modal_stock_send_to_dispatch = (function () {
             var d = details || _pendingDetails || {};
             var buyerLabelEl = document.getElementById('sendToDispatchStep2BuyerLabel');
             var collectionLabelEl = document.getElementById('sendToDispatchStep2CollectionLabel');
-            var deliveryLabelEl = document.getElementById('sendToDispatchStep2DeliveryLabel');
             if (buyerLabelEl) buyerLabelEl.textContent = d.buyer_name || '—';
             if (collectionLabelEl) collectionLabelEl.textContent = (d.planned_collection_date ? deliveryDateFromISO(d.planned_collection_date) : '') || '—';
-            if (deliveryLabelEl) deliveryLabelEl.textContent = (d.delivery_date ? deliveryDateFromISO(d.delivery_date) : '') || '—';
             api.renderShoppingTable();
             api.renderBasket();
+            // The batches load when the modal opens; draw again once they are in.
+            if (api._batchesLoading) {
+                api._batchesLoading.then(function () {
+                    var active = document.activeElement;
+                    var typing = active && active.classList && active.classList.contains('js-dispatch-qty-input');
+                    if (!typing) api.renderShoppingTable();
+                });
+            }
+            if (api._posRelLoading) {
+                api._posRelLoading.then(function () {
+                    if (_posRelease) api.renderPositiveReleaseRows();
+                });
+            }
             // Bands may still be loading: re-render once they arrive, unless the user is already typing in the table.
             loadBands().then(function (changed) {
                 var active = document.activeElement;
@@ -194,7 +325,7 @@ var _modal_stock_send_to_dispatch = (function () {
         },
 
         renderShoppingTable: function () {
-            var source = (typeof _stockManagementGrid !== 'undefined' && _stockManagementGrid.kernelFinishedBatches) ? _stockManagementGrid.kernelFinishedBatches : [];
+            var source = _batches || [];
             // Order a COPY (oldest best-before first, undated last): the source array is shared with the Stock grid.
             var batches = source.slice().sort(function (a, b) {
                 var da = toISODate(a && a.best_before_date), db = toISODate(b && b.best_before_date);
@@ -224,6 +355,7 @@ var _modal_stock_send_to_dispatch = (function () {
                 emptyTd.textContent = 'No stock available.';
                 emptyTr.appendChild(emptyTd);
                 body.appendChild(emptyTr);
+                api.renderPositiveReleaseRows();
                 return;
             }
             batches.forEach(function (b) {
@@ -233,8 +365,16 @@ var _modal_stock_send_to_dispatch = (function () {
                 var tr = document.createElement('tr');
 
                 var tdBatch = document.createElement('td');
-                tdBatch.className = 'fw-semibold';
-                tdBatch.textContent = (b.batch_number || '').toString();
+                var bn = document.createElement('div');
+                bn.className = 'fw-semibold text-nowrap';
+                bn.textContent = fmtBatch(b.batch_number || '');
+                tdBatch.appendChild(bn);
+                if (b.grower_name) {
+                    var sup = document.createElement('div');
+                    sup.className = 'small text-muted';
+                    sup.textContent = String(b.grower_name);
+                    tdBatch.appendChild(sup);
+                }
                 tr.appendChild(tdBatch);
 
                 var bbISO = toISODate(b.best_before_date);
@@ -284,7 +424,7 @@ var _modal_stock_send_to_dispatch = (function () {
                     input.title = 'Type how many boxes (up to ' + cartonsAvail + ')';
                     input.setAttribute('inputmode', 'numeric');
                     input.setAttribute('pattern', '[0-9]*');
-                    input.setAttribute('aria-label', 'Cartons of style ' + k + ', batch ' + (b.batch_number || '') + ' (max ' + cartonsAvail + ')');
+                    input.setAttribute('aria-label', 'Cartons of style ' + k + ', batch ' + fmtBatch(b.batch_number || '') + ' (max ' + cartonsAvail + ')');
                     input.setAttribute('data-batch-id', batchId);
                     input.setAttribute('data-style', k);
                     input.setAttribute('data-max-qty', String(cartonsAvail));
@@ -306,9 +446,106 @@ var _modal_stock_send_to_dispatch = (function () {
             if (totalsRow) {
                 totalsRow.querySelectorAll('td[data-style]').forEach(function (td) {
                     var k = td.getAttribute('data-style');
-                    td.textContent = (totals[k] != null && totals[k] > 0) ? totals[k] : '—';
+                    td.textContent = (totals[k] != null && totals[k] > 0) ? totals[k] : '\u2014';
                 });
             }
+            api.renderPositiveReleaseRows();
+        },
+
+        /** Read-only "Positive release" and "Total available" rows under the grid (never inputs, never in the basket). */
+        renderPositiveReleaseRows: function () {
+            var body = document.getElementById('dispatchPosRelBody');
+            if (!body) return;
+            body.innerHTML = '';
+            if (!_posRelease || posRelBatches().length === 0) { api.updatePositiveReleaseWarning(); return; }
+            var trPR = document.createElement('tr');
+            trPR.className = 'dispatch-pr-row';
+            trPR.style.setProperty('--bs-table-bg', 'rgba(255, 0, 94, 0.03)'); trPR.style.color = 'var(--mac-text-tertiary)';
+            var trAV = document.createElement('tr');
+            trAV.className = 'dispatch-av-row';
+            trAV.style.setProperty('--bs-table-bg', 'rgba(25, 135, 84, 0.10)'); trAV.style.color = 'var(--mac-green-hover)';
+            var tdL = mkTd('Positive release', 'fw-semibold');
+            var sub = document.createElement('div');
+            sub.className = 'small fw-normal';
+            sub.textContent = 'At the lab. Can\u2019t be sent yet.';
+            tdL.appendChild(sub);
+            tdL.colSpan = 3;
+            trPR.appendChild(tdL);
+            var tdA = mkTd('Total available', 'fw-semibold');
+            var subA = document.createElement('div');
+            subA.className = 'small fw-normal';
+            subA.textContent = 'On hand + positive release';
+            tdA.appendChild(subA);
+            tdA.colSpan = 3;
+            trAV.appendChild(tdA);
+            STYLE_KEYS.forEach(function (k) {
+                var pr = posRelForStyle(k);
+                var td = document.createElement('td');
+                td.className = 'text-center';
+                if (pr.cartons > 0) {
+                    var v = document.createElement('div');
+                    v.className = 'fw-semibold';
+                    v.textContent = fmtCartons(pr.cartons);
+                    td.appendChild(v);
+                    var hint = document.createElement('div');
+                    hint.className = 'small';
+                    var maxLate = 0, earliest = '', allPassed = true;
+                    pr.batches.forEach(function (x) {
+                        if (x.b.state !== 'passed') allPassed = false;
+                        maxLate = Math.max(maxLate, posRelDaysLate(x.b));
+                        if (x.b.state === 'at_lab' && x.b.due_on && x.b.is_late !== true && (!earliest || x.b.due_on < earliest)) earliest = x.b.due_on;
+                    });
+                    var anyLate = pr.batches.some(function (x) { return x.b.state === 'at_lab' && x.b.is_late === true; });
+                    if (anyLate) {
+                        hint.className += ' text-danger fw-semibold';
+                        hint.textContent = maxLate > 0 ? maxLate + (maxLate === 1 ? ' day late' : ' days late') : 'late';
+                    } else if (allPassed) {
+                        hint.textContent = 'waiting for release';
+                    } else if (earliest) {
+                        hint.textContent = 'due ' + fmtShortDate(earliest);
+                    } else {
+                        hint.textContent = 'retest needed';
+                    }
+                    td.appendChild(hint);
+                } else {
+                    td.className += ' text-muted';
+                    td.textContent = '\u2014';
+                }
+                trPR.appendChild(td);
+                var total = onHandForStyle(k) + pr.cartons;
+                trAV.appendChild(mkTd(total > 0 ? fmtCartons(total) : '\u2014', 'text-center fw-semibold' + (total > 0 ? '' : ' text-muted')));
+            });
+            body.appendChild(trPR);
+            body.appendChild(trAV);
+            api.updatePositiveReleaseWarning();
+        },
+
+        /** Warns when, for some style, everything on hand is chosen while more of it sits in positive release. */
+        updatePositiveReleaseWarning: function () {
+            var box = document.getElementById('dispatchPosRelWarning');
+            if (!box) return;
+            box.innerHTML = '';
+            var lines = [];
+            if (_posRelease) {
+                STYLE_KEYS.forEach(function (k) {
+                    var onHand = onHandForStyle(k);
+                    var pr = posRelForStyle(k);
+                    if (onHand > 0 && pr.cartons > 0 && chosenForStyle(k) >= onHand) {
+                        var list = pr.batches.map(function (x) {
+                            return fmtBatch(x.b.batch_number || '') + ' (' + posRelBatchNote(x.b) + ')';
+                        }).join(', ');
+                        lines.push('Style ' + k + ': everything on hand is chosen (' + fmtCartons(onHand) + ' ctn). ' +
+                            fmtCartons(pr.cartons) + ' more cartons are in positive release (' + list + '). They can\u2019t be sent yet.');
+                    }
+                });
+            }
+            if (!lines.length) { box.style.display = 'none'; return; }
+            lines.forEach(function (t) {
+                var p = document.createElement('div');
+                p.textContent = t;
+                box.appendChild(p);
+            });
+            box.style.display = '';
         },
 
         /** Handle typing in a carton input: validate, flag over-max, update line + basket without re-rendering the table. */
@@ -359,6 +596,7 @@ var _modal_stock_send_to_dispatch = (function () {
         },
 
         renderBasket: function () {
+            api.updatePositiveReleaseWarning();
             var basketEl = document.getElementById('dispatchModalBasket');
             var basketBody = document.getElementById('dispatchModalBasketBody');
             var basketTotal = document.getElementById('dispatchModalBasketTotal');
@@ -384,7 +622,7 @@ var _modal_stock_send_to_dispatch = (function () {
                 var tr = document.createElement('tr');
                 var tdB = document.createElement('td');
                 tdB.className = 'fw-semibold';
-                tdB.textContent = line.batch_number || '—';
+                tdB.textContent = line.batch_number ? fmtBatch(line.batch_number) : '—';
                 var tdS = document.createElement('td');
                 tdS.textContent = (line.style !== undefined && line.style !== null) ? line.style : '—';
                 var tdQ = document.createElement('td');
@@ -420,7 +658,9 @@ var _modal_stock_send_to_dispatch = (function () {
                 var contacts = Array.isArray(raw) ? raw : (raw && raw.get_contacts ? raw.get_contacts : (raw && raw.data ? raw.data : []));
                 if (!Array.isArray(contacts)) return;
                 var kernelCustomers = contacts.filter(function (c) { return c.contact_type === 'kernel_customer'; });
+                _contactsById = {};
                 kernelCustomers.forEach(function (c) {
+                    if (c && c.id != null) _contactsById[String(c.id)] = c;
                     // Dispatch buyer_name: company name, falling back to trading name
                     var name = c.company_name || c.trading_name || c.primary_contact_name || c.id;
                     if (!name) return;
@@ -431,6 +671,112 @@ var _modal_stock_send_to_dispatch = (function () {
                     buyerSelect.appendChild(opt);
                 });
             }).catch(function () {});
+        },
+
+        /** The chosen customer's Contacts details under the picker (Mike, 5 Nov 2026). */
+        renderCustomerDetails: function (contactId) {
+            var box = document.getElementById('dispatchCustomerDetails');
+            var list = document.getElementById('dispatchCustomerDetailsList');
+            if (!box || !list) return;
+            api.hideCustomerEdit();
+            list.innerHTML = '';
+            var c = contactId ? _contactsById[String(contactId)] : null;
+            if (!c) { box.style.display = 'none'; return; }
+            var clean = function (v) { return v == null ? '' : String(v).trim(); };
+            var address = [c.physical_address_line1, c.physical_address_line2, c.physical_area, c.physical_city, c.physical_province, c.physical_postal_code]
+                .map(clean).filter(Boolean).join(', ');
+            var second = [clean(c.secondary_contact_name), clean(c.secondary_contact_mobile) || clean(c.secondary_contact_phone)].filter(Boolean).join(' · ');
+            var rows = [
+                ['Contact person', clean(c.primary_contact_name)],
+                ['Cell / phone', clean(c.primary_contact_mobile) || clean(c.primary_contact_phone)],
+                ['Email', clean(c.primary_contact_email)],
+                ['Delivery address', address],
+                ['VAT number', clean(c.vat_number)]
+            ];
+            if (second) rows.push(['Second contact', second]);
+            rows.forEach(function (r) {
+                var col = document.createElement('div');
+                col.className = 'col-sm-6';
+                var dt = document.createElement('dt');
+                dt.className = 'text-muted fw-normal';
+                dt.textContent = r[0];
+                var dd = document.createElement('dd');
+                dd.className = 'mb-0' + (r[1] ? '' : ' text-warning-emphasis');
+                dd.textContent = r[1] || 'Not in Contacts yet';
+                col.appendChild(dt);
+                col.appendChild(dd);
+                list.appendChild(col);
+            });
+            box.style.display = '';
+        },
+
+        /** Edit in place: the card's fields as inputs, filled with what Contacts has now. */
+        showCustomerEdit: function () {
+            var id = (document.getElementById('dispatchBuyerContact') || {}).value;
+            var c = id ? _contactsById[String(id)] : null;
+            if (!c) return;
+            var v = function (x) { return x == null ? '' : String(x); };
+            var set = function (elId, val) { var el = document.getElementById(elId); if (el) el.value = val; };
+            set('dispatchCustEditPerson', v(c.primary_contact_name));
+            set('dispatchCustEditMobile', v(c.primary_contact_mobile) || v(c.primary_contact_phone));
+            set('dispatchCustEditEmail', v(c.primary_contact_email));
+            set('dispatchCustEditVat', v(c.vat_number));
+            set('dispatchCustEditAddress', v(c.physical_address_line1));
+            set('dispatchCustEditArea', v(c.physical_area));
+            set('dispatchCustEditCity', v(c.physical_city));
+            set('dispatchCustEditProvince', v(c.physical_province));
+            set('dispatchCustEditPostal', v(c.physical_postal_code));
+            var err = document.getElementById('dispatchCustEditError');
+            if (err) { err.style.display = 'none'; err.textContent = ''; }
+            $('#dispatchCustomerDetailsList, #dispatchCustomerEditBtn').hide();
+            $('#dispatchCustomerDetailsHint').text('Saves straight to Contacts.');
+            $('#dispatchCustomerEditForm').show();
+            setTimeout(function () { var f = document.getElementById('dispatchCustEditPerson'); if (f) f.focus(); }, 30);
+        },
+
+        hideCustomerEdit: function () {
+            $('#dispatchCustomerEditForm').hide();
+            $('#dispatchCustomerDetailsList, #dispatchCustomerEditBtn').show();
+            $('#dispatchCustomerDetailsHint').text('From Contacts.');
+        },
+
+        saveCustomerEdit: function () {
+            var id = (document.getElementById('dispatchBuyerContact') || {}).value;
+            var err = document.getElementById('dispatchCustEditError');
+            var btn = document.getElementById('dispatchCustEditSaveBtn');
+            var val = function (elId) { var el = document.getElementById(elId); return el ? el.value.trim() : ''; };
+            var showErr = function (msg) { if (err) { err.textContent = msg; err.style.display = 'block'; } };
+            if (!id) return;
+            if (typeof dataFunctions === 'undefined' || !dataFunctions.updateDispatchCustomerDetails) {
+                showErr('Saving is not available. Please refresh the page.');
+                return;
+            }
+            var email = val('dispatchCustEditEmail');
+            if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+                showErr('That email address does not look right.');
+                return;
+            }
+            if (btn) btn.disabled = true;
+            dataFunctions.updateDispatchCustomerDetails(id, {
+                contactPerson: val('dispatchCustEditPerson'),
+                mobile: val('dispatchCustEditMobile'),
+                email: email,
+                vatNumber: val('dispatchCustEditVat'),
+                addressLine1: val('dispatchCustEditAddress'),
+                area: val('dispatchCustEditArea'),
+                city: val('dispatchCustEditCity'),
+                province: val('dispatchCustEditProvince'),
+                postalCode: val('dispatchCustEditPostal')
+            }).then(function (res) {
+                if (btn) btn.disabled = false;
+                if (!res || res.success === false) {
+                    showErr((res && res.error) || 'Could not save. Please try again.');
+                    return;
+                }
+                if (res.contact) _contactsById[String(id)] = Object.assign({}, _contactsById[String(id)] || {}, res.contact);
+                api.renderCustomerDetails(id);
+                if (typeof Swal !== 'undefined') Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Customer details saved to Contacts', showConfirmButton: false, timer: 2200 });
+            });
         },
 
         showAddBuyerForm: function () {
@@ -504,6 +850,8 @@ var _modal_stock_send_to_dispatch = (function () {
                         }
                         buyerSelect.value = id;
                         buyerSelect.classList.remove('is-invalid');
+                        if (!_contactsById[String(id)]) _contactsById[String(id)] = Object.assign({ id: id }, payload);
+                        api.renderCustomerDetails(id);
                     });
                     if (typeof Swal !== 'undefined') Swal.fire({ icon: 'success', title: 'Customer added', timer: 1500, showConfirmButton: false });
                 } else {
@@ -524,7 +872,10 @@ var _modal_stock_send_to_dispatch = (function () {
             api.showStep1();
             var buyerSelect = document.getElementById('dispatchBuyerContact');
             if (buyerSelect) buyerSelect.classList.remove('is-invalid');
-            ['dispatchCollectionDate', 'dispatchDeliveryDate'].forEach(function (id) {
+            api.renderCustomerDetails(null);
+            api._batchesLoading = loadBatches();
+            api._posRelLoading = loadPositiveRelease();
+            ['dispatchCollectionDate'].forEach(function (id) {
                 var el = document.getElementById(id);
                 if (!el) return;
                 el.classList.remove('is-invalid');
@@ -543,7 +894,6 @@ var _modal_stock_send_to_dispatch = (function () {
         onNextSelectBoxes: function () {
             var buyerSelect = document.getElementById('dispatchBuyerContact');
             var collectionInput = document.getElementById('dispatchCollectionDate');
-            var deliveryInput = document.getElementById('dispatchDeliveryDate');
             function warn(msg) {
                 if (typeof Swal !== 'undefined' && Swal.fire) Swal.fire('Validation', msg, 'warning');
             }
@@ -561,24 +911,12 @@ var _modal_stock_send_to_dispatch = (function () {
                 warn('Please select the planned collection date.');
                 return;
             }
-            var deliveryDisplay = deliveryInput && deliveryInput.value ? deliveryInput.value.trim() : null;
-            var deliveryDateISO = deliveryDisplay ? deliveryDateToISO(deliveryDisplay) : null;
-            if (!deliveryDateISO) {
-                if (deliveryInput) deliveryInput.classList.add('is-invalid');
-                warn('Please select the planned delivery date.');
-                return;
-            }
-            // ISO dates compare correctly as strings
-            if (deliveryDateISO < collectionISO) {
-                if (deliveryInput) deliveryInput.classList.add('is-invalid');
-                warn('The planned delivery date cannot be before the planned collection date.');
-                return;
-            }
+            // No separate delivery date: the server keeps delivery_date equal to the collection date.
             _pendingDetails = {
                 buyer_name: buyerName,
                 buyer_contact_id: buyerSelect.value,
                 planned_collection_date: collectionISO,
-                delivery_date: deliveryDateISO
+                delivery_date: collectionISO
             };
             api.showStep2(_pendingDetails);
         },
@@ -609,7 +947,7 @@ var _modal_stock_send_to_dispatch = (function () {
                 lines: lines
             }).then(function (result) {
                 if (result && result.success !== false) {
-                    var batchLabel = (lines[0] && lines[0].batch_number) ? lines[0].batch_number : '';
+                    var batchLabel = (lines[0] && lines[0].batch_number) ? fmtBatch(lines[0].batch_number) : '';
                     if (typeof HandoffDialog !== 'undefined' && HandoffDialog.showSendToDispatch) {
                         HandoffDialog.showSendToDispatch('kernel', batchLabel);
                     } else if (typeof Swal !== 'undefined' && Swal.fire) {
@@ -624,9 +962,10 @@ var _modal_stock_send_to_dispatch = (function () {
                     } else if (typeof $ !== 'undefined' && $.fn.modal) {
                         $('#sendToDispatchModal').modal('hide');
                     }
-                    if (typeof _stockManagementGrid !== 'undefined' && _stockManagementGrid.loadKernelBatches) {
+                    if (typeof _stockManagementGrid !== 'undefined' && _stockManagementGrid.loadKernelBatches && document.getElementById('kernelStockByStyleTable')) {
                         setTimeout(function () { _stockManagementGrid.loadKernelBatches(true); }, 300);
                     }
+                    if (typeof $ !== 'undefined') $(document).trigger('kernelDispatch:changed');
                 } else {
                     throw new Error(result && result.error ? result.error : 'Failed to create dispatch order');
                 }

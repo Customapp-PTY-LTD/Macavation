@@ -1,0 +1,25 @@
+<!-- Costs & margins (MacView round 5, phase 4, 30 Nov 2026). Rendered by js/costs_margins.js from
+     get_costs_margins / get_batch_margins (migration 20261130130000). Needs "See costs and margins"
+     (checked on the server). -->
+<div class="module-content" id="cmgModule">
+    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center gap-2 pt-3 pb-2 mb-3 border-bottom">
+        <div>
+            <h1 class="h2 mb-0">Costs &amp; margins</h1>
+            <div class="small text-muted">What each kg costs and what we make on it: by month, product, batch and customer, with the monthly P&amp;L against budget.</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <label class="mb-0" for="cmgFy"><span class="d-block small text-muted">Financial year</span>
+                <select class="form-select" id="cmgFy"></select></label>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-cmgtab="pnl" role="tab">Monthly P&amp;L</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-cmgtab="products" role="tab">Products</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-cmgtab="batches" role="tab">Batches</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-cmgtab="customers" role="tab">Customers</button></li>
+    </ul>
+
+    <div id="cmgTop"></div>
+    <div id="cmgBody"><div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>
+</div>

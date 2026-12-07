@@ -130,8 +130,20 @@ var _batchJourneyDetail = (function () {
         samples: 'Intake samples',
         production: 'Production days',
         jobcard: 'Job card',
-        qa: 'End sample (QA)',
+        qa: 'End sample',
         dispatch: 'Dispatch'
+    };
+
+    /** One page per section (tab). Function refs are hoisted declarations below. */
+    var SECTION_RENDERERS = {
+        details: function () { return detailsSectionHtml(); },
+        delivery: function () { return deliverySectionHtml(); },
+        receiving: function () { return receivingSectionHtml(); },
+        samples: function () { return samplesSectionHtml(); },
+        production: function () { return productionSectionHtml(); },
+        jobcard: function () { return jobCardSectionHtml(); },
+        qa: function () { return qaSectionHtml(); },
+        dispatch: function () { return dispatchSectionHtml(); }
     };
 
     var state = freshState();
@@ -143,6 +155,7 @@ var _batchJourneyDetail = (function () {
             detail: null,
             hooks: null,
             editing: null,      // 'details' | 'receiving' | 'samples' | 'jobcard' | 'qa' | 'stage'
+            section: 'details', // the one section (tab) on screen; Mike 16 Nov 2026: one page per section, tabs pinned
             dayKey: null,       // selected production day (YYYY-MM-DD)
             openStage: null,    // stage panel shown under the day cards
             stageEditing: false,
@@ -468,13 +481,12 @@ var _batchJourneyDetail = (function () {
                 : '<div class="card"><div class="card-body text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading batch…</div></div>');
             return;
         }
+        if (!SECTION_RENDERERS[state.section]) state.section = 'details';
         var html = backLinkHtml() + headerHtml();
-        html += '<div class="row g-3 bjd-body">';
-        html += '<div class="col-12 col-lg-3 col-xxl-2">' + navHtml() + '</div>';
-        html += '<div class="col-12 col-lg-9 col-xxl-10 d-flex flex-column gap-3">';
-        html += detailsSectionHtml() + deliverySectionHtml() + receivingSectionHtml() + samplesSectionHtml() + productionSectionHtml() +
-            jobCardSectionHtml() + qaSectionHtml() + dispatchSectionHtml();
-        html += '</div></div>';
+        html += navHtml();
+        html += '<div class="bjd-body d-flex flex-column gap-3" role="tabpanel" aria-labelledby="bjd-tab-' + state.section + '">';
+        html += SECTION_RENDERERS[state.section]();
+        html += '</div>';
         el.innerHTML = html;
         afterRender();
     }
@@ -504,13 +516,16 @@ var _batchJourneyDetail = (function () {
         var h = '<section class="card mb-3 bjd-header"><div class="card-body d-flex flex-column gap-3">';
         h += '<div class="d-flex flex-wrap justify-content-between align-items-start gap-3">';
         h += '<div class="d-flex flex-column gap-1"><div class="d-flex flex-wrap align-items-center gap-2">' +
-            '<h2 class="h4 mb-0 bjd-batch-number">' + esc(d.batch_number || row.batch_number || 'Batch') + '</h2>' + badge + '</div>' +
+            '<h2 class="h4 mb-0 bjd-batch-number">' + esc(macBatchNo.format(d.batch_number || row.batch_number || 'Batch')) + '</h2>' + badge + '</div>' +
             '<div class="small text-muted">' + sub.join(' · ') + '</div></div>';
         h += '<div class="d-flex flex-wrap gap-2">';
         if (routeInfo && routeInfo.route !== 'batch-journey') {
             h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="open-module">' + esc(routeInfo.label.replace(/^Open /, 'Open in ')) + '</button>';
         }
-        h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="archive"><i class="fas fa-archive me-1"></i>Archive</button>';
+        // Archive needs kernel.batch.archive (deactivate_kernel_batch checks it too); read-only roles never see it.
+        if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
+            h += '<button type="button" class="btn btn-outline-secondary bjd-touch" data-bjd-act="archive"><i class="fas fa-archive me-1"></i>Archive</button>';
+        }
         h += '</div></div>';
 
         h += '<div class="bjd-figures">';
@@ -537,15 +552,29 @@ var _batchJourneyDetail = (function () {
             (note ? '<div class="small text-muted">' + esc(note) + '</div>' : '') + '</div>';
     }
 
+    /** Section tabs: one section on screen at a time; the bar stays pinned to the top while the page scrolls. */
     function navHtml() {
         var days = productionDays().length;
-        var h = '<nav class="card bjd-nav" aria-label="Batch sections"><div class="bjd-nav-list">';
+        var h = '<nav class="card bjd-nav" aria-label="Batch sections"><div class="bjd-nav-list" role="tablist">';
         Object.keys(SECTION_LABELS).forEach(function (key) {
             var label = SECTION_LABELS[key] + (key === 'production' && days ? ' (' + days + ')' : '');
-            var active = (state.editing === key || (state.editing === 'stage' && key === 'production')) ? ' active' : '';
-            h += '<button type="button" class="bjd-nav-link' + active + '" data-bjd-act="nav" data-section="' + key + '">' + esc(label) + '</button>';
+            var on = state.section === key;
+            h += '<button type="button" role="tab" id="bjd-tab-' + key + '" aria-selected="' + on + '" class="bjd-nav-link' + (on ? ' active' : '') +
+                '" data-bjd-act="nav" data-section="' + key + '">' + esc(label) + '</button>';
         });
         return h + '</div></nav>';
+    }
+
+    /** Switch tab. Leaving a section mid-edit asks first, same as starting an edit elsewhere. */
+    function showSection(key) {
+        if (!SECTION_RENDERERS[key] || key === state.section) return;
+        leaveEditIfAllowed().then(function (ok) {
+            if (!ok) return;
+            state.section = key;
+            state.openStage = null;
+            render();
+            scrollToSection(key);
+        });
     }
 
     /**
@@ -603,7 +632,7 @@ var _batchJourneyDetail = (function () {
                 : '<p class="text-danger mb-0">Edit is not available. Refresh the page and try again.</p>';
         } else {
             body = '<dl class="bjd-dl mb-0">' +
-                dlItem('Batch number', esc(b.batch_number || '—')) +
+                dlItem('Batch number', esc(macBatchNo.format(b.batch_number || '—'))) +
                 dlItem('Grower', esc(b.grower_name || '—'), !b.grower_name) +
                 dlItem('Received date', esc(dateText(b.received_date, 'Not set')), !b.received_date) +
                 dlItem('Supplier\'s declared weight', esc(kgText(b.wet_nis_received_kg, 'Not set')), kgNum(b.wet_nis_received_kg) == null) +
@@ -668,28 +697,282 @@ var _batchJourneyDetail = (function () {
         if (!bl || !bl.ok) return 'Could not check where this bag is, so its weight is locked. Close and reopen Edit to try again.';
         if (!bl.inOverview) return 'This batch is past production; its bags have been through the silos.';
         var loc = bl.map[String(no)];
-        if (loc && loc !== '') return 'In ' + bagLocText(loc) + '. Take it out on Grower Intake first, then change the weight here.';
+        if (loc && loc !== '') return 'In ' + bagLocText(loc) + ', so its weight is locked. If it spilled or got wet, close Edit and use Remove.';
         return '';
     }
 
     function loadBagLocations() {
         var d = df();
+        var kid = state.kernelId;
         if (!d || typeof d.getIntakeBagOverview !== 'function') {
-            state.bagLocs = { ok: false };
+            state.bagLocs = { ok: false, kernelId: kid };
             return Promise.resolve(state.bagLocs);
         }
         return Promise.resolve().then(function () { return d.getIntakeBagOverview(500); }).then(function (res) {
             if (!res || res.success === false || !Array.isArray(res.batches)) throw new Error((res && res.error) || 'Bag overview unavailable');
-            var b = res.batches.filter(function (x) { return x && String(x.kernel_id) === String(state.kernelId); })[0];
+            var b = res.batches.filter(function (x) { return x && String(x.kernel_id) === String(kid); })[0];
             var map = {};
             if (b) arr(b.bags).forEach(function (bag) { if (bag && bag.no != null) map[String(bag.no)] = bag.loc == null ? '' : String(bag.loc); });
-            state.bagLocs = { ok: true, inOverview: !!b, map: map };
+            if (kid === state.kernelId) state.bagLocs = { ok: true, inOverview: !!b, map: map, kernelId: kid };
             return state.bagLocs;
         }).catch(function (err) {
             console.warn('[Batch page] bag places unavailable', err);
-            state.bagLocs = { ok: false };
+            if (kid === state.kernelId) state.bagLocs = { ok: false, kernelId: kid };
             return state.bagLocs;
         });
+    }
+
+    // ------------------------------------------------------------------ Remove / add one bag, with a reason
+
+    /** Same codes as _kernel_bag_reason_label (20261112150000_kernel_bag_add_remove_with_reason.sql). */
+    var BAG_REMOVE_REASONS = [['spilled', 'Spilled'], ['wet', 'Wet'], ['damaged', 'Damaged'], ['mistake', 'Booked by mistake'], ['other', 'Other']];
+    var BAG_ADD_REASONS = [['found', 'Found an extra bag'], ['missed', 'Missed at book-in'], ['other', 'Other']];
+
+    /** Bag places for THIS batch, or null while they load / for another batch. */
+    function bagLocsHere() {
+        var bl = state.bagLocs;
+        return bl && bl.kernelId === state.kernelId ? bl : null;
+    }
+
+    /** True when bags can be added or removed: the role can book in deliveries and the batch is still
+     *  in intake / production (the same rule the database applies: get_intake_bag_overview's batches). */
+    function canChangeBags() {
+        var bl = bagLocsHere();
+        return !!(delivery() && can('grower.intake.create') && bl && bl.ok && bl.inOverview);
+    }
+
+    /** Why this bag cannot be removed (in a silo / cracked), or ''. A bag in a storage area CAN be removed. */
+    function bagRemoveBlock(no) {
+        var bl = bagLocsHere();
+        var loc = bl && bl.ok ? (bl.map[String(no)] || '') : '';
+        if (loc === 'cracked') return 'Already cracked, so it cannot be removed.';
+        if (/^silo:/.test(loc)) return 'In silo ' + loc.slice(5) + '. Undo it on the Silos screen first, then remove it here.';
+        return '';
+    }
+
+    function reasonOptions(list) {
+        return '<option value="">Choose…</option>' + list.map(function (r) {
+            return '<option value="' + esc(r[0]) + '">' + esc(r[1]) + '</option>';
+        }).join('');
+    }
+
+    function bagChangesHtml() {
+        var list = arr(intake().bag_changes).slice().reverse();
+        if (!list.length) return '';
+        var h = '<h4 class="bjd-subhead">Bag changes</h4><ul class="list-unstyled small mb-0">';
+        list.forEach(function (c) {
+            if (!c) return;
+            var added = c.action === 'added';
+            var when = c.at ? dateText(c.at, '') : '';
+            h += '<li class="mb-1"><i class="fas ' + (added ? 'fa-plus text-success' : 'fa-minus text-danger') + ' me-2" aria-hidden="true"></i>' +
+                (when ? esc(when) + ' · ' : '') +
+                '<strong>Bag ' + esc(c.no) + ' ' + (added ? 'added' : 'removed') + '</strong> (' + esc(kgText(c.weight_kg)) + ')' +
+                (!added && c.from_area ? ' from ' + esc(storageAreaLabel(c.from_area)) : '') +
+                ' — ' + esc(c.reason_label || c.reason || '') + (hasText(c.note) ? ': ' + esc(c.note) : '') +
+                (hasText(c.by_name) ? ' <span class="text-muted">by ' + esc(c.by_name) + '</span>' : '') + '</li>';
+        });
+        return h + '</ul>';
+    }
+
+    /** What is typed in the Delivery edit form, so a bag removal/addition (saved straight away) does not lose it. */
+    function captureDeliveryForm() {
+        var snap = { fields: {}, bags: {} };
+        ['bjdDlvNote', 'bjdDlvConsignment', 'bjdDlvRate', 'bjdDlvTransporter', 'bjdDlvType', 'bjdDlvPoints', 'bjdTrsRoute', 'bjdTrsReason'].forEach(function (id) {
+            var $f = $('#' + id);
+            if ($f.length) snap.fields[id] = $f.val();
+        });
+        $('#bjdBagsBody tr.bjd-bag-row').each(function () {
+            var $w = $(this).find('[data-bag="weight_kg"]');
+            snap.bags[this.getAttribute('data-no')] = {
+                description: $(this).find('[data-bag="description"]').val(),
+                weight: $w.prop('readOnly') ? null : $w.val()
+            };
+        });
+        return snap;
+    }
+
+    function restoreDeliveryForm(snap) {
+        if (!snap) return;
+        Object.keys(snap.fields).forEach(function (id) { $('#' + id).val(snap.fields[id]); });
+        $('#bjdBagsBody tr.bjd-bag-row').each(function () {
+            var b = snap.bags[this.getAttribute('data-no')];
+            if (!b) return;
+            $(this).find('[data-bag="description"]').val(b.description);
+            var $w = $(this).find('[data-bag="weight_kg"]');
+            if (b.weight != null && !$w.prop('readOnly')) $w.val(b.weight);
+        });
+        updateBagsTotal();
+        if (state.trPicker) state.trPicker.redraw();
+    }
+
+    /** The transport rate sheet (20261127090000) for the route picker; null when it is not on this database. */
+    function loadTrSheet() {
+        state.trSheet = null;
+        if (typeof TransportRateSheet === 'undefined') return Promise.resolve();
+        return TransportRateSheet.load(true).then(function (s) { state.trSheet = s; }, function () { state.trSheet = null; });
+    }
+
+    function wireTrPicker() {
+        state.trPicker = null;
+        if (!state.trSheet || !document.getElementById('bjdTrsRoute')) return;
+        var dlv = delivery() || {};
+        state.trPicker = TransportRateSheet.wire({
+            prefix: 'bjdTrs', sheet: state.trSheet, rateInput: document.getElementById('bjdDlvRate'),
+            transporterId: function () { return $('#bjdDlvTransporter').val() || null; },
+            transporterName: function () { return $('#bjdDlvTransporter').val() ? $('#bjdDlvTransporter option:selected').text() : ''; },
+            date: function () { return dlv.saved_at || null; }
+        });
+        $('#bjdDlvTransporter').off('change.bjdTrs').on('change.bjdTrs', function () { if (state.trPicker) state.trPicker.refresh(); });
+    }
+
+    /** After Remove / Add a bag (already saved): re-read the batch and stay in Edit with what was typed. */
+    function afterBagChange(r, fnName, message, snap) {
+        var inner = assertOk(r, fnName);
+        var total = inner && inner.weighed_total_kg != null ? kgNum(inner.weighed_total_kg) : null;
+        toast(message, total != null ? 'Saved. Weighed total is now ' + _common.formatKg(total) + ' kg.' : 'Saved.');
+        return reloadAll().then(function () {
+            if (state.editing !== 'delivery') return;
+            return loadBagLocations().then(function () {
+                if (state.editing !== 'delivery') return;
+                render();
+                restoreDeliveryForm(snap);
+                scrollToSection('delivery');
+            });
+        });
+    }
+
+    function removeBagDialog(no) {
+        var d = df();
+        if (!d || typeof d.removeKernelBag !== 'function') { showError('This needs the latest portal. Refresh the page and try again.'); return; }
+        var bag = arr((delivery() || {}).bags).filter(function (b) { return b && String(b.no) === String(no); })[0];
+        if (!bag) { showError('That bag is not on this batch any more. Refresh the page.'); return; }
+        var block = bagRemoveBlock(no);
+        if (block) { showError('Bag ' + no + ': ' + block); return; }
+        var bl = bagLocsHere();
+        var loc = bl && bl.ok ? (bl.map[String(no)] || '') : '';
+        var snap = captureDeliveryForm();
+        var html = '<div class="text-start">' +
+            '<p class="small mb-3">Bag ' + esc(no) + (hasText(bag.description) ? ' (' + esc(bag.description) + ')' : '') + ' · <strong>' + esc(kgText(bag.weight_kg)) + '</strong>' +
+            (loc ? ' · in ' + esc(bagLocText(loc)) : '') + '</p>' +
+            '<label class="form-label small mb-1" for="bjdBagReason">Why is it being removed? <span class="text-danger">*</span></label>' +
+            '<select class="form-select mb-3" id="bjdBagReason">' + reasonOptions(BAG_REMOVE_REASONS) + '</select>' +
+            '<label class="form-label small mb-1" for="bjdBagNote">Note <span class="text-muted" id="bjdBagNoteHint">(optional)</span></label>' +
+            '<textarea class="form-control" id="bjdBagNote" rows="2" maxlength="500"></textarea>' +
+            '<p class="small text-muted mt-2 mb-0">The batch\'s weighed total drops by ' + esc(kgText(bag.weight_kg)) +
+            (loc ? ', and ' + esc(bagLocText(loc)) + ' drops by the same' : '') + '. This saves straight away, with the reason kept in the batch\'s bag changes. Anything else you typed stays in the form until you save it.</p></div>';
+        Swal.fire({
+            title: 'Remove bag ' + no + '?',
+            html: html, showCancelButton: true, confirmButtonText: 'Remove bag', focusConfirm: false,
+            didOpen: function () {
+                $('#bjdBagReason').on('change', function () { $('#bjdBagNoteHint').text(this.value === 'other' ? '(required)' : '(optional)'); });
+            },
+            preConfirm: function () {
+                var reason = $('#bjdBagReason').val();
+                var note = $.trim($('#bjdBagNote').val() || '');
+                if (!reason) { Swal.showValidationMessage('Choose why the bag is being removed.'); return false; }
+                if (reason === 'other' && !note) { Swal.showValidationMessage('Say what happened to the bag.'); return false; }
+                return d.removeKernelBag(state.kernelId, no, reason, note).then(function (r) {
+                    try { assertOk(r, 'remove_kernel_bag'); } catch (e) { Swal.showValidationMessage(e.message); return false; }
+                    return r;
+                });
+            }
+        }).then(function (res) {
+            if (res && res.isConfirmed && res.value) return afterBagChange(res.value, 'remove_kernel_bag', 'Bag ' + no + ' removed', snap);
+        }).catch(function (err) { showError((err && err.message) || 'Could not remove the bag.'); });
+    }
+
+    /** The storage area most of this batch's bags are in now ('' when none are placed), so new bags
+     *  default to sitting with the rest of the truck. */
+    function usualBagArea() {
+        var bl = bagLocsHere();
+        if (!bl || !bl.ok) return '';
+        var counts = {};
+        Object.keys(bl.map).forEach(function (no) {
+            var loc = bl.map[no];
+            if (loc && loc !== 'cracked' && !/^silo:/.test(loc)) counts[loc] = (counts[loc] || 0) + 1;
+        });
+        var best = '';
+        Object.keys(counts).forEach(function (c) { if (!best || counts[c] > counts[best]) best = c; });
+        return best;
+    }
+
+    function addBagDialog() {
+        var d = df();
+        if (!d || typeof d.addKernelBag !== 'function') { showError('This needs the latest portal. Refresh the page and try again.'); return; }
+        var canMany = typeof d.addKernelBags === 'function';
+        var snap = captureDeliveryForm();
+        var areas = (state.cfg && Array.isArray(state.cfg.storage_areas)) ? state.cfg.storage_areas : [];
+        var usual = usualBagArea();
+        var areaOpts = '<option value="">Not placed yet</option>' + areas.map(function (a) {
+            return '<option value="' + esc(a.code) + '"' + (a.code === usual ? ' selected' : '') + '>' + esc(a.label || a.code) + '</option>';
+        }).join('');
+        var html = '<div class="text-start">' +
+            '<label class="form-label small mb-1" for="bjdBagReason">Why are they being added? <span class="text-danger">*</span></label>' +
+            '<select class="form-select mb-3" id="bjdBagReason">' + reasonOptions(BAG_ADD_REASONS) + '</select>' +
+            '<div class="row g-2 mb-3">' +
+            (canMany ? '<div class="col-4"><label class="form-label small mb-1" for="bjdBagCount">How many bags <span class="text-danger">*</span></label>' +
+                '<input type="number" inputmode="numeric" min="1" max="200" step="1" class="form-control text-end" id="bjdBagCount" value="1"></div>' : '') +
+            '<div class="' + (canMany ? 'col-4' : 'col-6') + '"><label class="form-label small mb-1" for="bjdBagKg">Weight per bag (kg) <span class="text-danger">*</span></label>' +
+            '<input type="text" inputmode="decimal" class="form-control text-end js-kg-input" id="bjdBagKg"></div>' +
+            '<div class="' + (canMany ? 'col-4' : 'col-6') + '"><label class="form-label small mb-1" for="bjdBagDesc">Description</label>' +
+            '<input type="text" class="form-control" id="bjdBagDesc" maxlength="200" value="NIS"></div></div>' +
+            (canMany && areas.length ? '<label class="form-label small mb-1" for="bjdBagArea">Put them in</label>' +
+                '<select class="form-select mb-3" id="bjdBagArea">' + areaOpts + '</select>' : '') +
+            '<label class="form-label small mb-1" for="bjdBagNote">Note <span class="text-muted" id="bjdBagNoteHint">(optional)</span></label>' +
+            '<textarea class="form-control" id="bjdBagNote" rows="2" maxlength="500"></textarea>' +
+            '<p class="small fw-semibold mt-2 mb-1" id="bjdBagSum"></p>' +
+            '<p class="small text-muted mb-0">Each bag gets the next bag number. The batch\'s weighed total goes up by their weight. This saves straight away; anything else you typed stays in the form until you save it.</p></div>';
+        function readCount() {
+            if (!canMany) return 1;
+            var raw = $.trim($('#bjdBagCount').val() || '');
+            return /^\d{1,3}$/.test(raw) ? parseInt(raw, 10) : NaN;
+        }
+        function showSum() {
+            var n = readCount();
+            var kg = _common.parseKg($.trim($('#bjdBagKg').val() || ''));
+            if (!(n >= 1) || kg == null || !(kg > 0)) { $('#bjdBagSum').text(''); return; }
+            var area = $('#bjdBagArea').val() || '';
+            $('#bjdBagSum').text('Adds ' + n + ' bag' + (n === 1 ? '' : 's') + ' · ' + _common.formatKg(Math.round(n * kg * 100) / 100) + ' kg' +
+                (area ? ' · into ' + storageAreaLabel(area) : ' · not placed yet'));
+        }
+        Swal.fire({
+            title: 'Add bags',
+            html: html, showCancelButton: true, confirmButtonText: 'Add', focusConfirm: false,
+            didOpen: function () {
+                $('#bjdBagReason').on('change', function () { $('#bjdBagNoteHint').text(this.value === 'other' ? '(required)' : '(optional)'); });
+                $('#bjdBagCount, #bjdBagKg, #bjdBagArea').on('input change', showSum);
+            },
+            preConfirm: function () {
+                var reason = $('#bjdBagReason').val();
+                var note = $.trim($('#bjdBagNote').val() || '');
+                var kg = _common.parseKg($.trim($('#bjdBagKg').val() || ''));
+                var n = readCount();
+                var area = $('#bjdBagArea').val() || '';
+                if (!reason) { Swal.showValidationMessage('Choose why the bags are being added.'); return false; }
+                if (!(n >= 1 && n <= 200)) { Swal.showValidationMessage('Type how many bags to add (1 to 200).'); return false; }
+                if (kg == null || !(kg > 0)) { Swal.showValidationMessage('Type the weight of each bag in kg.'); return false; }
+                if (reason === 'other' && !note) { Swal.showValidationMessage('Say where the bags came from.'); return false; }
+                var desc = $.trim($('#bjdBagDesc').val() || '');
+                var w = Math.round(kg * 100) / 100;
+                var fn = canMany ? 'add_kernel_bags' : 'add_kernel_bag';
+                var call = canMany ? d.addKernelBags(state.kernelId, n, w, desc, reason, note, area)
+                                   : d.addKernelBag(state.kernelId, w, desc, reason, note);
+                return call.then(function (r) {
+                    try { assertOk(r, fn); } catch (e) { Swal.showValidationMessage(e.message); return false; }
+                    return { r: r, fn: fn };
+                });
+            }
+        }).then(function (res) {
+            if (!res || !res.isConfirmed || !res.value) return;
+            var inner = assertOk(res.value.r, res.value.fn);
+            var msg;
+            if (inner && inner.added > 1) msg = inner.added + ' bags added (' + inner.first_bag_no + ' to ' + inner.last_bag_no + ')';
+            else {
+                var no = inner && (inner.bag_no != null ? inner.bag_no : inner.first_bag_no);
+                msg = 'Bag ' + (no != null ? no + ' ' : '') + 'added';
+            }
+            return afterBagChange(res.value.r, res.value.fn, msg, snap);
+        }).catch(function (err) { showError((err && err.message) || 'Could not add the bags.'); });
     }
 
     function deliveryViewHtml() {
@@ -703,18 +986,81 @@ var _batchJourneyDetail = (function () {
         h += dlItem('Transporter', hasText(tr.transporter_name) ? esc(tr.transporter_name) : '—');
         h += dlItem('Transport type', hasText(tr.transport_type_name) ? esc(tr.transport_type_name) : '—');
         h += dlItem('Rate (whole trip)', numOrNull(tr.rate_zar) != null ? 'R ' + esc(_common.formatKg(numOrNull(tr.rate_zar))) : 'Not entered yet', numOrNull(tr.rate_zar) == null);
+        // Rate sheet (20261127090000): the route it came from, and why the cost differs from the sheet.
+        if (hasText(tr.route_code)) {
+            h += dlItem('Route', esc(tr.route_code) + (numOrNull(tr.sheet_rate_zar) != null
+                ? ' <span class="text-muted">(rate sheet R ' + esc(_common.formatKg(numOrNull(tr.sheet_rate_zar))) + ')</span>' : ''));
+        }
+        if (hasText(tr.rate_override_reason)) h += dlItem('Why the cost differs', esc(tr.rate_override_reason));
         h += dlItem('Collection points', cps.length ? cps.map(esc).join('<br>') : '—', !cps.length);
         h += '</dl>';
         var total = 0;
-        h += '<h4 class="bjd-subhead">Bags</h4><div class="table-responsive bjd-table-box"><table class="table align-middle mb-0"><thead><tr><th>No.</th><th>Description</th><th class="text-end">Weight (kg)</th></tr></thead><tbody>';
+        var bl = bagLocsHere();
+        var showWhere = !!(bl && bl.ok && bl.inOverview);
+        h += '<h4 class="bjd-subhead">Bags</h4><div class="table-responsive bjd-table-box"><table class="table align-middle mb-0"><thead><tr><th>No.</th><th>Description</th><th class="text-end">Weight (kg)</th>' +
+            (showWhere ? '<th>Where</th>' : '') + '</tr></thead><tbody>';
         bags.forEach(function (bag) {
             total += kgNum(bag && bag.weight_kg) || 0;
-            h += '<tr><td>' + esc(bag && bag.no) + '</td><td>' + esc(bag && bag.description) + '</td><td class="text-end">' + esc(_common.formatKg(kgNum(bag && bag.weight_kg))) + '</td></tr>';
+            var no = bag && bag.no;
+            h += '<tr><td>' + esc(no) + '</td><td>' + esc(bag && bag.description) + '</td><td class="text-end">' + esc(_common.formatKg(kgNum(bag && bag.weight_kg))) + '</td>';
+            if (showWhere) h += '<td class="small">' + esc(bagLocText(bl.map[String(no)] || '')) + '</td>';
+            h += '</tr>';
         });
-        h += '<tr class="fw-semibold"><td colspan="2">Weighed total</td><td class="text-end">' + esc(_common.formatKg(total)) + '</td></tr></tbody></table></div>';
+        h += '<tr class="fw-semibold"><td colspan="2">Weighed total</td><td class="text-end">' + esc(_common.formatKg(total)) + '</td>' +
+            (showWhere ? '<td></td>' : '') + '</tr></tbody></table></div>';
+        if (canChangeBags()) {
+            h += '<p class="small text-muted mt-2 mb-0">Spilled, wet or extra bag? Press Edit to remove or add a bag with a reason.</p>';
+        }
+        h += bagChangesHtml();
         var docs = typeof historyFileLinksHtml === 'function' ? historyFileLinksHtml(dlv.documents) : '';
-        if (docs) h += '<p class="small mt-2 mb-0">Documents: ' + docs + '</p>';
+        if (docs) h += '<div class="small mt-2 mb-0">Documents: ' + docs + '</div>';
+        // Nut price (MacView round 5): filled in after render, only for "See costs and margins".
+        h += '<div id="bjdNutPrice" class="mt-3"></div>';
+        window.setTimeout(loadNutPrice, 0);
         return h;
+    }
+
+    var NUT_SOURCES = { delivery: 'price on this delivery', contract: 'supplier contract price', supplier_list: 'supplier price list', season_default: 'season default price', none: 'no price found' };
+
+    /** Nut price box on the delivery: the price used, where it came from, and a field to type this delivery's own price. */
+    async function loadNutPrice() {
+        var $box = $('#bjdNutPrice');
+        if (!$box.length || !state.kernelId || !window.dataFunctions || !dataFunctions.costsCall) return;
+        var kid = state.kernelId;
+        var r = await dataFunctions.costsCall('get_delivery_nut_cost', { p_kernel_id: kid });
+        if (kid !== state.kernelId || !r || r.success === false) { $box.empty(); return; }   // no switch: show nothing
+        var own = r.delivery_price || {};
+        var priceTxt = r.price_per_kg != null ? 'R ' + Number(r.price_per_kg).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' per kg' : 'Not known yet';
+        var costTxt = r.nut_cost_zar != null ? 'R ' + Number(r.nut_cost_zar).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+        var h = '<h4 class="bjd-subhead">Nut price</h4><dl class="bjd-dl">' +
+            dlItem('Price used', esc(priceTxt) + ' <span class="badge ' + (r.is_final ? 'bg-primary' : 'bg-secondary') + ' ms-1">' + (r.is_final ? 'final' : 'estimated') + '</span>', r.price_per_kg == null) +
+            dlItem('Where it came from', esc(NUT_SOURCES[r.source] || r.source)) +
+            dlItem('Nut cost', esc(costTxt) + (r.kg != null ? ' <span class="text-muted">(' + esc(_common.formatKg(r.kg)) + ' kg wet NIS)</span>' : '')) + '</dl>';
+        // Typing this delivery's own price needs costs.edit (Procurement / admins); others only see the price.
+        if (!(typeof hasAction === 'function' && hasAction('costs.edit'))) { $box.html(h); return; }
+        h += '<div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label class="form-label small mb-0" for="bjdNutPriceIn">This delivery\'s price per kg (R)</label>' +
+            '<input type="text" inputmode="decimal" class="form-control form-control-sm text-end" id="bjdNutPriceIn" value="' + esc(own.price_per_kg != null ? own.price_per_kg : '') + '"></div>' +
+            '<div class="col-6 col-md-3"><div class="form-check mb-1"><input type="checkbox" class="form-check-input" id="bjdNutFinal"' + (own.is_final ? ' checked' : '') + '>' +
+            '<label class="form-check-label small" for="bjdNutFinal">Paid / confirmed (final)</label></div></div>' +
+            '<div class="col-12 col-md-6 d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm" id="bjdNutSave">Save price</button>' +
+            (own.price_per_kg != null ? '<button type="button" class="btn btn-link btn-sm" id="bjdNutClear">Take it off (use the next source)</button>' : '') + '</div></div>' +
+            '<p class="small text-muted mt-1 mb-0">Leave blank to use the contract, price list or season default price from Costs settings.</p>';
+        $box.html(h);
+        $(document).off('.bjdnut')
+            .on('click.bjdnut', '#bjdNutSave', async function () {
+                var raw = String($('#bjdNutPriceIn').val() || '').replace(/\s/g, '').replace(',', '.');
+                var v = raw === '' ? NaN : parseFloat(raw);
+                if (!(v >= 0)) { _common.showToastMessage('Type the price per kg, or use "Take it off".', 'error'); return; }
+                var s = await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: state.kernelId, p_price_per_kg: v, p_is_final: $('#bjdNutFinal').is(':checked'), p_notes: null });
+                if (!s || s.success === false) { _common.showToastMessage((s && s.error) || 'Could not save the price.', 'error'); return; }
+                _common.showToastMessage('Nut price saved.', 'success');
+                loadNutPrice();
+            })
+            .on('click.bjdnut', '#bjdNutClear', async function () {
+                var s = await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: state.kernelId, p_price_per_kg: null, p_is_final: false, p_notes: null });
+                if (!s || s.success === false) { _common.showToastMessage((s && s.error) || 'Could not take the price off.', 'error'); return; }
+                loadNutPrice();
+            });
     }
 
     function optionList(rows, currentId, currentName) {
@@ -745,7 +1091,15 @@ var _batchJourneyDetail = (function () {
             '<td><input type="text" class="form-control form-control-sm" data-bag="description" aria-label="Description" value="' + esc(bag.description || '') + '"></td>' +
             '<td><input type="text" inputmode="decimal" class="form-control form-control-sm text-end js-kg-input" data-bag="weight_kg" aria-label="Weight kg" value="' + esc(w == null ? '' : _common.formatKg(w)) + '"' + (lock ? ' readonly tabindex="-1"' : '') + '></td>' +
             '<td class="small">' + (isNew ? 'New' : esc(loc)) + (lock ? ' <i class="fas fa-lock ms-1" title="' + esc(lock) + '" aria-label="' + esc(lock) + '"></i>' : '') + '</td>' +
-            '<td class="text-center">' + (lock ? '' : '<button type="button" class="btn btn-outline-danger btn-sm bjd-touch" data-bjd-act="remove-bag" aria-label="Remove bag"><i class="fas fa-times"></i></button>') + '</td></tr>';
+            (canChangeBags() ? '<td class="text-end text-nowrap">' + removeCellHtml(bag.no) + '</td>' : '') + '</tr>';
+    }
+
+    /** Remove button for one bag (asks for a reason), or a lock when it is in a silo / cracked. */
+    function removeCellHtml(no) {
+        var block = bagRemoveBlock(no);
+        return block
+            ? '<i class="fas fa-lock text-muted" title="' + esc(block) + '" aria-label="' + esc(block) + '"></i>'
+            : '<button type="button" class="btn btn-outline-danger btn-sm bjd-touch" data-bjd-act="bag-remove" data-no="' + esc(no) + '">Remove</button>';
     }
 
     function deliveryEditHtml() {
@@ -759,26 +1113,39 @@ var _batchJourneyDetail = (function () {
             '<input type="text" class="form-control" id="bjdDlvConsignment" value="' + esc(tr.consignment_ref || '') + '"></div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvRate">Rate for the whole trip (R)</label>' +
             '<input type="number" min="0" step="0.01" class="form-control" id="bjdDlvRate" value="' + esc(numOrNull(tr.rate_zar) == null ? '' : String(numOrNull(tr.rate_zar))) + '">' +
-            '<div class="form-text">Saved the way the My Day rate task saves it; leaving it blank keeps what is stored.</div></div>';
+            '<div class="form-text">Saved the way the My Day rate task saves it; leaving it blank keeps what is stored.</div>' +
+            (tr.shared_load && tr.shared_load.load_id
+                ? '<div class="form-text text-body">Shared load: R ' + esc(Number(tr.shared_load.total_zar || 0).toFixed(2)) + ' for the whole truck, split by kg over ' +
+                  esc(arr(tr.shared_load.deliveries).length) + ' deliveries (' + esc(arr(tr.shared_load.deliveries).map(function (d) { return d.batch || ''; }).join(', ')) + '). ' +
+                  'Changing this rate changes only this delivery. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="bjdClearSharedLoad" data-load="' + esc(tr.shared_load.load_id) + '">Take all of them off this load</button></div>'
+                : '') + '</div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvTransporter">Transporter</label>' +
             '<select class="form-select" id="bjdDlvTransporter">' + optionList(cfg.transporters, tr.transporter_id, tr.transporter_name) + '</select></div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvType">Transport type</label>' +
             '<select class="form-select" id="bjdDlvType">' + optionList(cfg.transport_types, tr.transport_type_id, tr.transport_type_name) + '</select></div>';
         h += '<div class="col-12 col-xl-4"><label class="form-label" for="bjdDlvPoints">Collection points (one per line)</label>' +
             '<textarea class="form-control" id="bjdDlvPoints" rows="2">' + esc(arr(tr.collection_points).filter(hasText).join('\n')) + '</textarea></div>';
+        // Rate sheet (20261127090000): the route fills the rate; a different cost needs a reason.
+        var picker = state.trSheet && typeof TransportRateSheet !== 'undefined'
+            ? TransportRateSheet.pickerHtml('bjdTrs', state.trSheet, tr.route_id || null, tr.rate_override_reason || '') : '';
+        if (picker) h += '<div class="col-12 col-xl-8">' + picker + '</div>';
         h += '</div>';
 
         h += '<h4 class="bjd-subhead">Bags</h4>';
         if (state.bagLocs && !state.bagLocs.ok) {
             h += '<div class="alert alert-warning small py-2">Could not check where the bags are, so bag weights are locked. Close and reopen Edit to try again.</div>';
         }
-        h += '<div class="table-responsive bjd-table-box"><table class="table align-middle mb-0 bjd-items-table"><thead><tr><th>No.</th><th>Description</th><th class="text-end">Weight (kg)</th><th>Where</th><th class="bjd-col-btn"><span class="visually-hidden">Remove</span></th></tr></thead><tbody id="bjdBagsBody">';
+        h += '<div class="table-responsive bjd-table-box"><table class="table align-middle mb-0 bjd-items-table"><thead><tr><th>No.</th><th>Description</th><th class="text-end">Weight (kg)</th><th>Where</th>' +
+            (canChangeBags() ? '<th class="bjd-col-btn"><span class="visually-hidden">Remove</span></th>' : '') + '</tr></thead><tbody id="bjdBagsBody">';
         arr(dlv.bags).forEach(function (bag) { h += bagRowHtml(bag, false); });
-        h += '</tbody><tfoot><tr class="fw-semibold"><td colspan="2">Weighed total (becomes wet NIS weighed)</td><td class="text-end" id="bjdBagsTotal"></td><td colspan="2"></td></tr></tfoot></table></div>';
-        h += '<button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="add-bag"><i class="fas fa-plus me-1"></i>Add bag</button>';
-        h += '<p class="small text-muted mt-2 mb-0">Saving rewrites the delivery the way New Delivery saved it: the weighed total (wet NIS) becomes the sum of the bags. ' +
-            'Only bags that are not placed in a storage area or a silo can be re-weighed or removed — a placed bag\'s kg is already counted there. ' +
-            'New bags start as "Not placed yet"; place them on Grower Intake. Documents are kept as they are.</p>';
+        h += '</tbody><tfoot><tr class="fw-semibold"><td colspan="2">Weighed total (becomes wet NIS weighed)</td><td class="text-end" id="bjdBagsTotal"></td><td' +
+            (canChangeBags() ? ' colspan="2"' : '') + '></td></tr></tfoot></table></div>';
+        if (canChangeBags()) {
+            h += '<button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="bag-add"><i class="fas fa-plus me-1"></i>Add bags</button>';
+        }
+        h += '<p class="small text-muted mt-2 mb-0">Spilled, wet or extra bag? Use Remove or Add bags (one or many at once): each asks for a reason and saves straight away. ' +
+            'A bag in a silo has to be undone on the Silos screen first. ' +
+            'Save delivery saves the rest of this form: the weighed total (wet NIS) is the sum of the bags, and only bags not yet placed can be re-weighed here. Documents are kept as they are.</p>';
         return h;
     }
 
@@ -786,15 +1153,6 @@ var _batchJourneyDetail = (function () {
         var total = 0;
         $('#bjdBagsBody input[data-bag="weight_kg"]').each(function () { total += _common.parseKg(this.value) || 0; });
         $('#bjdBagsTotal').text(_common.formatKg(total));
-    }
-
-    function nextBagNo() {
-        var dlv = delivery() || {};
-        var max = 0;
-        $('#bjdBagsBody tr.bjd-bag-row').each(function () { max = Math.max(max, parseInt(this.getAttribute('data-no'), 10) || 0); });
-        arr(dlv.bags).forEach(function (b) { max = Math.max(max, parseInt(b && b.no, 10) || 0); });
-        // Numbers never go backwards, even after a delete (save_kernel_delivery next_bag_no, 20261006090100:85).
-        return Math.max(max + 1, parseInt(dlv.next_bag_no, 10) || 1);
     }
 
     function saveDelivery() {
@@ -815,6 +1173,11 @@ var _batchJourneyDetail = (function () {
         var rateRaw = $.trim($('#bjdDlvRate').val() || '');
         var rate = rateRaw === '' ? null : numOrNull(rateRaw);
         if (rateRaw !== '' && (rate == null || rate < 0)) problems.push('The rate must be 0 or more');
+        var picker = state.trPicker && document.getElementById('bjdTrsRoute') ? state.trPicker : null;
+        var pickerWhy = picker ? picker.validate() : null;
+        if (pickerWhy) problems.push(pickerWhy.replace(/\.$/, ''));
+        var routeId = picker ? picker.routeId() : null;
+        var routeReason = picker ? picker.reason() : null;
 
         var stored = {};
         arr(dlv.bags).forEach(function (b) { if (b && b.no != null) stored[String(b.no)] = b; });
@@ -872,6 +1235,12 @@ var _batchJourneyDetail = (function () {
             collection_points: points
         });
         var rateChanged = rate != null && rate !== numOrNull(tr.rate_zar);
+        // With the picker, route / transporter / reason are saved with the rate (set_transport_rate_from_route).
+        var effRate = rate != null ? rate : numOrNull(tr.rate_zar);
+        var routeChanged = !!picker && effRate != null && (rateChanged ||
+            String(routeId || '') !== String(tr.route_id || '') ||
+            String(transporterId || '') !== String(tr.transporter_id || '') ||
+            String(routeReason || '') !== String(tr.rate_override_reason || ''));
 
         // Re-check the bags' places just before writing: a bag placed since the form opened must not be re-weighed.
         return loadBagLocations().then(function () {
@@ -881,6 +1250,15 @@ var _batchJourneyDetail = (function () {
             });
             if (nowLocked.length) {
                 throw new Error('Bag ' + nowLocked.join(', ') + ' has been placed since you opened this form. Cancel, reopen Edit and try again.');
+            }
+            // A bag removed (Remove bag, with a reason) since this form opened must not come back on save.
+            var bl = state.bagLocs;
+            if (bl && bl.ok && bl.inOverview) {
+                var gone = bags.filter(function (b) { return stored[String(b.no)] && bl.map[String(b.no)] === undefined; })
+                    .map(function (b) { return b.no; });
+                if (gone.length) throw new Error('Bag ' + gone.join(', ') + ' was removed since you opened this form. Cancel, then go back to Find a batch and open this batch again to see the latest bags.');
+                var added = Object.keys(bl.map).filter(function (no) { return !stored[no]; });
+                if (added.length) throw new Error('Bag ' + added.join(', ') + ' was added since you opened this form. Cancel, then go back to Find a batch and open this batch again to see the latest bags.');
             }
             return d.saveKernelDelivery({
                 kernel_id: state.kernelId,
@@ -896,6 +1274,10 @@ var _batchJourneyDetail = (function () {
             } catch (e) {
                 if (r && r.already_has_delivery) throw new Error('This tab has an older version of the portal. Refresh the page and save again.');
                 throw e;
+            }
+            if (routeChanged) {
+                return d.setTransportRateFromRoute(state.kernelId, effRate, routeId, routeReason)
+                    .then(function (rr) { assertOk(rr, 'set_transport_rate_from_route'); return inner; });
             }
             if (!rateChanged) return inner;
             // The rate goes through the same RPC as the My Day "Enter rate" task (workflow-views.js:749),
@@ -1032,7 +1414,7 @@ var _batchJourneyDetail = (function () {
                 '<input type="text" class="form-control form-control-sm mt-2 bjd-check-comment' + (norm === c.bad.toLowerCase() ? '' : ' d-none') + '" id="bjdChkCmt_' + c.key + '" placeholder="What was wrong? (required)" value="' + esc(comments[c.key] || '') + '">' +
                 '</div>';
         });
-        h += '</div><p class="small text-muted mt-1 mb-0">Answer all six; a problem answer needs a comment, as on the Grower Intake checklist. Photos stay as they are — add or remove them on Grower Intake.</p>';
+        h += '</div><p class="small text-muted mt-1 mb-0">Answer all six; a problem answer needs a comment, as on the Receiving checklist. Photos stay as they are — add or remove them on Receiving.</p>';
 
         var bags = dlv && Array.isArray(dlv.bags) ? dlv.bags : [];
         if (bags.length) {
@@ -1095,9 +1477,11 @@ var _batchJourneyDetail = (function () {
             ZIPLOCK_TESTS.forEach(function (t) {
                 var r = numOrNull(z[t.key + '_result']);
                 var req = isTrue(z[t.key + '_required']);
-                h += '<div><div class="small text-muted">' + esc(t.label) + (req ? '' : ' (not required)') + '</div><div class="fw-semibold">' + (r == null ? '—' : esc(String(r)) + esc(t.unit)) + '</div></div>';
+                h += '<div><div class="small text-muted">' + esc(t.label) + (req ? '' : ' (not required)') + '</div><div class="fw-semibold">' + (r == null ? '—' : esc(String(r)) + esc(t.unit)) +
+                    (r == null ? '' : ' ' + labBandBadge(t.key === 'peroxide' ? 'pv' : t.key)) + '</div></div>';
             });
             h += '</div><div class="small text-muted mt-2">Wet nut-in-shell: ' + esc(kgText(z.wet_nut_in_shell_kg)) + '</div>';
+            h += labResultHtml();
         }
         h += '</div>';
 
@@ -1108,17 +1492,136 @@ var _batchJourneyDetail = (function () {
             var co = obj(f.crack_out);
             var ft = obj(f.float_test);
             var un = obj(f.unsound);
-            h += '<div class="bjd-mini-grid mt-2">' +
-                '<div><div class="small text-muted">Sound kernel</div><div class="fw-semibold">' + gText(co.sound_kernel_g) + '</div></div>' +
-                '<div><div class="small text-muted">Unsound</div><div class="fw-semibold">' + gText(co.unsound_kernel_g) + '</div></div>' +
-                '<div><div class="small text-muted">Shell</div><div class="fw-semibold">' + gText(co.shell_g) + '</div></div></div>';
-            h += '<div class="small text-muted mt-2">Float test: ' + gText(ft.floating_g) + ' floating · ' + gText(ft.sinking_g) + ' sinking</div>';
+            // Headline is the final result: sinkers moved out of sound kernel into unsound (WebPortal/js/five-kg-sample.js).
+            var fr = FiveKgSample.fromSaved(f);
+            h += '<div class="bjd-mini-grid mt-2">' + fiveKgTile('Sound kernel', fr.final_sound_kernel_g, fr.final_sound_kernel_pct) +
+                fiveKgTile('Unsound', fr.final_unsound_kernel_g, fr.final_unsound_kernel_pct) +
+                fiveKgTile('Shell', fr.final_shell_g, fr.final_shell_pct) + '</div>';
+            if (fr.final_sound_kernel_g == null) h += '<div class="small text-warning mt-1">Float test not complete, so Sound and Unsound kernel are not final.</div>';
+            h += '<div class="small text-muted mt-2">Before float test: sound ' + gText(co.sound_kernel_g) + ' · unsound ' + gText(fr.unsound_kernel_g) +
+                ' · float test (wet) ' + gText(ft.floating_g) + ' floating, ' + gText(ft.sinking_g) + ' sinking</div>';
             h += '<details class="small mt-2"><summary class="bjd-summary">Unsound breakdown (9 types)</summary><div class="bjd-mini-grid mt-2">';
             UNSOUND.forEach(function (u) { h += '<span class="text-muted">' + esc(u.label) + ' ' + gText(un[u.key]) + '</span>'; });
             h += '</div></details>';
         }
         h += '</div></div>';
         return h;
+    }
+
+    // ---- Intake lab result: band per test, automatic Pass / Fail, review (migration 20261127110000) ----
+
+    var BAND_TEXT = { ok: 'Within spec', warn: 'Marginal', bad: 'Overspec' };
+    var BAND_CLASS = {
+        ok: 'bg-success-subtle text-success-emphasis border-success-subtle',
+        warn: 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+        bad: 'bg-danger-subtle text-danger-emphasis border-danger-subtle'
+    };
+    var DECISION_TEXT = { pass: 'Pass', hold: 'Hold', reject: 'Reject', reviewed: 'Reviewed' };
+
+    function labTest(key) {
+        var lab = state.lab;
+        return lab && Array.isArray(lab.tests) ? lab.tests.filter(function (t) { return t.key === key; })[0] || null : null;
+    }
+
+    /** "Within spec" / "Marginal" / "Overspec" with the limits in the tooltip; '' when no limits are set. */
+    function labBandBadge(key) {
+        var t = labTest(key);
+        if (!t || !t.band) return '';
+        var l = t.limits || {};
+        var unit = t.unit || '';
+        var word = l.direction === 'min' ? 'from' : 'up to';
+        var tip = 'Green ' + word + ' ' + l.green + unit + ', amber ' + word + ' ' + l.yellow + unit + ' (Kernel Pipeline Settings > Sample spec limits)';
+        return '<span class="badge border ' + BAND_CLASS[t.band] + '" title="' + esc(tip) + '">' + esc(BAND_TEXT[t.band]) + '</span>';
+    }
+
+    function labResultHtml() {
+        var lab = state.lab;
+        if (!lab || lab.auto_result === 'none') return '';
+        var h = '<div class="border-top mt-3 pt-2" id="bjdLabResult">';
+        var out = lab.outcome;
+        var cls = out === 'pass' ? 'bg-success-subtle text-success-emphasis' : out === 'hold' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger-emphasis';
+        var label = out === 'pass' ? 'Pass' : out === 'hold' ? 'Hold' : out === 'reject' ? 'Reject' : 'Fail';
+        var rv = lab.review;
+        var manual = rv && rv.current && rv.decision !== 'reviewed';
+        h += '<div class="d-flex flex-wrap align-items-center gap-2"><span class="small text-muted">Result</span>' +
+            '<span class="badge border ' + cls + '">' + esc(label) + '</span>' +
+            '<span class="small text-muted">' + (manual ? 'decided by hand' : 'worked out from the spec limits') + '</span></div>';
+        var reasons = (lab.fail_reasons || []).concat(lab.marginal || []);
+        if (reasons.length) h += '<div class="small mt-1">' + reasons.map(esc).join(' · ') + '</div>';
+        if (lab.missing && lab.missing.length) h += '<div class="small text-muted mt-1">Still to capture: ' + esc(lab.missing.join(', ')) + '</div>';
+        if (rv) {
+            h += '<div class="small mt-1' + (rv.current ? '' : ' text-danger') + '">' + esc(DECISION_TEXT[rv.decision] || rv.decision) +
+                ' by ' + esc(rv.by_name || 'someone') + ' on ' + esc(dateText(rv.at, '')) +
+                (rv.note ? ': ' + esc(rv.note) : '') +
+                (rv.current ? '' : ' (the results have changed since, so this no longer counts)') + '</div>';
+        }
+        if (can('intake_results.review')) {
+            h += '<div class="d-flex flex-wrap gap-2 mt-2">' +
+                (lab.overspec ? '<button type="button" class="btn btn-sm btn-primary bjd-touch" data-bjd-act="lab-review" data-decision="reviewed">Mark reviewed</button>' : '') +
+                '<button type="button" class="btn btn-sm btn-outline-secondary bjd-touch" data-bjd-act="lab-review" data-decision="pass">Pass</button>' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary bjd-touch" data-bjd-act="lab-review" data-decision="hold">Hold</button>' +
+                '<button type="button" class="btn btn-sm btn-outline-danger bjd-touch" data-bjd-act="lab-review" data-decision="reject">Reject</button></div>' +
+                '<div class="small text-muted mt-1">This records the decision on the results. Releasing a held batch to production is still done on Grower Intake.</div>';
+        }
+        return h + '</div>';
+    }
+
+    function loadLab(seq, id) {
+        var d = df();
+        if (!d || !d.getKernelIntakeLab) return;
+        d.getKernelIntakeLab(id).then(function (lab) {
+            if (seq !== state.loadSeq || id !== state.kernelId) return;
+            state.lab = lab && lab.success !== false ? lab : null;
+            if (state.section === 'samples' && state.editing !== 'samples' && document.getElementById('bjd-sec-samples')) render();
+        }, function () { state.lab = null; });
+    }
+
+    function labReviewDialog(decision) {
+        var d = df();
+        if (!d || !d.reviewKernelIntakeResults || typeof Swal === 'undefined') return;
+        var needNote = decision === 'hold' || decision === 'reject';
+        Swal.fire({
+            title: decision === 'reviewed' ? 'Mark these results reviewed?' : 'Result: ' + DECISION_TEXT[decision] + '?',
+            input: 'textarea',
+            inputLabel: needNote ? 'Why? (needed)' : 'Note (optional)',
+            showCancelButton: true,
+            confirmButtonText: decision === 'reviewed' ? 'Mark reviewed' : 'Save ' + DECISION_TEXT[decision],
+            inputValidator: function (v) { return needNote && !String(v || '').trim() ? 'Say why.' : undefined; },
+            showLoaderOnConfirm: true,
+            preConfirm: function (note) {
+                return d.reviewKernelIntakeResults(state.kernelId, decision, note || null).then(function (r) {
+                    if (!r || r.success === false) throw new Error((r && r.error) || 'Could not save.');
+                    return r;
+                }).catch(function (e) { Swal.showValidationMessage(e.message || String(e)); return false; });
+            }
+        }).then(function (res) {
+            if (!res.isConfirmed || !res.value) return;
+            state.lab = res.value;
+            toast('Saved', DECISION_TEXT[decision] + ' recorded.');
+            render();
+        });
+    }
+
+    function fiveKgTile(label, g, pct) {
+        return '<div><div class="small text-muted">' + esc(label) + '</div><div class="fw-semibold">' +
+            (pct == null ? gText(g) : esc(pct.toFixed(2)) + '% <span class="small text-muted fw-normal">(' + gText(g) + ')</span>') + '</div></div>';
+    }
+
+    // Live final figures while the 5 kg sample is edited, same calculation as the sample dialog.
+    function fiveKgPreviewText() {
+        var d = read5kg();
+        var un = {};
+        UNSOUND.forEach(function (u) { un[u.key] = d['unsound_' + u.key]; });
+        var r = FiveKgSample.calc({
+            sound_kernel_g: d.crack_out_sound_kernel_g, unsound_kernel_g: d.crack_out_unsound_kernel_g, shell_g: d.crack_out_shell_g,
+            floating_g: d.float_floating_g, sinking_g: d.float_sinking_g, unsound: un
+        });
+        if (r.final_sound_kernel_g == null) return 'Final Sound / Unsound kernel: enter both float test weights.';
+        var t = 'Final: Sound ' + r.final_sound_kernel_pct.toFixed(2) + '% (' + _common.formatKg(r.final_sound_kernel_g) + ' g) · Unsound ' +
+            r.final_unsound_kernel_pct.toFixed(2) + '% (' + _common.formatKg(r.final_unsound_kernel_g) + ' g) · Shell ' +
+            (r.final_shell_pct == null ? '—' : r.final_shell_pct.toFixed(2) + '%');
+        if (r.wet_below_prefloat) t += '. Check the float test: total wet is less than the pre-float sound kernel.';
+        return t;
     }
 
     function numInput(id, value, opts) {
@@ -1146,7 +1649,7 @@ var _batchJourneyDetail = (function () {
 
         h += '<div class="bjd-subcard"><h4 class="h6">5 kg sample</h4><div class="row g-2">';
         [['crack_out_sound_kernel_g', 'Crack-out: sound kernel (g)', co.sound_kernel_g],
-            ['crack_out_unsound_kernel_g', 'Crack-out: unsound kernel (g)', co.unsound_kernel_g],
+            ['crack_out_unsound_kernel_g', 'Crack-out: unsound kernel (g), only used when the breakdown below is empty', co.unsound_kernel_g],
             ['crack_out_shell_g', 'Crack-out: shell (g)', co.shell_g],
             ['float_floating_g', 'Float test: floating (g)', ft.floating_g],
             ['float_sinking_g', 'Float test: sinking (g)', ft.sinking_g]].forEach(function (f5) {
@@ -1156,7 +1659,7 @@ var _batchJourneyDetail = (function () {
         UNSOUND.forEach(function (u) {
             h += '<div class="col-6 col-sm-4"><label class="form-label small mb-1" for="bjd5_unsound_' + u.key + '">' + esc(u.label) + '</label>' + numInput('bjd5_unsound_' + u.key, un[u.key]) + '</div>';
         });
-        h += '</div></div></div>';
+        h += '</div><div class="small fw-semibold mt-2" id="bjd5Final" aria-live="polite"></div></div></div>';
         h += '<p class="small text-muted mt-2 mb-0">Only a sample you change is saved. Saving a sample marks it completed today (that is how the sample save works everywhere). The batch does not move back a step.</p>';
         return h;
     }
@@ -1205,7 +1708,7 @@ var _batchJourneyDetail = (function () {
 
     /** Why a stage cannot be edited here, or '' when it can. */
     function stageLockReason(stageKey, day) {
-        if (!day || !day.date) return 'This entry has no date, so it cannot be matched for saving. Open it on Kernel Production.';
+        if (!day || !day.date) return 'This entry has no date, so it cannot be matched for saving. Open it on Production.';
         if (!can('kernel.production_stages.edit')) return 'Your role cannot edit production stages.';
         if (isGrowerIntakeStage()) return 'This batch has not been released to production yet.';
         if (stageKey === 'packing' && isJobcardApproved()) {
@@ -1245,7 +1748,7 @@ var _batchJourneyDetail = (function () {
         var days = productionDays();
         var body;
         if (!days.length) {
-            body = '<p class="text-muted mb-0">No production days recorded yet. Days are started on Kernel Production.</p>';
+            body = '<p class="text-muted mb-0">No production days recorded yet. Days are started on Production.</p>';
         } else {
             if (!state.dayKey || !days.some(function (d) { return d.key === state.dayKey; })) state.dayKey = days[days.length - 1].key;
             var day = days.filter(function (d) { return d.key === state.dayKey; })[0];
@@ -1288,7 +1791,7 @@ var _batchJourneyDetail = (function () {
         return sectionHtml('production', {
             body: body,
             subtitle: sub,
-            headerButtons: '<button type="button" class="btn btn-link btn-sm bjd-touch" data-bjd-act="open-production">Open Kernel Production</button>'
+            headerButtons: '<button type="button" class="btn btn-link btn-sm bjd-touch" data-bjd-act="open-production">Open Production</button>'
         }).replace('bjd-section"', state.editing === 'stage' ? 'bjd-section bjd-section--editing"' : 'bjd-section"');
     }
 
@@ -1310,7 +1813,7 @@ var _batchJourneyDetail = (function () {
             h += '<button type="button" class="btn btn-outline-secondary btn-sm bjd-touch" data-bjd-act="sheet" data-stage="' + stageKey + '"' + (editing ? ' disabled' : '') + '>Open full sheet</button>';
         }
         h += '</div></div>';
-        if (lock && !editing) h += '<p class="small text-muted mb-2"><i class="fas fa-lock me-1"></i>' + esc(lock) + (!day.date ? ' <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-bjd-act="open-production">Open Kernel Production</button>' : '') + '</p>';
+        if (lock && !editing) h += '<p class="small text-muted mb-2"><i class="fas fa-lock me-1"></i>' + esc(lock) + (!day.date ? ' <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-bjd-act="open-production">Open Production</button>' : '') + '</p>';
         if (editing) {
             h += stageEditorHtml(stageKey, e || {}, day);
         } else {
@@ -1354,7 +1857,7 @@ var _batchJourneyDetail = (function () {
                 ' id="' + id + '" data-stage-key="' + spec.key + '" data-stage-type="' + (isKg ? 'kg' : 'text') + '" value="' + esc(shown) + '"' + (readonly ? ' readonly tabindex="-1"' : '') + '>' +
                 (hint ? '<div class="form-text">' + esc(hint) + '</div>' : '') + '</div>';
         });
-        h += '</div><p class="small text-muted mt-2 mb-0">Saves this stage for this day only, through the same save Kernel Production uses. Calculated boxes follow Kernel Production\'s rules.</p>';
+        h += '</div><p class="small text-muted mt-2 mb-0">Saves this stage for this day only, through the same save Production uses. Calculated boxes follow Production\'s rules.</p>';
         return h;
     }
 
@@ -1448,7 +1951,7 @@ var _batchJourneyDetail = (function () {
         else if (!has) {
             body = finished
                 ? '<p class="text-muted mb-0">No job card yet.</p>'
-                : '<p class="text-muted mb-0">Not started. Kernel Production fills the job card in from the packing sheet when production is finished. You can start it early here, but then it is not filled in for you.</p>';
+                : '<p class="text-muted mb-0">Not started. Production fills the job card in from the packing sheet when production is finished. You can start it early here, but then it is not filled in for you.</p>';
         } else body = jobCardViewHtml();
         var startBtn = '<button type="button" class="btn btn-outline-secondary btn-sm bjd-touch" data-bjd-act="jc-start">' + (finished ? 'Start job card' : 'Start job card early') + '</button>';
         return sectionHtml('jobcard', {
@@ -1534,10 +2037,10 @@ var _batchJourneyDetail = (function () {
         if (isJobcardApproved()) {
             h += '<div class="alert alert-warning small">This job card is approved. Saving updates the batch\'s stock by style straight away.</div>';
         } else if (!jobCardHasContent() && !d.production_finished_at) {
-            h += '<div class="alert alert-warning small">Starting the job card before production is finished: Kernel Production will <strong>not</strong> fill it in from the packing sheet when production is finished (it only fills an empty job card), so enter the packed styles yourself.</div>';
+            h += '<div class="alert alert-warning small">Starting the job card before production is finished: Production will <strong>not</strong> fill it in from the packing sheet when production is finished (it only fills an empty job card), so enter the packed styles yourself.</div>';
         }
         h += '<div class="row g-2">';
-        h += jcField('bjdJc_batch_number', 'Batch number', jcVal('batch_number') || (state.detail || {}).batch_number);
+        h += jcField('bjdJc_batch_number', 'Batch number', macBatchNo.format(jcVal('batch_number') || (state.detail || {}).batch_number));
         h += jcField('bjdJc_received_date', 'Received date', jcVal('received_date') || (state.detail || {}).received_date, { type: 'date' });
         h += jcField('bjdJc_supplier', 'Supplier', jcVal('supplier_name') || (state.row || {}).grower_name || (state.detail || {}).grower_name, { readonly: true, hint: 'Change the grower under Batch details.' });
         h += '</div><h4 class="bjd-subhead">Receiving</h4><div class="row g-2">';
@@ -1573,7 +2076,7 @@ var _batchJourneyDetail = (function () {
         h += jcField('bjdJc_mass_balance_in_kg', 'In (kg)', jcVal('mass_balance_in_kg'), { type: 'kg', readonly: true, hint: 'Calculated: the balance' });
         h += jcField('bjdJc_mass_balance_out_kg', 'Out (kg)', jcVal('mass_balance_out_kg'), { type: 'kg', readonly: true, hint: 'Calculated: sound + butter + waste' });
         h += jcField('bjdJc_mass_balance_percentage', 'Mass balance (%)', jcVal('mass_balance_percentage'), { type: 'number', readonly: true, hint: 'Calculated: out ÷ in' });
-        h += '</div><p class="small text-muted mt-2 mb-0">Saves a draft only. Approve the job card on Kernel Production.</p>';
+        h += '</div><p class="small text-muted mt-2 mb-0">Saves a draft only. Approve the job card on Production.</p>';
         return h;
     }
 
@@ -1648,7 +2151,9 @@ var _batchJourneyDetail = (function () {
         h += dlItem('Signed (Supervisor)', hasText(qa.supervisor_signed_by) ? esc(qa.supervisor_signed_by) : '—');
         h += dlItem('Signed (Nut Plant Manager)', hasText(qa.nut_plant_manager_signed_by) ? esc(qa.nut_plant_manager_signed_by) : '—');
         if (/^https?:\/\//i.test(String(qa.lab_test_pdf_url || ''))) {
-            h += dlItem('Lab test PDF', '<a href="' + esc(qa.lab_test_pdf_url) + '" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-pdf me-1"></i>Open</a>');
+            h += dlItem('Lab test PDF', typeof FilePreview !== 'undefined'
+                ? FilePreview.html({ name: 'Lab test PDF', file_link: qa.lab_test_pdf_url }, { size: 'sm' })
+                : '<a href="' + esc(qa.lab_test_pdf_url) + '" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-pdf me-1"></i>Open</a>');
         }
         return h + '</dl>';
     }
@@ -1675,7 +2180,10 @@ var _batchJourneyDetail = (function () {
 
     function qaPdfHtml(url) {
         if (!url) return '<span class="small text-muted">None</span>';
-        var link = /^https?:\/\//i.test(String(url))
+        var isLink = /^https?:\/\//i.test(String(url));
+        var link = isLink && typeof FilePreview !== 'undefined'
+            ? FilePreview.html({ name: 'Lab test PDF', file_link: url }, { size: 'sm' })
+            : isLink
             ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-pdf me-1"></i>Open</a>'
             : '<span>' + esc(url) + '</span>';
         return link + '<button type="button" class="btn btn-outline-secondary btn-sm bjd-touch" data-bjd-act="qa-pdf-remove">Remove</button>';
@@ -1705,7 +2213,7 @@ var _batchJourneyDetail = (function () {
     /** Kernel Dispatch's edit dialog refuses dispatched and cancelled orders (modal_kernel_dispatch_edit.js:112-120). */
     function orderLocked(status) {
         var st = String(status || '').toLowerCase();
-        if (st === 'dispatched') return 'Already dispatched. Re-open the basket on Kernel Dispatch (Edit) to change it.';
+        if (st === 'dispatched') return 'Already dispatched. Re-open the basket on Dispatch and Sales (Edit) to change it.';
         if (st === 'cancelled') return 'Cancelled when its last line went back to stock.';
         return '';
     }
@@ -1734,9 +2242,9 @@ var _batchJourneyDetail = (function () {
             body = (typeof buildBatchHistoryDispatchPanelHtml === 'function')
                 ? buildBatchHistoryDispatchPanelHtml(state.detail)
                 : '<p class="text-muted mb-0">Dispatch details are not available.</p>';
-            body += '<p class="small text-muted mt-2 mb-0">You can change this batch\'s cartons on an order that has not been dispatched. Buyer, dates and the other batches on an order are changed on Kernel Dispatch.</p>';
+            body += '<p class="small text-muted mt-2 mb-0">You can change this batch\'s cartons on an order that has not been dispatched. Buyer, dates and the other batches on an order are changed on Dispatch and Sales.</p>';
         }
-        var buttons = '<button type="button" class="btn btn-link btn-sm bjd-touch" data-bjd-act="open-dispatch">Open Kernel Dispatch</button>';
+        var buttons = '<button type="button" class="btn btn-link btn-sm bjd-touch" data-bjd-act="open-dispatch">Open Dispatch and Sales</button>';
         if (editable) buttons = editButton('dispatch', 'Edit cartons') + buttons;
         return sectionHtml('dispatch', {
             body: '<div class="bjd-dispatch">' + body + '</div>',
@@ -1772,7 +2280,7 @@ var _batchJourneyDetail = (function () {
             if (others > 0) h += '<p class="small text-muted mt-1 mb-0">' + others + ' line' + (others === 1 ? '' : 's') + ' for other batches stay exactly as they are.</p>';
             h += '</div>';
         });
-        h += '<p class="small text-muted mb-0">Weight is calculated: cartons × 11.34 kg. Setting 0 keeps the line on the order at 0; to take a line off the order use "Send back to stock" on Kernel Dispatch.</p>';
+        h += '<p class="small text-muted mb-0">Weight is calculated: cartons × 11.34 kg. Setting 0 keeps the line on the order at 0; to take a line off the order use "Send back to stock" on Dispatch and Sales.</p>';
         return h;
     }
 
@@ -1836,7 +2344,7 @@ var _batchJourneyDetail = (function () {
         };
         if (!added) return run();
         return confirmBox('Take ' + added + ' more carton' + (added === 1 ? '' : 's') + ' of this batch?',
-            'Adding cartons to an order takes them from this batch\'s stock on hand. Neither this page nor Kernel Dispatch checks how much stock is left, so check Stock (Kernel) first.',
+            'Adding cartons to an order takes them from this batch\'s stock on hand. Neither this page nor Dispatch and Sales checks how much stock is left, so check Stock on Hand first.',
             'Save cartons').then(function (ok) { return ok ? run() : null; });
     }
 
@@ -1931,15 +2439,21 @@ var _batchJourneyDetail = (function () {
             KernelBatchEdit.bindBatchNumberSuggestion(batchForForm(), BATCH_FORM_PREFIX);
         }
         if (state.editing === 'receiving') updateItemsTotal();
-        if (state.editing === 'delivery') updateBagsTotal();
+        if (state.editing === 'delivery') { updateBagsTotal(); wireTrPicker(); }
+        if (state.editing === 'samples') $('#bjd5Final').text(fiveKgPreviewText());
         if (state.editing === 'jobcard') recalcJobCard();
         if (state.editing === 'stage' && state.openStage) recalcStage(state.openStage, true);
         $('#' + CONTAINER_ID + ' .bjd-runs-note[data-runs-date]').each(function () { loadRunsNote(this.getAttribute('data-runs-date')); });
     }
 
+    /** Only one section is on screen now; bring its top into view just under the pinned tabs (only if it is above the fold). */
     function scrollToSection(key) {
         var el = document.getElementById('bjd-sec-' + key);
-        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var nav = document.querySelector('#' + CONTAINER_ID + ' .bjd-nav');
+        if (!el || !nav) return;
+        var navBottom = nav.getBoundingClientRect().bottom;
+        var top = el.getBoundingClientRect().top;
+        if (top < navBottom) window.scrollBy(0, top - navBottom - 12);
     }
 
     // ------------------------------------------------------------------ loading
@@ -1993,7 +2507,17 @@ var _batchJourneyDetail = (function () {
             state.detail = detail;
             state.error = null;
             if (state.hooks && state.hooks.getBatch) state.row = state.hooks.getBatch(id) || state.row;
+            if (state.bagLocs && state.bagLocs.kernelId !== id) state.bagLocs = null;
             render();
+            // Where each bag is, for the Remove bag / Add a bag buttons. Only the Delivery section is
+            // redrawn, and only when nobody is editing it, so typed values elsewhere are never lost.
+            loadLab(seq, id);
+            if (delivery()) {
+                loadBagLocations().then(function () {
+                    if (seq !== state.loadSeq || id !== state.kernelId || state.editing === 'delivery') return;
+                    $('#bjd-sec-delivery').replaceWith(deliverySectionHtml());
+                });
+            }
         }).catch(function (err) {
             if (seq !== state.loadSeq || id !== state.kernelId) return;
             console.error('[Batch page] load failed', err);
@@ -2119,6 +2643,10 @@ var _batchJourneyDetail = (function () {
             out[k] = numOrNull($('#bjd5_' + k).val());
         });
         UNSOUND.forEach(function (u) { out['unsound_' + u.key] = numOrNull($('#bjd5_unsound_' + u.key).val()); });
+        // Crack-out unsound is the breakdown total whenever a breakdown weight is entered, as on the sample modal.
+        var un = {};
+        UNSOUND.forEach(function (u) { un[u.key] = out['unsound_' + u.key]; });
+        out.crack_out_unsound_kernel_g = FiveKgSample.calc({ unsound_kernel_g: out.crack_out_unsound_kernel_g, unsound: un }).unsound_kernel_g;
         return out;
     }
 
@@ -2240,7 +2768,7 @@ var _batchJourneyDetail = (function () {
                 if (style && (cartons > 0 || weight > 0)) styles[g].push({ style: style, cartons: cartons, weight_kg: weight });
             });
         });
-        var bn = $.trim($('#bjdJc_batch_number').val() || '');
+        var bn = macBatchNo.toStored($.trim($('#bjdJc_batch_number').val() || ''));
         if (!bn) problems.push('Batch number is required');
         if (!dt('bjdJc_received_date')) problems.push('Received date is required');
         if (kg('bjdJc_total_weight_kg') == null) problems.push('Total weight is required');
@@ -2293,7 +2821,7 @@ var _batchJourneyDetail = (function () {
         };
         if (!approved) return go();
         return confirmBox('Update stock from this job card?',
-            'This job card is already approved, so saving <strong>updates the batch\'s stock by style</strong> straight away (same as saving it on Kernel Production).',
+            'This job card is already approved, so saving <strong>updates the batch\'s stock by style</strong> straight away (same as saving it on Production).',
             'Save and update stock').then(function (ok) { return ok ? go() : null; });
     }
 
@@ -2392,14 +2920,15 @@ var _batchJourneyDetail = (function () {
                 var load = (state.suppliers === undefined && typeof KernelBatchEdit !== 'undefined' && KernelBatchEdit.loadSuppliers)
                     ? KernelBatchEdit.loadSuppliers().then(function (s) { state.suppliers = s; })
                     : Promise.resolve();
-                load.then(function () { state.editing = 'details'; render(); scrollToSection('details'); });
+                load.then(function () { state.editing = 'details'; state.section = 'details'; render(); scrollToSection('details'); });
                 return;
             }
             if (section === 'delivery' || section === 'dispatch') {
                 // Both need a fresh read first: where each bag is now / the full orders with every batch's lines.
-                var pre = section === 'delivery' ? loadBagLocations() : loadDispatchFull();
+                var pre = section === 'delivery' ? loadBagLocations().then(loadTrSheet) : loadDispatchFull();
                 pre.then(function () {
                     state.editing = section;
+                    state.section = section;
                     render();
                     scrollToSection(section);
                 }).catch(function (err) { showError((err && err.message) || 'Could not start editing.'); });
@@ -2407,6 +2936,7 @@ var _batchJourneyDetail = (function () {
             }
             state.qaPdf = undefined;
             state.editing = section;
+            if (SECTION_RENDERERS[section]) state.section = section;
             render();
             scrollToSection(section);
         });
@@ -2416,6 +2946,7 @@ var _batchJourneyDetail = (function () {
         leaveEditIfAllowed().then(function (ok) {
             if (!ok) return;
             state.openStage = stageKey;
+            state.section = 'production';
             state.editing = edit ? 'stage' : null;
             state.stageEditing = !!edit;
             render();
@@ -2431,6 +2962,24 @@ var _batchJourneyDetail = (function () {
         if (!$c.length || $c.data('bjdBound')) return;
         $c.data('bjdBound', true);
 
+        // Shared truck load (MacView round 4): take every delivery on the load off it; their rates clear.
+        $c.on('click', '#bjdClearSharedLoad', function (e) {
+            e.preventDefault();
+            var id = $(this).attr('data-load');
+            var go = function () {
+                return dataFunctions.callFunction('clear_shared_load', { p_load_id: id }, null, { useCache: false }).then(function (r) {
+                    var b = r && r.data !== undefined ? r.data : r;
+                    if (Array.isArray(b)) b = b[0];
+                    if (!b || b.success === false) throw new Error((b && b.error) || 'Could not take them off the load.');
+                    state.editing = null;
+                    return reloadAll();
+                }).catch(function (err) { if (typeof Swal !== 'undefined') Swal.fire('Could not save', err.message || String(err), 'error'); });
+            };
+            if (typeof Swal === 'undefined') { go(); return; }
+            Swal.fire({ title: 'Take them off the shared load?', text: 'Every delivery on this truck loses its transport rate, so each needs a rate typed again.',
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Take them off' }).then(function (x) { if (x.isConfirmed) go(); });
+        });
+
         $c.on('click', '[data-bjd-act]', function (e) {
             e.preventDefault();
             var $t = $(this);
@@ -2440,7 +2989,7 @@ var _batchJourneyDetail = (function () {
                     leaveEditIfAllowed().then(function (ok) { if (ok) close(); });
                     break;
                 case 'nav':
-                    scrollToSection($t.attr('data-section'));
+                    showSection($t.attr('data-section'));
                     break;
                 case 'edit':
                     startEdit($t.attr('data-section'));
@@ -2460,16 +3009,17 @@ var _batchJourneyDetail = (function () {
                 case 'jc-start':
                     if (state.detail && state.detail.production_finished_at) { startEdit('jobcard'); break; }
                     confirmBox('Start the job card early?',
-                        'Kernel Production only fills in an <strong>empty</strong> job card when production is finished. If you start it now, you enter the packed styles yourself.',
+                        'Production only fills in an <strong>empty</strong> job card when production is finished. If you start it now, you enter the packed styles yourself.',
                         'Start it').then(function (ok) { if (ok) startEdit('jobcard'); });
                     break;
-                case 'add-bag':
-                    $('#bjdBagsBody').append(bagRowHtml({ no: nextBagNo() }, true));
-                    updateBagsTotal();
+                case 'bag-remove':
+                    removeBagDialog($t.attr('data-no'));
                     break;
-                case 'remove-bag':
-                    $t.closest('tr').remove();
-                    updateBagsTotal();
+                case 'lab-review':
+                    labReviewDialog($t.attr('data-decision'));
+                    break;
+                case 'bag-add':
+                    addBagDialog();
                     break;
                 case 'qa-pdf-remove':
                     state.qaPdf = null;
@@ -2534,6 +3084,7 @@ var _batchJourneyDetail = (function () {
             var bad = c && String(this.value).toLowerCase() === c.bad.toLowerCase();
             $('#bjdChkCmt_' + key).toggleClass('d-none', !bad);
         });
+        $c.on('input change', 'input[id^="bjd5_"]', function () { $('#bjd5Final').text(fiveKgPreviewText()); });
         $c.on('input', '#bjdItemsBody input[data-item="quantity_kg"]', updateItemsTotal);
         $c.on('input', '#bjdBagsBody input[data-bag="weight_kg"]', updateBagsTotal);
         $c.on('change', '#bjdQaPdf', function () { uploadQaPdf(this); });
@@ -2573,6 +3124,8 @@ var _batchJourneyDetail = (function () {
         state = freshState();
         state.kernelId = String(kernelId);
         state.hooks = hooks || {};
+        // My Day lab tasks open a batch on its Samples tab (handoff { openKernelId, section }).
+        if (state.hooks.section && SECTION_RENDERERS[state.hooks.section]) state.section = state.hooks.section;
         state.scroll = keepScroll;
         state.row = state.hooks.getBatch ? state.hooks.getBatch(state.kernelId) : null;
         if (state.hooks.showList) state.hooks.showList(false);

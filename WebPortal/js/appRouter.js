@@ -144,6 +144,16 @@ var _appRouter = function () {
                 routeName = 'kernel-pipeline-settings';
                 if (!_appRouter.handoff) _appRouter.handoff = { route: routeName, params: { tab: 'prices' } };
             }
+            // Stock Alert Rules moved to a tab of Kernel Pipeline Settings (6 Nov 2026); old links land there.
+            if (routeName === 'stock-alert-rules-grid') {
+                routeName = 'kernel-pipeline-settings';
+                if (!_appRouter.handoff) _appRouter.handoff = { route: routeName, params: { tab: 'alerts' } };
+            }
+            // Documents moved to a tab of Find a batch (6 Nov 2026); old links land there.
+            if (routeName === 'document-management-grid') {
+                routeName = 'batch-journey';
+                if (!_appRouter.handoff) _appRouter.handoff = { route: routeName, params: { tab: 'documents' } };
+            }
 
             console.info("appRouter.loadContent", routeName);
 
@@ -284,6 +294,10 @@ var _appRouter = function () {
             // Initialize module after loading with a small delay to ensure scripts are executed
             setTimeout(() => {
                 _appRouter.initializeModule(routeName);
+                // MacView page head on the kernel and oil screens (js/mac-page-head.js).
+                if (elementSelector === _appRouter.contentContainer && typeof MacPageHead !== 'undefined') {
+                    try { MacPageHead.apply(routeName); } catch (e) { console.warn('[MacPageHead]', e); }
+                }
                 if (typeof actionAccess !== 'undefined' && actionAccess.apply) {
                     var root = document.getElementById('content-area') || document.querySelector(elementSelector);
                     if (root) actionAccess.apply(root);
@@ -386,6 +400,9 @@ var _appRouter = function () {
                 'supplier-intake-grid': () => {
                     if (typeof initializeSupplierIntakeGrid === 'function') initializeSupplierIntakeGrid();
                 },
+                'oil-raw-materials': () => {
+                    if (typeof _oilRawMaterials !== 'undefined' && _oilRawMaterials.init) _oilRawMaterials.init();
+                },
                 'supplier-oil-batch-modal': () => {
                     if (typeof _modalSupplierOilBatch !== 'undefined' && _modalSupplierOilBatch.init) _modalSupplierOilBatch.init();
                 },
@@ -484,6 +501,51 @@ var _appRouter = function () {
                         _kernelPipelineSettingsGrid.init();
                     }
                 },
+                'transporters': () => {
+                    if (typeof _transporters !== 'undefined' && _transporters.init) {
+                        _transporters.init();
+                    }
+                },
+                'suppliers': () => {
+                    if (typeof _suppliers !== 'undefined' && _suppliers.init) {
+                        _suppliers.init();
+                    }
+                },
+                'customers': () => {
+                    if (typeof _customers !== 'undefined' && _customers.init) {
+                        _customers.init();
+                    }
+                },
+                'budgets': () => {
+                    if (typeof _budgets !== 'undefined' && _budgets.init) {
+                        _budgets.init();
+                    }
+                },
+                'costs-settings': () => {
+                    if (typeof _costsSettings !== 'undefined' && _costsSettings.init) {
+                        _costsSettings.init();
+                    }
+                },
+                'monthly-costs': () => {
+                    if (typeof _monthlyCosts !== 'undefined' && _monthlyCosts.init) {
+                        _monthlyCosts.init();
+                    }
+                },
+                'costs-margins': () => {
+                    if (typeof _costsMargins !== 'undefined' && _costsMargins.init) {
+                        _costsMargins.init();
+                    }
+                },
+                'shell': () => {
+                    if (typeof _shell !== 'undefined' && _shell.init) {
+                        _shell.init();
+                    }
+                },
+                'company-calendar': () => {
+                    if (typeof _companyCalendar !== 'undefined' && _companyCalendar.init) {
+                        _companyCalendar.init();
+                    }
+                },
                 'kernel-dashboard': () => {
                     if (typeof _kernelDashboard !== 'undefined' && _kernelDashboard.init) {
                         _kernelDashboard.init();
@@ -497,6 +559,11 @@ var _appRouter = function () {
                 'nis-storage': () => {
                     if (typeof _nisStorage !== 'undefined' && _nisStorage.init) {
                         _nisStorage.init();
+                    }
+                },
+                'sales-hub': () => {
+                    if (typeof _salesHub !== 'undefined' && _salesHub.init) {
+                        _salesHub.init();
                     }
                 },
                 'kernel-style-prices': () => {

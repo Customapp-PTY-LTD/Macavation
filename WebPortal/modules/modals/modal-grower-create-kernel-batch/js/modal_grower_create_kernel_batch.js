@@ -62,6 +62,13 @@ var _modal_grower_create_kernel_batch = (function () {
     var _supplierLoadSeq = 0;
     var _docs = [];
     var _uploadsInFlight = 0;
+    /** Read the proof of delivery: one read at a time; _podSeq drops a reply that arrives after the modal reopened. */
+    var _podBusy = false;
+    var _podSeq = 0;
+    /** Opened from "POD received on WhatsApp": that inbox row is closed as booked when the delivery saves. */
+    var _pendingPodInboxId = null;
+    /** The pipeline config load started by show(), so a WhatsApp POD can wait for the transporter lists. */
+    var _configReady = Promise.resolve();
 
     function esc(v) {
         if (typeof _common !== 'undefined' && _common.escapeHtml) return _common.escapeHtml(v == null ? '' : String(v));
@@ -95,11 +102,27 @@ var _modal_grower_create_kernel_batch = (function () {
         }, 0);
     }
 
-    /** Mike's rule: supplier's weight / number of bags. null when either is missing. */
-    function averageBagKg() {
+    /** A bag the user gave its own estimate (typed, then tagged est.): it keeps its figure. */
+    function isOwnEstimate(b) {
+        return !!(b && b.est && b.own && numOrNull(b.kg) != null && numOrNull(b.kg) > 0);
+    }
+
+    /**
+     * Mike's rule: supplier's weight / number of bags. Bags with their own estimate (Mike 16 Nov)
+     * keep it, and the remaining bags share what is left. null when nothing is left to share.
+     */
+    function spreadKg(bags, n) {
         var declared = numOrNull(byId('intakeBatchWetNis') && byId('intakeBatchWetNis').value);
-        if (declared == null || declared <= 0 || !_bags.length) return null;
-        return Math.round(declared / _bags.length * 100) / 100;
+        if (declared == null || declared <= 0 || !(n > 0)) return null;
+        var own = bags.filter(isOwnEstimate);
+        var left = declared - own.reduce(function (s, b) { return s + numOrNull(b.kg); }, 0);
+        var share = n - own.length;
+        if (share <= 0 || left <= 0) return null;
+        return Math.round(left / share * 100) / 100;
+    }
+
+    function averageBagKg() {
+        return spreadKg(_bags, _bags.length);
     }
 
     function estimatesAllowed() { return _bagWhere === 'silo'; }
@@ -133,6 +156,7 @@ var _modal_grower_create_kernel_batch = (function () {
                 modalEl.addEventListener('hidden.bs.modal', function () {
                     _pendingProcurementId = null;
                     _pendingGrowerNameOverride = null;
+                    _pendingPodInboxId = null;
                     api._resetBookInUi();
                 });
                 var splitAdd = document.getElementById('intakeSplitAddBtn');
@@ -192,9 +216,11 @@ var _modal_grower_create_kernel_batch = (function () {
                     var idx = parseInt(t.getAttribute('data-bag-idx'), 10);
                     if (isNaN(idx) || !_bags[idx]) return;
                     if (t.getAttribute('data-bag-field') === 'kg') {
-                        // Typing a weight means this bag was weighed.
-                        _bags[idx].kg = t.value;
-                        if (_bags[idx].est) { _bags[idx].est = false; api._paintBagRow(idx); }
+                        // Typing a weight means this bag was weighed - unless it is already the user's own estimate.
+                        var tb = _bags[idx];
+                        tb.kg = t.value;
+                        if (tb.est && !tb.own) { tb.est = false; api._paintBagRow(idx); }
+                        else if (tb.est && tb.own) { api._paintBagRow(idx); api._syncEstimates(); }
                         api._updateCalcs();
                     }
                 });
@@ -204,8 +230,10 @@ var _modal_grower_create_kernel_batch = (function () {
                     var idx = parseInt(t.getAttribute('data-bag-idx'), 10);
                     if (isNaN(idx) || !_bags[idx]) return;
                     // Cleared again: back to the average (only where estimates are allowed).
-                    if (String(t.value || '').trim() === '' && estimatesAllowed() && averageBagKg() != null) {
+                    if (String(t.value || '').trim() === '' && estimatesAllowed() &&
+                        numOrNull(byId('intakeBatchWetNis') && byId('intakeBatchWetNis').value) > 0) {
                         _bags[idx].est = true;
+                        _bags[idx].own = false;
                         api._syncEstimates();
                         api._paintBagRow(idx);
                         api._updateCalcs();
@@ -219,6 +247,12 @@ var _modal_grower_create_kernel_batch = (function () {
                     if (t.getAttribute('data-bag-field') === 'desc') _bags[idx].desc = t.value;
                 });
                 bagsBody.addEventListener('click', function (e) {
+                    var tog = e.target && e.target.closest ? e.target.closest('[data-bag-toggle]') : null;
+                    if (tog) {
+                        e.preventDefault();
+                        api._toggleBagEstimate(parseInt(tog.getAttribute('data-bag-toggle'), 10));
+                        return;
+                    }
                     var btn = e.target && e.target.closest ? e.target.closest('[data-bag-del]') : null;
                     if (!btn) return;
                     e.preventDefault();
@@ -253,6 +287,281 @@ var _modal_grower_create_kernel_batch = (function () {
             });
             var docsInput = byId('intakeDeliveryDocs');
             if (docsInput) docsInput.addEventListener('change', function () { api._uploadDocs(docsInput); });
+            // Read the proof of delivery (AI): the button opens the camera / file picker.
+            var podBtn = byId('intakePodBtn');
+            var podFile = byId('intakePodFile');
+            if (podBtn && podFile) {
+                podBtn.addEventListener('click', function (e) { e.preventDefault(); if (!_podBusy) podFile.click(); });
+                podFile.addEventListener('change', function () { api._readPod(podFile); });
+            }
+            // A yellow "check this" box goes back to normal once the person has touched it.
+            var podForm = byId('createKernelBatchForm');
+            if (podForm) ['input', 'change'].forEach(function (ev) {
+                podForm.addEventListener(ev, function (e) {
+                    if (e.isTrusted && e.target && e.target.classList) e.target.classList.remove('nd-pod-check');
+                });
+            });
+        },
+
+        // ---------- Read the proof of delivery (AI) ----------
+
+        /** Clears the POD card and every highlight (every show()). */
+        _resetPod: function () {
+            _podBusy = false;
+            _podSeq += 1;
+            api._podBusyUi(false);
+            var res = byId('intakePodResult');
+            if (res) { res.innerHTML = ''; res.style.display = 'none'; }
+            document.querySelectorAll('#createKernelBatchForm .nd-pod-check, #createKernelBatchForm .nd-pod-filled').forEach(function (el) {
+                el.classList.remove('nd-pod-check');
+                el.classList.remove('nd-pod-filled');
+            });
+        },
+
+        /**
+         * Book in from a POD sent on WhatsApp (Grower Intake "POD received on WhatsApp").
+         * item = a get_intake_pod_inbox row. truck/areas = a matching Expected truck, when there is one.
+         * The form opens as usual, then fills from the reading the WhatsApp line already made, with
+         * the photo already in Supporting Documents. Nothing is read again (no second AI call).
+         */
+        showFromPodInbox: async function (item, truck, areas) {
+            if (!item) return;
+            if (truck) api.showFromProcurement(truck, areas);
+            else await api.show();
+            if (!byId('intakePodResult')) return;
+            _pendingPodInboxId = item.id || null;
+            var seq = _podSeq;
+            await _configReady;
+            await api._podSupplierNames();
+            if (seq !== _podSeq) return; // closed / reopened meanwhile
+            if (item.file_link && /^https?:\/\//i.test(item.file_link)) {
+                _docs.push({ file_id: item.file_id || item.file_link, file_link: item.file_link, name: item.file_name || 'POD from WhatsApp' });
+                api._renderDocs();
+            }
+            var html = api._applyPod(item.reading || {});
+            var who = item.sent_by_name ? ' by ' + esc(item.sent_by_name) : '';
+            var res = byId('intakePodResult');
+            if (res) {
+                res.innerHTML = '<div class="text-muted mb-1"><i class="fab fa-whatsapp me-1" aria-hidden="true"></i>Sent on WhatsApp' + who + '.</div>' + html;
+                res.style.display = '';
+            }
+        },
+
+        _podBusyUi: function (busy) {
+            var btn = byId('intakePodBtn');
+            if (btn) btn.disabled = !!busy;
+            setText('intakePodBtnText', busy ? 'Reading the POD…' : 'Read the proof of delivery');
+            var icon = btn && btn.querySelector('i');
+            if (icon) icon.className = busy ? 'fas fa-spinner fa-spin me-1' : 'fas fa-camera me-1';
+        },
+
+        /** A photo is shrunk to 2000px JPEG (phone photos are too big to send); a PDF goes as it is. */
+        _podPayload: function (file) {
+            return new Promise(function (resolve, reject) {
+                var type = String(file.type || '').toLowerCase();
+                if (type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+                    if (file.size > 8 * 1024 * 1024) { reject(new Error('That PDF is too big to read. Take a photo of the POD instead.')); return; }
+                    var fr = new FileReader();
+                    fr.onload = function () { resolve({ media_type: 'application/pdf', data: String(fr.result).split(',')[1] || '' }); };
+                    fr.onerror = function () { reject(new Error('The file could not be opened.')); };
+                    fr.readAsDataURL(file);
+                    return;
+                }
+                var url = URL.createObjectURL(file);
+                var img = new Image();
+                img.onload = function () {
+                    var w = img.naturalWidth, h = img.naturalHeight;
+                    var s = Math.min(1, 2000 / Math.max(w, h));
+                    var c = document.createElement('canvas');
+                    c.width = Math.max(1, Math.round(w * s));
+                    c.height = Math.max(1, Math.round(h * s));
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    URL.revokeObjectURL(url);
+                    resolve({ media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] || '' });
+                };
+                img.onerror = function () {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('That photo could not be opened. Use a JPG or PNG photo, or a PDF.'));
+                };
+                img.src = url;
+            });
+        },
+
+        /** Supplier names exactly as the dropdown shows them; waits up to 5 s for the list to load. */
+        _podSupplierNames: async function () {
+            for (var i = 0; i < 25; i++) {
+                var sel = byId('intakeBatchGrower');
+                if (sel && sel.options.length > 1) break;
+                await new Promise(function (r) { setTimeout(r, 200); });
+            }
+            var s = byId('intakeBatchGrower');
+            return s ? Array.prototype.slice.call(s.options, 1).map(function (o) { return o.textContent; }) : [];
+        },
+
+        _readPod: async function (input) {
+            var file = input && input.files && input.files[0];
+            if (input) input.value = '';
+            if (!file || _podBusy) return;
+            var res = byId('intakePodResult');
+            var showResult = function (html) { if (res) { res.innerHTML = html; res.style.display = html ? '' : 'none'; } };
+            if (typeof dataFunctions === 'undefined' || !dataFunctions.readImportFile) {
+                showResult('<span class="text-danger">Reading a POD is not available on this page.</span>');
+                return;
+            }
+            var seq = ++_podSeq;
+            _podBusy = true;
+            api._podBusyUi(true);
+            showResult('<span class="text-muted">Reading the POD. This takes about 15 seconds…</span>');
+            // The POD is also kept as a supporting document (the original file, not the shrunk copy).
+            api._uploadFiles([file]);
+            var out;
+            try {
+                var payload = await api._podPayload(file);
+                out = await dataFunctions.readImportFile({
+                    action: 'read_pod',
+                    media_type: payload.media_type,
+                    data_base64: payload.data,
+                    suppliers: await api._podSupplierNames(),
+                    transporters: _transporters.map(function (t) { return t.name; }),
+                    transport_types: _transportTypes.map(function (t) { return t.name; })
+                });
+            } catch (err) {
+                out = { ok: false, error: err && err.message ? err.message : 'The POD could not be read.' };
+            }
+            if (seq !== _podSeq) return; // the modal was closed / reopened meanwhile
+            _podBusy = false;
+            api._podBusyUi(false);
+            if (!out || !out.ok || !out.data) {
+                showResult('<span class="text-danger">' + esc((out && out.error) || 'The POD could not be read.') + '</span> You can still fill the form in by hand.');
+                return;
+            }
+            showResult(api._applyPod(out.data));
+        },
+
+        /** Fills the form from the AI's reading. Returns the summary HTML for the POD card. */
+        _applyPod: function (d) {
+            var CHECK_BELOW = 0.8;
+            var filled = [], check = [], info = [];
+            var f = function (k) {
+                var v = d && d[k];
+                return { value: v && v.value != null ? String(v.value).trim() : '', conf: v && typeof v.confidence === 'number' ? v.confidence : 0 };
+            };
+            var mark = function (el, conf, label, shown) {
+                if (!el) return;
+                el.classList.add('nd-pod-filled');
+                if (conf < CHECK_BELOW) { el.classList.add('nd-pod-check'); check.push(label + ': ' + shown + ' (hard to read)'); }
+                else filled.push(label + ': ' + shown);
+            };
+
+            // Date Received: only the offloading date. A truck loaded yesterday arrives today.
+            var off = f('offloading_date'), loaded = f('loading_date');
+            var dateEl = byId('intakeBatchReceivedDate');
+            if (/^\d{4}-\d{2}-\d{2}$/.test(off.value) && dateEl) {
+                if (dateEl.value !== off.value) { dateEl.value = off.value; api._onReceivedDateChange(); }
+                mark(dateEl, off.conf, 'Date received', off.value);
+            }
+            if (loaded.value) info.push('Loaded on ' + loaded.value);
+
+            // Supplier: only a name from our own list; never replace one already chosen (e.g. from the plan).
+            var sender = f('sender_name'), sm = f('supplier_match');
+            var sel = byId('intakeBatchGrower');
+            var opt = sel && sm.value ? Array.prototype.filter.call(sel.options, function (o) { return o.value && o.textContent === sm.value; })[0] : null;
+            if (sel && opt) {
+                if (!sel.value) {
+                    sel.value = opt.value;
+                    api._onGrowerChange();
+                    mark(sel, sm.conf, 'Supplier', opt.textContent);
+                } else if (sel.value !== opt.value) {
+                    sel.classList.add('nd-pod-check');
+                    check.push('Supplier: the POD says ' + (sender.value || opt.textContent) + ', the form has ' + (sel.options[sel.selectedIndex] || {}).textContent + '. Left as it was.');
+                } else {
+                    filled.push('Supplier: ' + opt.textContent + ' (matches)');
+                }
+            } else if (sender.value && sel) {
+                if (!sel.value) sel.classList.add('nd-pod-check');
+                check.push('Sender on the POD: ' + sender.value + ' – not found in the supplier list. ' + (sel.value ? 'Check the supplier.' : 'Pick the supplier, or add them with +.'));
+            }
+
+            // Supplier's declared weight, then the bags.
+            var kg = f('declared_kg');
+            var kgNum = numOrNull(String(kg.value).replace(/\s/g, ''));
+            var wetEl = byId('intakeBatchWetNis');
+            if (wetEl && kgNum != null && kgNum > 0) {
+                wetEl.value = fmtKg(kgNum);
+                api._syncEstimates(); api._updateCalcs(); api._updateSpread();
+                mark(wetEl, kg.conf, "Supplier's weight", fmtKg(kgNum) + ' kg');
+            }
+            var bags = f('bag_count');
+            var bagDigits = String(bags.value).match(/\d+/);
+            var n = bagDigits ? parseInt(bagDigits[0], 10) : NaN;
+            var product = f('product').value;
+            if (n > 0 && n <= 500) {
+                var anyWeighed = _bags.some(function (b) { return !b.est && numOrNull(b.kg) > 0; });
+                if (estimatesAllowed() && kgNum > 0) {
+                    var cnt = byId('intakeSpreadCount');
+                    if (cnt) cnt.value = String(n);
+                    api._spreadBags();
+                    mark(cnt, bags.conf, 'Bags', n + ' at the average weight (est.)');
+                } else if (!anyWeighed) {
+                    var desc0 = product === 'Kernel' ? 'Kernel' : 'NIS';
+                    _bags = [];
+                    for (var i = 1; i <= n; i++) _bags.push({ no: i, desc: desc0, kg: '' });
+                    _nextBagNo = n + 1;
+                    api._renderBags();
+                    api._updatePlaced();
+                    (bags.conf < CHECK_BELOW ? check : filled).push('Bags: ' + n + ' rows ready for their weights');
+                } else {
+                    check.push('Bags: the POD says ' + n + '. Bag weights were already typed in, so the rows were left alone.');
+                }
+            }
+            if (product === 'NIS' || product === 'Kernel') {
+                var changed = false;
+                _bags.forEach(function (b) { if (b.desc !== product) { b.desc = product; changed = true; } });
+                if (changed) api._renderBags();
+            }
+
+            // Transport.
+            var trName = f('transporter_name'), tm = f('transporter_match');
+            var trSel = byId('intakeTransporter');
+            var tr = tm.value ? _transporters.filter(function (t) { return t.name === tm.value; })[0] : null;
+            if (trSel && tr) {
+                trSel.value = tr.id;
+                mark(trSel, tm.conf, 'Transporter', tr.name);
+            } else if (trName.value) {
+                if (trSel && !trSel.value) trSel.classList.add('nd-pod-check');
+                api._toggleTransporterForm(true);
+                var nm = byId('intakeNewTransporterName');
+                if (nm) nm.value = trName.value;
+                check.push('Transporter: ' + trName.value + ' is not in the list yet. Press Save under Transporter to add it.');
+            }
+            var tt = f('transport_type_match');
+            var ttRow = tt.value ? _transportTypes.filter(function (t) { return t.name === tt.value; })[0] : null;
+            var ttSel = byId('intakeTransportType');
+            if (ttSel && ttRow && !ttSel.value) {
+                ttSel.value = ttRow.id;
+                // The type is always a guess from the paper (truck + trailer, tonnes): always ask to check it.
+                ttSel.classList.add('nd-pod-filled', 'nd-pod-check');
+                check.push('Transport type: ' + ttRow.name + ' (a guess)');
+            }
+            var doc = f('document_number');
+            var dnEl = byId('intakeDeliveryNoteRef');
+            if (dnEl && doc.value && !dnEl.value.trim()) { dnEl.value = doc.value; mark(dnEl, doc.conf, 'Delivery Note Reference', doc.value); }
+            var load = f('load_number');
+            var cnEl = byId('intakeConsignmentRef');
+            if (cnEl && load.value && !cnEl.value.trim()) { cnEl.value = load.value; mark(cnEl, load.conf, 'Consignment Reference', load.value); }
+
+            var truck = [f('truck_reg').value && 'truck ' + f('truck_reg').value, f('trailer_reg').value && 'trailer ' + f('trailer_reg').value,
+                f('driver_name').value && 'driver ' + f('driver_name').value].filter(Boolean);
+            if (truck.length) info.push(truck.join(' · '));
+
+            var list = function (items) { return '<ul class="nd-pod-list">' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; };
+            var html = '<div><i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i><strong>Read.</strong> ' + esc(d.note || '') + '</div>';
+            if (filled.length) html += '<div class="mt-1">Filled in:</div>' + list(filled);
+            if (check.length) html += '<div class="mt-1 nd-pod-warn">Please check (yellow boxes):</div>' + list(check);
+            if (!filled.length && !check.length) html += '<div class="mt-1 nd-pod-warn">Nothing on this page could be matched to the form. Fill it in by hand.</div>';
+            if (info.length) html += '<div class="text-muted mt-1">' + esc(info.join(' · ')) + '</div>';
+            html += '<div class="text-muted mt-1">The photo was added to Supporting Documents. Nothing is saved until you press Save.</div>';
+            return html;
         },
 
         // ---------- Book in a planned truck ----------
@@ -325,7 +634,7 @@ var _modal_grower_create_kernel_batch = (function () {
         _showAreaPicker: function () {
             var box = byId('intakeBookInArea');
             if (!box) return;
-            setText('intakeBookInAreaHint', 'Optional. Bags without an area show as Not placed yet on Grower Intake, and can be moved there later.');
+            setText('intakeBookInAreaHint', 'Optional. Bags without an area show as Not placed yet on Receiving, and can be moved there later.');
             box.style.display = '';
             if (_planAreas.length) { api._renderAreaRadios(); return; }
             if (typeof dataFunctions === 'undefined' || !dataFunctions.getProcurementPlan) return;
@@ -430,8 +739,30 @@ var _modal_grower_create_kernel_batch = (function () {
         },
 
         _tagHtml: function (b) {
-            if (b.est) return '<span class="badge nd-badge-est">est.</span>';
-            return numOrNull(b.kg) != null && numOrNull(b.kg) > 0 ? '<span class="badge nd-badge-weighed">Weighed</span>' : '';
+            var i = _bags.indexOf(b);
+            var hasKg = numOrNull(b.kg) != null && numOrNull(b.kg) > 0;
+            // Own estimate or weighed: the tag is a button that switches between the two (Mike 16 Nov).
+            // Both ways: any est. bag (own or average) can be marked Weighed, and any Weighed bag est.
+            var canToggle = hasKg && i >= 0 && estimatesAllowed();
+            var label = b.est ? 'est.' : 'Weighed';
+            var cls = b.est ? 'nd-badge-est' : 'nd-badge-weighed';
+            if (!b.est && !hasKg) return '';
+            if (!canToggle) return '<span class="badge ' + cls + '">' + label + '</span>';
+            var tip = b.est ? 'Estimate. Click to mark this bag as weighed at this figure.' : 'Click to mark this weight as an estimate.';
+            return '<button type="button" class="badge border-0 nd-tag-toggle ' + cls + '" data-bag-toggle="' + i + '" title="' + tip + '">' + label + '</button>';
+        },
+
+        /** Weighed <-> own estimate for one bag; the average bags re-share what is left. */
+        _toggleBagEstimate: function (idx) {
+            var b = _bags[idx];
+            if (!b || !estimatesAllowed() || !(numOrNull(b.kg) > 0)) return;
+            // est. (own or average) -> Weighed at the figure shown; Weighed -> the bag's own estimate.
+            if (b.est) { b.est = false; b.own = false; }
+            else { b.est = true; b.own = true; }
+            api._paintBagRow(idx);
+            api._syncEstimates();
+            api._updateCalcs();
+            api._updateSpread();
         },
 
         /** One row's estimate styling and tag, without re-rendering (keeps focus while typing). */
@@ -441,7 +772,8 @@ var _modal_grower_create_kernel_batch = (function () {
             var input = document.querySelector('#intakeBagsBody input[data-bag-idx="' + idx + '"][data-bag-field="kg"]');
             if (input) {
                 input.classList.toggle('nd-est', !!b.est);
-                if (b.est) input.value = numOrNull(b.kg) != null ? fmtKg(b.kg) : '';
+                // Only the average is written back; an own estimate keeps what the user is typing.
+                if (b.est && !b.own) input.value = numOrNull(b.kg) != null ? fmtKg(b.kg) : '';
             }
             var tag = document.querySelector('#intakeBagsBody [data-bag-tag="' + idx + '"]');
             if (tag) tag.innerHTML = api._tagHtml(b);
@@ -451,7 +783,8 @@ var _modal_grower_create_kernel_batch = (function () {
         _syncEstimates: function () {
             var avg = averageBagKg();
             _bags.forEach(function (b, i) {
-                if (!b.est) return;
+                // Own estimates are left alone (even mid-retype); clearing one hands it back to the average on blur.
+                if (!b.est || b.own) return;
                 b.kg = avg != null ? String(avg) : '';
                 api._paintBagRow(i);
             });
@@ -476,18 +809,25 @@ var _modal_grower_create_kernel_batch = (function () {
             var btn = byId('intakeSpreadBtn');
             var ok = n > 0 && n <= 500 && declared != null && declared > 0;
             if (btn) btn.disabled = !ok;
+            var kept = ok ? _bags.slice(0, n) : [];
+            var ownBags = kept.filter(isOwnEstimate);
+            var ownN = ownBags.length;
+            var ownKg = ownBags.reduce(function (s, b) { return s + numOrNull(b.kg); }, 0);
             setText('intakeSpreadBtnText', ok
-                ? (_bags.some(function (b) { return numOrNull(b.kg) != null || b.est; }) ? 'Make it ' : 'Add ') + n + ' bags at ' + fmtKg(Math.round(declared / n * 100) / 100) + ' kg each'
+                ? (_bags.some(function (b) { return numOrNull(b.kg) != null || b.est; }) ? 'Make it ' : 'Add ') + n + ' bags at ' + fmtKg(spreadKg(kept, n) || 0) + ' kg each'
                 : 'Add bags at the average weight');
             var note = byId('intakeSpreadNote');
             if (note) {
                 note.innerHTML = ok
-                    ? 'Average bag weight: <strong>supplier\'s weight ' + esc(fmtKg(declared)) + ' kg \u00f7 ' + n + ' bags = ' + esc(fmtKg(Math.round(declared / n * 100) / 100)) + ' kg</strong>. Every bag not weighed gets the average, marked <strong>est.</strong>, and is weighed at the silo.'
+                    ? (ownN
+                        ? 'Average bag weight: <strong>supplier\'s weight ' + esc(fmtKg(declared)) + ' kg, less ' + ownN + ' bag(s) with your own estimate (' + esc(fmtKg(ownKg)) + ' kg), \u00f7 ' + (n - ownN) + ' bags = ' + esc(fmtKg(spreadKg(kept, n) || 0)) + ' kg</strong>.'
+                        : 'Average bag weight: <strong>supplier\'s weight ' + esc(fmtKg(declared)) + ' kg \u00f7 ' + n + ' bags = ' + esc(fmtKg(Math.round(declared / n * 100) / 100)) + ' kg</strong>.') +
+                      ' Every bag not weighed gets the average, marked <strong>est.</strong>, and is weighed at the silo. To give one bag its own estimate, type its weight, then click its <strong>Weighed</strong> tag to change it to <strong>est.</strong>'
                     : 'Bags are weighed at the silo. Enter the supplier\'s weight and the number of bags: every bag not weighed gets the average, marked <strong>est.</strong>';
             }
         },
 
-        /** "Add 32 bags at 937.50 kg each": exactly n bags; weighed ones keep their weight, the rest get the average. */
+        /** "Add 32 bags at 937.50 kg each": exactly n bags; weighed bags and own estimates keep their weight, the rest get the average. */
         _spreadBags: function () {
             var n = parseInt((byId('intakeSpreadCount') && byId('intakeSpreadCount').value) || '', 10);
             if (!(n > 0 && n <= 500) || averageBagKg() == null && !(numOrNull(byId('intakeBatchWetNis') && byId('intakeBatchWetNis').value) > 0)) return;
@@ -496,7 +836,7 @@ var _modal_grower_create_kernel_batch = (function () {
             for (var i = 0; i < n; i++) {
                 var old = _bags[i];
                 var weighed = old && !old.est && numOrNull(old.kg) != null && numOrNull(old.kg) > 0;
-                next.push(weighed ? old : { no: old ? old.no : null, desc: old ? old.desc : desc, kg: '', est: true });
+                next.push(weighed || isOwnEstimate(old) ? old :{ no: old ? old.no : null, desc: old ? old.desc : desc, kg: '', est: true });
             }
             var maxNo = next.reduce(function (m, b) { return b.no != null && b.no > m ? b.no : m; }, 0);
             next.forEach(function (b) { if (b.no == null) { maxNo += 1; b.no = maxNo; } });
@@ -692,6 +1032,16 @@ var _modal_grower_create_kernel_batch = (function () {
             var ul = byId('intakeDocsList');
             if (!ul) return;
             ul.innerHTML = '';
+            // Preview tiles (photo / PDF page 1 / icon) - Mike 16 Nov 2026.
+            if (typeof FilePreview !== 'undefined' && typeof $ !== 'undefined') {
+                if (!_docs.length) return;
+                var li0 = document.createElement('li');
+                ul.appendChild(li0);
+                FilePreview.render($(li0), _docs.map(function (d) {
+                    return { name: d.name, file_link: d.file_link && /^https?:\/\//i.test(d.file_link) ? d.file_link : '' };
+                }));
+                return;
+            }
             _docs.forEach(function (d) {
                 var li = document.createElement('li');
                 if (d.file_link && /^https?:\/\//i.test(d.file_link)) {
@@ -708,7 +1058,13 @@ var _modal_grower_create_kernel_batch = (function () {
 
         _uploadDocs: async function (input) {
             var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
-            if (!files.length) return;
+            if (input) input.value = '';
+            await api._uploadFiles(files);
+        },
+
+        /** Uploads files to Supporting Documents (also used for the POD photo). */
+        _uploadFiles: async function (files) {
+            if (!files || !files.length) return;
             if (typeof _common === 'undefined' || !_common.uploadFile) { showInline('intakeDocsError', 'Upload is not available.'); return; }
             showInline('intakeDocsError', '');
             var errors = [];
@@ -733,7 +1089,6 @@ var _modal_grower_create_kernel_batch = (function () {
                     _uploadsInFlight -= 1;
                 }
             }
-            input.value = '';
             api._renderDocs();
             if (errors.length) showInline('intakeDocsError', errors.join(' | '));
         },
@@ -876,7 +1231,7 @@ var _modal_grower_create_kernel_batch = (function () {
             _batchNumberUserCustom = false;
             var numberEl = document.getElementById('intakeBatchNumber');
             if (numberEl) numberEl.value = '';
-            numberEl && numberEl.setAttribute('placeholder', 'Bn suggestion');
+            numberEl && numberEl.setAttribute('placeholder', 'BN suggestion');
 
             var wetEl = document.getElementById('intakeBatchWetNis');
             if (wetEl) wetEl.value = opts.wetNisKg != null ? fmtKg(opts.wetNisKg) : '';
@@ -892,14 +1247,25 @@ var _modal_grower_create_kernel_batch = (function () {
             _uploadsInFlight = 0;
             _collectionAddresses = [];
             _selectedCollection = [];
-            ['intakeDeliveryNoteRef', 'intakeConsignmentRef'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeNutPrice'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = false;
+            // The nut price box shows only for "See costs and margins" (checked on the server).
+            if (byId('intakeNutPriceBox') && dataFunctions.costsCall) {
+                byId('intakeNutPriceBox').classList.add('d-none');
+                dataFunctions.costsCall('portal_actor_sees_margins', {}).then(function (ok) {
+                    // Typing a price also needs costs.edit (Procurement / admins); set_delivery_nut_price checks it too.
+                    var canEditCosts = typeof hasAction === 'function' && hasAction('costs.edit');
+                    if (ok === true && canEditCosts && byId('intakeNutPriceBox')) byId('intakeNutPriceBox').classList.remove('d-none');
+                });
+            }
             api._toggleTransporterForm(false);
+            api._resetPod();
             showInline('intakeDocsError', '');
             api._renderDocs();
             api._renderBags();
             api._renderCollectionPoints();
             api._applyBatchNumberLock();
-            api._loadConfig().then(function () { api._renderBags(); });
+            _configReady = api._loadConfig().then(function () { api._renderBags(); });
 
             api.populateSupplierDropdown(opts.supplierId);
 
@@ -971,7 +1337,7 @@ var _modal_grower_create_kernel_batch = (function () {
             var year = dateEl && dateEl.value ? new Date(dateEl.value + 'T12:00:00').getFullYear() : new Date().getFullYear();
             dataFunctions.getNextBatchNumber(supplierId, year).then(function (nextId) {
                 var val = (nextId != null && typeof nextId === 'string') ? nextId : (nextId != null ? String(nextId) : '');
-                numberEl.value = val;
+                numberEl.value = macBatchNo.format(val);
                 numberEl.setAttribute('placeholder', val ? '' : 'Will assign on save');
                 api._applyBatchNumberLock();
                 _batchNumberUserCustom = false;
@@ -985,7 +1351,9 @@ var _modal_grower_create_kernel_batch = (function () {
 
         save: async function () {
             if (!canCreateIntakeBatch()) return;
-            var batchNumber = (byId('intakeBatchNumber') && byId('intakeBatchNumber').value || '').trim();
+            // Captured now: hiding the modal (below) clears it on hidden.bs.modal.
+            var podInboxId = _pendingPodInboxId;
+            var batchNumber = macBatchNo.toStored((byId('intakeBatchNumber') && byId('intakeBatchNumber').value || '').trim());
             var receivedDate = byId('intakeBatchReceivedDate') && byId('intakeBatchReceivedDate').value;
             var wetNis = numOrNull(byId('intakeBatchWetNis') && byId('intakeBatchWetNis').value);
             var supplierEl = byId('intakeBatchGrower');
@@ -1070,7 +1438,7 @@ var _modal_grower_create_kernel_batch = (function () {
                 if (sameBatch) {
                     var st = String(sameBatch.status || '').toLowerCase();
                     if (st !== 'intake' && st !== 'receiving') {
-                        throw new Error('This batch number is already used (status: ' + (sameBatch.status || 'unknown') + '). It will not appear in Grower Intake. Use a **new, unique** batch number for a new intake batch.');
+                        throw new Error('This batch number is already used (status: ' + (sameBatch.status || 'unknown') + '). It will not appear in Receiving. Use a **new, unique** batch number for a new intake batch.');
                     }
                 }
 
@@ -1113,6 +1481,17 @@ var _modal_grower_create_kernel_batch = (function () {
                     if (!deliveryRes || deliveryRes.success === false) {
                         throw new Error((deliveryRes && deliveryRes.error) || 'the delivery details were rejected');
                     }
+                    // Optional nut price (round 5). A failure here is reported but does not undo the delivery.
+                    var nutRaw = String((byId('intakeNutPrice') && byId('intakeNutPrice').value) || '').replace(/\s/g, '').replace(',', '.');
+                    if (nutRaw !== '' && !byId('intakeNutPriceBox').classList.contains('d-none')) {
+                        var nutVal = parseFloat(nutRaw);
+                        var nutRes = isFinite(nutVal) && nutVal >= 0
+                            ? await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: kernelResult.id, p_price_per_kg: nutVal, p_is_final: !!(byId('intakeNutPriceFinal') && byId('intakeNutPriceFinal').checked), p_notes: null })
+                            : { success: false, error: 'the nut price is not a number' };
+                        if (!nutRes || nutRes.success === false) {
+                            _common.showToastMessage('Delivery saved, but the nut price was not: ' + ((nutRes && nutRes.error) || 'unknown error') + '. Add it on the batch page.', 'warning');
+                        }
+                    }
                 } catch (delErr) {
                     console.warn('[New Delivery] saveKernelDelivery failed:', delErr);
                     deliveryProblem = (delErr && delErr.message) || 'unknown error';
@@ -1124,6 +1503,14 @@ var _modal_grower_create_kernel_batch = (function () {
                     if (inst) inst.hide();
                 } else if (typeof $ !== 'undefined' && $.fn.modal) {
                     $('#' + CONTAINER_ID).modal('hide');
+                }
+
+                // Booked from a POD sent on WhatsApp: take it off the "POD received on WhatsApp" list.
+                if (podInboxId && typeof dataFunctions.closeIntakePodInbox === 'function') {
+                    _pendingPodInboxId = null;
+                    try { await dataFunctions.closeIntakePodInbox(podInboxId, 'booked', batchUuid); }
+                    catch (podErr) { console.warn('[New Delivery] Could not close the WhatsApp POD:', podErr); }
+                    document.dispatchEvent(new CustomEvent('mac:pod-inbox-changed'));
                 }
 
                 // If booked in from a planned truck, mark the procurement as converted
@@ -1163,7 +1550,7 @@ var _modal_grower_create_kernel_batch = (function () {
                         Swal.fire({
                             icon: 'warning',
                             title: 'Batch created, delivery details not saved',
-                            text: 'Batch ' + batchNumber + ' was created, but its bag weights, transport details, collection points and documents were NOT saved (' + deliveryProblem + '). Open the batch to add them again.'
+                            text: 'Batch ' + macBatchNo.format(batchNumber) + ' was created, but its bag weights, transport details, collection points and documents were NOT saved (' + deliveryProblem + '). Open the batch to add them again.'
                         });
                     } else {
                         Swal.fire({

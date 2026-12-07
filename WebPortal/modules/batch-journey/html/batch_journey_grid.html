@@ -10,11 +10,23 @@
     </div>
 
     <ul class="nav nav-tabs mb-3" id="bjStreamTabs" role="tablist">
+        <!-- Overview = MacView's Batch overview (stage cards + stage list): js/batch_stages.js. The default tab. -->
         <li class="nav-item" role="presentation">
-            <button class="nav-link active" type="button" data-stream="kernel" role="tab">Kernel</button>
+            <button class="nav-link active" type="button" data-stream="stages" role="tab">Overview</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" type="button" data-stream="kernel" role="tab">All kernel batches</button>
+        </li>
+        <!-- Trace a code (MacView round 4 C1, 28 Nov 2026): js/trace_any_code.js, migration 20261128210000. -->
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" type="button" data-stream="trace" role="tab">Trace a code</button>
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" type="button" data-stream="oil" role="tab">Oil &amp; Protein</button>
+        </li>
+        <!-- Documents moved here from the Support menu (6 Nov 2026); shown only to roles with document-management-grid. -->
+        <li class="nav-item d-none" role="presentation" id="bjDocsTabItem">
+            <button class="nav-link" type="button" data-stream="documents" role="tab">Documents</button>
         </li>
     </ul>
 
@@ -34,16 +46,15 @@
                             <option value="">All statuses</option>
                             <option value="grower-intake">All grower intake</option>
                             <option value="gi-receiving">Receiving</option>
-                            <option value="gi-intake-received">Intake received</option>
-                            <option value="gi-quality-pending">Quality pending</option>
-                            <option value="gi-quality-approved">Quality approved</option>
+                            <option value="gi-intake-received">Samples</option>
+                            <option value="gi-quality-approved">Needs a decision</option>
                             <option value="production-module">All production / QA</option>
-                            <option value="awaiting-production">Awaiting production</option>
+                            <option value="awaiting-production">Ready to crack</option>
                             <option value="in-production">In production</option>
-                            <option value="awaiting-test">Awaiting test</option>
-                            <option value="release-ready">Release ready</option>
-                            <option value="stock">Stock</option>
-                            <option value="complete">Complete</option>
+                            <option value="awaiting-test">Awaiting lab results</option>
+                            <option value="release-ready">Ready for stock</option>
+                            <option value="stock">In stock</option>
+                            <option value="complete">All dispatched</option>
                         </select>
                     </div>
                     <div class="col-md-3 col-lg-2">
@@ -159,12 +170,20 @@
         </div>
     </div>
 
+    <!-- Documents: the document-management module's markup, fetched and mounted here on first open. -->
+    <div id="bjStagesPanel" class="bj-stages-panel" style="display:none"></div>
+    <div id="bjTracePanel" class="bj-trace-panel" style="display:none"></div>
+
+    <div id="bjDocsPanel" class="bj-docs-panel" style="display:none">
+        <div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div>
+    </div>
+
     <!-- Kernel batch page: filled by js/batch_journey_detail.js when a kernel row is clicked. The list
          above is only hidden meanwhile, so Back returns to it with search/filter/sort intact. -->
     <div id="bjKernelDetail" class="bjd d-none" aria-live="polite"></div>
 
     <!-- Kernel Production's own production sheet (and the batch summary it links to), loaded on demand by
-         the batch page's "Edit" on cracking / "Open full sheet" — same containers and ids as Kernel Production. -->
+         the batch page's "Edit" on cracking / "Open full sheet" — same containers and ids as Production. -->
     <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="productionStagesModal" role="dialog" route-name="production-stages-modal" tabindex="-1" aria-labelledby="productionStagesModalLabel" aria-hidden="true"></div>
     <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="batchSummaryModal" role="dialog" route-name="batch-summary-modal" tabindex="-1" aria-labelledby="batchSummaryModalLabel" aria-hidden="true"></div>
 

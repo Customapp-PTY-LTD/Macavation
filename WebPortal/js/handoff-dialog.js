@@ -68,21 +68,21 @@ var HandoffDialog = (function () {
     /**
      * @param {object} opts
      * @param {string} opts.batchLabel
-     * @param {string} opts.statusLabel - e.g. "Awaiting production"
+     * @param {string} opts.statusLabel - e.g. "Ready to crack"
      * @param {string} opts.destinationModule - e.g. "Kernel Production"
      * @param {string} opts.primaryRoute
      * @param {string} opts.primaryLabel
      * @param {string} [opts.searchText]
      * @param {string} [opts.searchInputId]
      * @param {string} [opts.secondaryRoute='batch-journey']
-     * @param {string} [opts.secondaryLabel='Find in Batch Journey']
+     * @param {string} [opts.secondaryLabel='Open in Find a batch']
      */
     function show(opts) {
         if (typeof Swal === 'undefined') {
             if (opts.primaryRoute) navigateToRoute(opts.primaryRoute, opts.searchText, opts.searchInputId);
             return Promise.resolve({ isConfirmed: true });
         }
-        var batchLabel = escapeHtml(opts.batchLabel || 'Batch');
+        var batchLabel = escapeHtml(macBatchNo.format(opts.batchLabel || 'Batch'));
         var statusLabel = escapeHtml(opts.statusLabel || '');
         var dest = escapeHtml(opts.destinationModule || '');
         var html = '<p class="mb-2">Batch <strong>' + batchLabel + '</strong> moved to <strong>' + dest + '</strong>'
@@ -95,7 +95,7 @@ var HandoffDialog = (function () {
             html: html,
             showCancelButton: true,
             confirmButtonText: opts.primaryLabel || 'Open next step',
-            cancelButtonText: opts.secondaryLabel || 'Find in Batch Journey',
+            cancelButtonText: opts.secondaryLabel || 'Open in Find a batch',
             reverseButtons: true,
             focusConfirm: true
         }).then(function (res) {
@@ -110,12 +110,12 @@ var HandoffDialog = (function () {
 
     function showKernelReleaseToProduction(batch) {
         var label = (batch && batch.batch_number) ? batch.batch_number : 'Batch';
-        var d = typeof BatchStatus !== 'undefined' ? BatchStatus.getDisplayStatus(batch) : { label: 'Awaiting production' };
-        var route = typeof BatchStatus !== 'undefined' ? BatchStatus.getKernelRouteForStatus(d) : { route: 'kernel-production-grid', label: 'Open Kernel Production', searchInputId: 'searchBatchesInput' };
+        var d = typeof BatchStatus !== 'undefined' ? BatchStatus.getDisplayStatus(batch) : { label: 'Ready to crack' };
+        var route = typeof BatchStatus !== 'undefined' ? BatchStatus.getKernelRouteForStatus(d) : { route: 'kernel-production-grid', label: 'Open Production', searchInputId: 'searchBatchesInput' };
         return show({
             batchLabel: label,
             statusLabel: d.label,
-            destinationModule: 'Kernel Production',
+            destinationModule: 'Production',
             primaryRoute: route.route,
             primaryLabel: route.label,
             searchText: label,
@@ -128,9 +128,9 @@ var HandoffDialog = (function () {
         return show({
             batchLabel: label,
             statusLabel: 'Stock',
-            destinationModule: 'Stock (Kernel)',
+            destinationModule: 'Stock on Hand',
             primaryRoute: 'stock-management-kernel',
-            primaryLabel: 'Open Stock (Kernel)',
+            primaryLabel: 'Open Stock on Hand',
             searchText: label,
             searchInputId: null
         });
@@ -154,9 +154,9 @@ var HandoffDialog = (function () {
         return show({
             batchLabel: batchLabel || 'Selection',
             statusLabel: 'Dispatch basket',
-            destinationModule: isOil ? 'Oil & Protein Dispatch' : 'Kernel Dispatch',
+            destinationModule: isOil ? 'Oil & Protein Dispatch' : 'Dispatch and Sales',
             primaryRoute: isOil ? 'oil-dispatch-grid' : 'kernel-dispatch-grid',
-            primaryLabel: isOil ? 'Open Oil Dispatch' : 'Open Kernel Dispatch',
+            primaryLabel: isOil ? 'Open Oil Dispatch' : 'Open Dispatch and Sales',
             searchText: batchLabel || '',
             searchInputId: isOil ? null : 'kdFilterBatch'
         });

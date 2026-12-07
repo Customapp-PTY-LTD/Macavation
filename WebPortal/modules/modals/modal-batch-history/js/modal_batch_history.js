@@ -47,6 +47,10 @@ function historyFileLinkHtml(f) {
 
 function historyFileLinksHtml(files) {
     if (!Array.isArray(files) || !files.length) return '';
+    // Preview tiles (photo / PDF page 1 / icon) - Mike 16 Nov 2026. Block-level: callers wrap it in a <div>.
+    if (typeof FilePreview !== 'undefined') {
+        return FilePreview.html(files.filter(function (f) { return f && typeof f === 'object'; }), { size: 'sm' });
+    }
     return files.map(historyFileLinkHtml).filter(Boolean).join(', ');
 }
 
@@ -557,15 +561,15 @@ var _modal_batch_history = (function () {
         var hasProductionData = productionDayCount > 0 || hasJobCard || cracking.length > 0 || washing.length > 0 || sorting.length > 0 || packing.length > 0;
         var productionFinished = !!batch.production_finished_at;
 
-        if (productionFinished && hasQa) return 'Release ready';
-        if (productionFinished) return 'Awaiting test';
+        if (productionFinished && hasQa) return 'Ready for stock';
+        if (productionFinished) return 'Awaiting lab results';
         if (hasProductionData) return 'In production';
-        return batch.status ? statusToTitleCase(batch.status) : 'Awaiting production';
+        return batch.status ? statusToTitleCase(batch.status) : 'Ready to crack';
     }
 
     function getBatchInfoText(batch) {
         if (!batch) return 'Batch: Loading...';
-        var batchNumber = batch.batch_number || 'Batch';
+        var batchNumber = macBatchNo.format(batch.batch_number || 'Batch');
         return 'Batch: ' + batchNumber + (batch.grower_name ? ' — ' + batch.grower_name : '');
     }
 
@@ -807,8 +811,22 @@ var _modal_batch_history = (function () {
                         }
                         html += '</tbody></table>';
                     }
+                    // Bags removed / added after book-in, with their reasons (remove_kernel_bag / add_kernel_bag, 20261112150000).
+                    var bagChanges = Array.isArray(intake.bag_changes) ? intake.bag_changes : [];
+                    if (bagChanges.length) {
+                        html += '<p class="small fw-semibold mb-1">Bag changes</p>';
+                        html += '<table class="table align-middle table-bordered mt-0"><thead><tr><th>When</th><th>Bag</th><th>Weight (kg)</th><th>Reason</th><th>By</th></tr></thead><tbody>';
+                        bagChanges.forEach(function (c) {
+                            if (!c) return;
+                            var what = (c.action === 'added' ? 'Added' : 'Removed') + ' ' + (c.no != null ? c.no : '');
+                            var why = (c.reason_label || c.reason || '') + (c.note ? ': ' + c.note : '');
+                            html += '<tr><td>' + historyFmtProductionDate(c.at ? String(c.at).split('T')[0] : null, nil) + '</td><td>' + fmt(what) +
+                                '</td><td>' + historyFmtKg(c.weight_kg, nil) + '</td><td>' + fmt(why) + '</td><td>' + fmt(c.by_name) + '</td></tr>';
+                        });
+                        html += '</tbody></table>';
+                    }
                     var dlvDocs = historyFileLinksHtml(dlv && dlv.documents);
-                    if (dlvDocs) html += '<p class="small mb-1"><strong>Documents:</strong> ' + dlvDocs + '</p>';
+                    if (dlvDocs) html += '<div class="small mb-1"><strong>Documents:</strong> ' + dlvDocs + '</div>';
                     html += '</div>';
                     entries.push({ type: 'checklist', title: Object.keys(cl).length ? 'Receiving checklist' : 'Delivery', bodyHtml: html, date: recvDate });
                 }
@@ -854,6 +872,12 @@ var _modal_batch_history = (function () {
                     html += '<tr><th class="text-nowrap bg-light">Crack out — shell</th><td>' + gCell(co.shell_g) + '</td></tr>';
                     html += '<tr><th class="text-nowrap bg-light">Float test — floating</th><td>' + gCell(ft.floating_g) + '</td></tr>';
                     html += '<tr><th class="text-nowrap bg-light">Float test — sinking</th><td>' + gCell(ft.sinking_g) + '</td></tr>';
+                    // Final figures move the sinkers out of sound kernel into unsound (WebPortal/js/five-kg-sample.js).
+                    var fr = FiveKgSample.fromSaved(kg5);
+                    if (fr.final_sound_kernel_g != null) {
+                        html += '<tr><th class="text-nowrap bg-light">Final — sound kernel</th><td>' + gCell(Math.round(fr.final_sound_kernel_g * 100) / 100) + ' (' + fr.final_sound_kernel_pct.toFixed(2) + '%)</td></tr>';
+                        html += '<tr><th class="text-nowrap bg-light">Final — unsound kernel</th><td>' + gCell(Math.round(fr.final_unsound_kernel_g * 100) / 100) + ' (' + fr.final_unsound_kernel_pct.toFixed(2) + '%)</td></tr>';
+                    }
                     html += '</tbody></table></div>';
                     entries.push({ type: 'sample', title: '5kg sample', bodyHtml: html, date: kg5.completed_at ? String(kg5.completed_at).split('T')[0] : null });
                 }
@@ -967,7 +991,7 @@ var _modal_batch_history = (function () {
 
                     var html = '<div class="small">';
                     html += '<div class="card mb-2 border-0 bg-light"><div class="card-body py-2">';
-                    html += '<div class="fw-semibold mb-1">' + fmtText(batchNumber) + '</div>';
+                    html += '<div class="fw-semibold mb-1">' + fmtText(macBatchNo.format(batchNumber)) + '</div>';
                     html += '<div><strong>Received:</strong> ' + fmtDate(receivedDate) + ' &nbsp; <strong>Supplier:</strong> ' + fmtText(supplierDisplay) + '</div>';
                     html += '<div class="mt-1"><strong>Production batch ID:</strong> ' + fmtText(jcVal('production_batch_id')) + '</div>';
                     html += '</div></div>';

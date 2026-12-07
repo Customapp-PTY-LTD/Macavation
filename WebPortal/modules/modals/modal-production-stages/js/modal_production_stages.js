@@ -372,14 +372,11 @@ var _modal_production_stages = (function () {
             $(document).on('input change', '.wash-crate-input, .ps-wash-manual-kg', function () { scope.recalcWashingQty(); });
             $(document).on('input change', '.sort-crate-input, .ps-sort-manual-kg', function () { scope.recalcSortingQty(); });
             $(document).on('input change', '.pack-carton-input', function () { scope.recalcPackingQty(); });
-            // Cracking: volume cracked, minute tests and shell waste are all derived from what the user types.
+            // Cracking: volume cracked and shell waste are derived from what the user types.
             $(document).off('.kp2ps'); // init() can run more than once; never stack these handlers
             $(document).on('input.kp2ps change.kp2ps', '#ps_crack_startqty1, #ps_crack_endqty_left', function () { scope.recalcCrackVolume(); });
             $(document).on('click.kp2ps', '#crackRunAddBtn', function (e) { e.preventDefault(); scope.openAddCrackingRun(); });
             $(document).on('click.kp2ps', '.js-crack-run-edit', function (e) { e.preventDefault(); scope.openEditCrackingRun(parseInt(this.getAttribute('data-idx'), 10)); });
-            $(document).on('input.kp2ps change.kp2ps', '[id^="ps_crack_wholes_"], [id^="ps_crack_uncracks_"]', function () {
-                scope.recalcMinuteTestRow(this.id.split('_').pop());
-            });
             $(document).on('input.kp2ps change.kp2ps', '[id^="ps_crack_shell_qty"]', function () { scope.recalcShellTotal(); });
             $(document).on('click.kp2ps', '#crackShellAdd', function (e) {
                 e.preventDefault();
@@ -520,6 +517,7 @@ var _modal_production_stages = (function () {
             var c = _common.parseKg($('#ps_wash_waste_compost').val()) || 0;
             var total = b + c;
             $('#ps_wash_waste_total').val(total === 0 ? '' : _common.formatKg(total));
+            _modal_production_stages.renderWashBalance();
         },
 
         syncCrackTimeToSummary: () => {
@@ -595,6 +593,51 @@ var _modal_production_stages = (function () {
             var qtyIn = num('ps_wash_qty_in');
             if (qtyIn != null || floaterKg != null || sinkerKg != null) $('#ps_wash_qty_diff').val(scope._kg2((qtyIn || 0) - totalOutKg));
             else if (fromLoad !== true) $('#ps_wash_qty_diff').val('');
+            scope.renderWashBalance();
+        },
+
+        /**
+         * MacView's washing checks (shared with Shift entry via js/kernel-shift-maths.js): colour the kg difference
+         * by mass balance (<2% green, 2-5% amber, >5% red) and warn when kernel into the bath + waste, over every
+         * washing day of this batch, is more than 105% of what was cracked. Display only; never blocks a save.
+         */
+        renderWashBalance: () => {
+            const scope = _modal_production_stages;
+            var $diff = $('#ps_wash_qty_diff');
+            var $note = $('#psWashBalanceNote');
+            $diff.removeClass('ps-bal-good ps-bal-warn ps-bal-bad');
+            if (!$note.length || typeof KernelShiftMaths === 'undefined') return;
+            $note.empty();
+            var M = KernelShiftMaths;
+            var entry = {
+                qty_in: _common.parseKg($('#ps_wash_qty_in').val()),
+                floater_qty: _common.parseKg($('#ps_wash_floater_qty').val()),
+                sinker_qty: _common.parseKg($('#ps_wash_sinker_qty').val()),
+                waste_shellfines: _common.parseKg($('#ps_wash_waste_shellfines').val()),
+                waste_compost: _common.parseKg($('#ps_wash_waste_compost').val())
+            };
+            var bal = M.washBalance(entry);
+            if (bal) {
+                $diff.addClass('ps-bal-' + bal.cls);
+                $note.append($('<div></div>').addClass('ps-bal-line ps-bal-' + bal.cls).text(
+                    'Mass balance: ' + _common.formatKg(bal.outKg) + ' kg out against ' + _common.formatKg(bal.inKg) + ' kg in (' +
+                    (bal.diffKg > 0 ? '+' : '') + _common.formatKg(bal.diffKg) + ' kg, ' + (bal.pct > 0 ? '+' : '') + bal.pct.toFixed(1) + '%).'));
+            }
+            var detail = scope._loadedKernelDetail;
+            var date = toISO($('#ps_wash_date').val() || '') || '';
+            if (detail && date && M.washMassBalance) {
+                // MacView: NIS cracked = kernel into the bath + waste (shell bags on the Cracking tab, shell fines, compost), all washing to date.
+                var shellToday = _common.parseKg($('#ps_crack_shell_total').val());
+                var mb = M.washMassBalance(detail.cracking_data, detail.washing_data, date, entry, shellToday);
+                if (mb.crackedKg > 0 && (mb.inKg > 0 || mb.wasteKg > 0)) {
+                    $note.append($('<div></div>').addClass('ps-bal-line ps-bal-' + mb.cls).text(
+                        'All washing to date: ' + _common.formatKg(mb.crackedKg) + ' kg cracked = kernel in ' + _common.formatKg(mb.inKg) +
+                        ' kg + waste ' + _common.formatKg(mb.wasteKg) + ' kg · ' +
+                        (mb.unaccountedKg > 0 ? _common.formatKg(mb.unaccountedKg) + ' kg not yet accounted for'
+                            : mb.unaccountedKg < 0 ? _common.formatKg(-mb.unaccountedKg) + ' kg more than was cracked' : 'balances') +
+                        ' (' + mb.pct.toFixed(1) + '%).'));
+                }
+            }
         },
 
         /** Time between start and end in minutes (0 when either is missing). Reuses the Time Spent maths (overnight wrap). */
@@ -632,37 +675,19 @@ var _modal_production_stages = (function () {
             $('#ps_crack_vol_cracked_per_min').val(mins > 0 ? scope._kg2(vol / mins) : '');
         },
 
-        /** A minute-test row was edited: recompute that row's total (wholes + uncracks), then percentages and averages. */
-        recalcMinuteTestRow: (slot) => {
+        /**
+         * Minute tests were removed from the sheet (Nov 2026, not used). Days saved before then may still hold
+         * wholes_/uncracks_/total_/pct_* and avg_* values; copy them from the stored day so a re-save never wipes them.
+         */
+        carryLegacyMinuteTests: (cracking_data) => {
             const scope = _modal_production_stages;
-            var w = parseStageNum($('#ps_crack_wholes_' + slot).val());
-            var u = parseStageNum($('#ps_crack_uncracks_' + slot).val());
-            $('#ps_crack_total_' + slot).val(w == null && u == null ? '' : scope._fixed2((w || 0) + (u || 0)));
-            scope.recalcMinuteTestDerived();
-        },
-
-        /** Percentages per slot and averages across the slots that have a number. A hand-typed legacy total is respected as-is. */
-        recalcMinuteTestDerived: () => {
-            const scope = _modal_production_stages;
-            var sw = 0, su = 0, st = 0, cnt = 0;
-            ['07', '10', '13'].forEach(function (slot) {
-                var w = parseStageNum($('#ps_crack_wholes_' + slot).val());
-                var u = parseStageNum($('#ps_crack_uncracks_' + slot).val());
-                var t = parseStageNum($('#ps_crack_total_' + slot).val());
-                if (w == null && u == null && t == null) {
-                    $('#ps_crack_pct_wholes_' + slot + ', #ps_crack_pct_uncracks_' + slot).val('');
-                    return;
+            if (!cracking_data || !cracking_data.date || !scope._loadedKernelDetail) return;
+            var stored = scope._findByDate(scope._loadedKernelDetail.cracking_data, cracking_data.date) || {};
+            Object.keys(stored).forEach(function (k) {
+                if (/^(wholes|uncracks|total|pct_wholes|pct_uncracks)_\d+$/.test(k) || /^(avg_(wholes|uncracks|total)|pct_avg_(wholes|uncracks))$/.test(k)) {
+                    if (!(k in cracking_data)) cracking_data[k] = stored[k];
                 }
-                var wv = w || 0, uv = u || 0, tv = t != null ? t : wv + uv;
-                $('#ps_crack_pct_wholes_' + slot).val(tv > 0 ? scope._fixed2(wv / tv * 100) : '');
-                $('#ps_crack_pct_uncracks_' + slot).val(tv > 0 ? scope._fixed2(uv / tv * 100) : '');
-                sw += wv; su += uv; st += tv; cnt++;
             });
-            $('#ps_crack_avg_wholes').val(cnt ? scope._fixed2(sw / cnt) : '');
-            $('#ps_crack_avg_uncracks').val(cnt ? scope._fixed2(su / cnt) : '');
-            $('#ps_crack_avg_total').val(cnt ? scope._fixed2(st / cnt) : '');
-            $('#ps_crack_pct_avg_wholes').val(st > 0 ? scope._fixed2(sw / st * 100) : '');
-            $('#ps_crack_pct_avg_uncracks').val(st > 0 ? scope._fixed2(su / st * 100) : '');
         },
 
         /** Total Shell Waste = sum of the bag quantities. Called when a quantity is edited or a row removed (never on load). */
@@ -674,6 +699,7 @@ var _modal_production_stages = (function () {
                 if (q != null) { any = true; sum += q; }
             });
             $('#ps_crack_shell_total').val(any ? scope._kg2(sum) : '');
+            if (scope.renderWashBalance) scope.renderWashBalance();
         },
 
         _currentBatchNumber: () => ($('#productionStagesBatchNumber').text() || '').trim(),
@@ -864,7 +890,7 @@ var _modal_production_stages = (function () {
                 $body.append(
                     '<tr>' +
                     '<td>Silo ' + esc(r.silo_number) + '</td>' +
-                    '<td>' + esc(scope._crackBatchLabel()) + '</td>' +
+                    '<td>' + esc(macBatchNo.format(scope._crackBatchLabel())) + '</td>' +
                     '<td>' + esc(scope._crackHHMM(r.opened_at)) + pill + '</td>' +
                     '<td>' + esc(scope._crackHHMM(r.closed_at)) + '</td>' +
                     '<td class="text-end">' + esc(scope._crackKg(r.start_kg)) + '</td>' +
@@ -1846,7 +1872,7 @@ var _modal_production_stages = (function () {
             html.push('<div style="margin-bottom:18px;">');
             if (batchName || grower) {
                 html.push('<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">');
-                if (batchName) html.push('<span style="font-size:1.1rem;font-weight:700;">' + batchName + '</span>');
+                if (batchName) html.push('<span style="font-size:1.1rem;font-weight:700;">' + macBatchNo.format(batchName) + '</span>');
                 if (status) html.push('<span style="' + styles.pill + 'background:' + statusColour + '20;color:' + statusColour + ';">' + status.charAt(0).toUpperCase() + status.slice(1) + '</span>');
                 html.push('</div>');
                 if (grower) html.push('<div style="color:var(--mac-text-secondary,#666);font-size:0.85rem;">Grower: ' + grower + '</div>');
@@ -2328,6 +2354,7 @@ var _modal_production_stages = (function () {
             var washing_data = scope.getProductionStagesSectionData('wash');
             var sorting_data = scope.getProductionStagesSectionData('sort');
             var packing_data = scope.getProductionStagesSectionData('pack');
+            scope.carryLegacyMinuteTests(cracking_data);
             var batch = typeof _kernelProductionGrid !== 'undefined' && _kernelProductionGrid.getBatch
                 ? _kernelProductionGrid.getBatch(batchId) : null;
             var nisKg = (scope._loadedKernelDetail && scope._loadedKernelDetail.wet_nis_received_kg != null)
@@ -2418,7 +2445,7 @@ var _modal_production_stages = (function () {
                 var shellKg = (cracking_data && cracking_data.shell_total != null && String(cracking_data.shell_total).trim() !== '') ? parseFloat(cracking_data.shell_total) : NaN;
                 var shellDate = cracking_data && cracking_data.date ? String(cracking_data.date).split('T')[0] : null;
                 if (isFinite(shellKg) && dataFunctions.autoCreateShellLotFromProduction) {
-                    var batchNum = ($('#productionStagesBatchNumber').text() || $('#productionStagesBatchId').val() || '').trim();
+                    var batchNum = macBatchNo.toStored(($('#productionStagesBatchNumber').text() || $('#productionStagesBatchId').val() || '').trim());
                     if (batchNum) {
                         Promise.resolve(dataFunctions.autoCreateShellLotFromProduction(batchNum, shellKg, 'Production stages save', null, shellDate)).catch(function () { /* non-blocking */ });
                     }
@@ -2479,7 +2506,7 @@ var _modal_production_stages = (function () {
                 return;
             }
             $('#productionStagesBatchId').val(batchId);
-            $('#productionStagesBatchNumber').text(batch.batch_number || batchId || '');
+            $('#productionStagesBatchNumber').text(macBatchNo.format(batch.batch_number || batchId || ''));
             $('#productionStagesDayId').val('');
             scope.clearProductionStagesForm();
             scope.refreshShellRows();
@@ -2596,7 +2623,7 @@ var _modal_production_stages = (function () {
                 for (var k in data) { if (data.hasOwnProperty(k)) rows.push('<tr><td class="text-nowrap">' + k + '</td><td>' + fmt(data[k]) + '</td></tr>'); }
                 return rows.length ? '<table class="table align-middle table-bordered mb-2"><tbody>' + rows.join('') + '</tbody></table>' : '<p class="text-muted mb-0">No data</p>';
             };
-            var batchNum = detail ? (detail.batch_number || '—') : '—';
+            var batchNum = detail ? macBatchNo.format(detail.batch_number || '—') : '—';
             var grower   = detail ? (detail.grower_name || '—') : '—';
             var html = '<div class="small"><p class="mb-2"><strong>Batch:</strong> ' + fmt(batchNum) + ' &nbsp; <strong>Grower:</strong> ' + fmt(grower) + '</p>';
             html += '<div class="card mb-2"><div class="card-header py-1"><strong>Cracking</strong></div><div class="card-body py-2">' + renderSection(s.cracking_data) + '</div></div>';

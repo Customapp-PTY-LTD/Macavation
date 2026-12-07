@@ -43,8 +43,8 @@
 <div class="module-content">
     <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
         <div>
-            <h1 class="h2 mb-1">Kernel Production Workflow</h1>
-            <p class="text-muted mb-0 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">Batches here: Awaiting production, In production, Awaiting test, Release ready</p>
+            <h1 class="h2 mb-1">Production</h1>
+            <p class="text-muted mb-0 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">Batches here: Ready to crack, In production, Waiting for end sample, Ready for stock</p>
         </div>
         <div class="btn-toolbar mb-2 mb-md-0 ms-auto gap-2 align-items-center">
             <a target="_blank" rel="noopener noreferrer" href="help/index.html#kernel-production-grid" class="btn btn-sm btn-outline-secondary macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1"></i>Help</a>
@@ -67,17 +67,17 @@
                             </button>
                         </div>
                     </div>
-                    <p class="text-muted small mb-3">Days highlighted in blue have saved production activity. Click a day to see which batches were processed and whether cracking, washing, sorting or packing was done.</p>
+                    <p class="text-muted small mb-3">Days with a batch count have saved production activity. Click a day to see which batches were processed and whether cracking, washing, sorting or packing was done.</p>
                     <div class="kp-production-calendar-layout">
                         <div>
                             <div class="kp-production-calendar-weekdays">
-                                <div>Sun</div>
                                 <div>Mon</div>
                                 <div>Tue</div>
                                 <div>Wed</div>
                                 <div>Thu</div>
                                 <div>Fri</div>
                                 <div>Sat</div>
+                                <div>Sun</div>
                             </div>
                             <div class="kp-production-calendar-grid" id="kpProductionCalendarGrid">
                                 <div class="text-muted small">Loading…</div>
@@ -96,6 +96,30 @@
         </div>
     </div>
 
+    <!-- Cracking, like MacView's production page (js/kernel_production_cracking.js): period bar, then the drying
+         silos, tiles, daily chart and the cracking log. Open / Stop run the same dialogs as Stockholding. -->
+    <section id="kpCracking" class="kpc" aria-labelledby="kpCrackTitle">
+        <div id="kpCrackPeriod" class="kpc-period"></div>
+        <div class="card crkcard" id="kpCrackCard">
+            <div class="crk-h">
+                <div><h2 id="kpCrackTitle">Cracking</h2><div class="text-muted kpc-target" id="kpCrackTarget"></div></div>
+                <button type="button" class="silo-gear kpc-gear" title="Daily cracking target (Kernel Pipeline Settings)"><i class="fas fa-gear" aria-hidden="true"></i><span class="visually-hidden">Daily cracking target</span></button>
+            </div>
+            <div class="crk-sub kpc-first"><h3>Drying silos</h3><span class="text-muted">Open a silo to start cracking and stop it when you finish &middot; bags are placed and moved on <a href="#" class="kpc-stock">Stockholding</a></span></div>
+            <div class="dry-tot" id="kpCrackTot"></div>
+            <div class="dsilos" id="kpCrackSilos"><div class="text-muted">Loading&hellip;</div></div>
+            <div id="kpCrackTiles" class="kpc-tiles"></div>
+            <div id="kpCrackChart"></div>
+            <div class="crk-sub"><h3>Cracking log</h3><span class="text-muted">Each silo opened and stopped, grouped by day</span></div>
+            <div class="table-responsive kpc-logwrap">
+                <table class="table align-middle mb-0 crk-log">
+                    <thead><tr><th>Silo</th><th>Batches</th><th>Opened</th><th>Stopped</th><th class="text-end">Time</th><th class="text-end">In silo kg</th><th class="text-end">Balance kg</th><th class="text-end">Cracked kg</th><th class="text-end">kg/hour</th><th></th></tr></thead>
+                    <tbody id="kpCrackLog"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
     <!-- Search and Filters -->
     <div class="card mb-3 mac-module-filter-bar">
         <div class="card-body">
@@ -108,10 +132,10 @@
                     <label for="filterBatchStatus" class="form-label">Status</label>
                     <select class="form-select" id="filterBatchStatus">
                         <option value="">All Statuses</option>
-                        <option value="awaiting_production">Awaiting production</option>
+                        <option value="awaiting_production">Ready to crack</option>
                         <option value="in_production">In production</option>
-                        <option value="awaiting_test">Awaiting test</option>
-                        <option value="release_ready">Release ready</option>
+                        <option value="awaiting_test">Awaiting lab results</option>
+                        <option value="release_ready">Ready for stock</option>
                     </select>
                 </div>
                 <div class="col-6 col-lg-3">
@@ -133,6 +157,9 @@
                         <button class="view-toggle-btn" data-view="table" id="kpViewTable">
                             <i class="fas fa-list me-1"></i>Table
                         </button>
+                        <button class="view-toggle-btn" data-view="shift" id="kpViewShift" style="display:none" title="Fill in a whole shift: one card per batch in production">
+                            <i class="fas fa-clipboard-list me-1"></i>Shift entry
+                        </button>
                     </div>
                 </div>
             </div>
@@ -141,6 +168,10 @@
 
     <!-- Kanban Board (default view) -->
     <div id="kpKanbanBoard" class="kanban-board"></div>
+
+    <!-- Shift entry (hidden by default): one card per batch in production for a step + date.
+         Saves through the same upsert_kernel_production as the production pop-up (kernel_production_shift_entry.js). -->
+    <div id="kpShiftEntry" class="kp-shift" style="display:none"></div>
 
     <!-- Table View (hidden by default) -->
     <div class="card mb-4 kernel-production-table-card mac-table-actions-card" id="kpTableCard" style="display:none">
@@ -153,7 +184,7 @@
                             <th>Supplier</th>
                             <th>Received Date</th>
                             <th title="Best Before Date (from Job Card when completed)">Best Before Date</th>
-                            <th>Wet NIS (kg)</th>
+                            <th>Weighed total (kg)</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>

@@ -125,30 +125,86 @@ var _kernelProductionGrid = function () {
                 hasProductionData: batchHasMeaningfulProductionData(batch)
             });
         }
-        const hasProductionData = batchHasMeaningfulProductionData(batch);
+        const hasProductionData = batchHasMeaningfulProductionData(batch) || !!batch._hasOpenSiloRun;
         const productionFinished = !!batch.production_finished_at;
         const hasEndSample = !!batch.has_qa;
 
-        if (productionFinished && hasEndSample) return { label: 'Release ready', filterValue: 'release_ready' };
-        if (productionFinished) return { label: 'Awaiting test', filterValue: 'awaiting_test' };
+        if (productionFinished && hasEndSample) return { label: 'Ready for stock', filterValue: 'release_ready' };
+        if (productionFinished) return { label: 'Awaiting lab results', filterValue: 'awaiting_test' };
         if (hasProductionData) return { label: 'In production', filterValue: 'in_production' };
-        return { label: 'Awaiting production', filterValue: 'awaiting_production' };
+        return { label: 'Ready to crack', filterValue: 'awaiting_production' };
     };
+
+    // ---- Positive release (migration 20261111090000) -------------------------------------------
+    // batch._lab comes from get_kernel_positive_release (merged in loadBatches). No _lab = old behaviour.
+    var _labCfg = null;
+    function labPassed(batch) {
+        var lab = batch && batch._lab;
+        return !lab || lab.state === 'passed';
+    }
+    function labDay(iso) {
+        if (!iso) return '';
+        var p = String(iso).split('-');
+        var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        if (isNaN(d.getTime())) return String(iso);
+        return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + ' ' +
+            ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+    }
+    /** One short line under the status: "Day 3 of 10 · due Fri 20 Nov" (red when late). Escaped. */
+    function labNoteHtml(batch) {
+        var lab = batch && batch._lab;
+        if (!lab) return '';
+        var esc = function (s) { return _common.escapeHtml(String(s == null ? '' : s)); };
+        var test = Number(lab.test_number) > 1 ? 'Test ' + esc(lab.test_number) + ' · ' : '';
+        var expected = _labCfg && _labCfg.expected_days ? Number(_labCfg.expected_days) : null;
+        var unit = _labCfg && _labCfg.count === 'calendar' ? '' : ' working';
+        var tip = expected ? ' title="Expected ' + esc(expected) + unit + ' days at the lab (Kernel Pipeline Settings)"' : '';
+        if (lab.state === 'at_lab') {
+            if (lab.days_at_lab == null) return '<div class="small text-muted">' + test + 'At the lab</div>';
+            var line = test + 'Day ' + esc(lab.days_at_lab) + (expected ? ' of ' + esc(expected) : '');
+            if (lab.is_late && expected) {
+                return '<div class="small text-danger fw-semibold"' + tip + '>' + line + ' · ' + esc(Number(lab.days_at_lab) - expected) + ' days late</div>';
+            }
+            return '<div class="small text-muted"' + tip + '>' + line + (lab.due_on ? ' · due ' + esc(labDay(lab.due_on)) : '') + '</div>';
+        }
+        if (lab.state === 'failed') return '<div class="small text-danger">' + test + 'Failed a lab test. Send it for a retest.</div>';
+        if (lab.state === 'needs_decision') return '<div class="small text-danger">' + test + 'Failed the retest. Reprocess or reject.</div>';
+        if (lab.state === 'rejected') return '<div class="small text-danger">Rejected' + (lab.rejected_reason ? ': ' + esc(lab.rejected_reason) : '') + '</div>';
+        if (lab.state === 'reprocessing') return '<div class="small text-muted">Reprocessing · test ' + esc(lab.test_number) + ' next</div>';
+        return '';
+    }
+    function buildLabAction(batch) {
+        var id = _common.escapeHtml(String(batch.id));
+        var st = batch._lab && batch._lab.state;
+        if (st === 'at_lab') {
+            return '<button type="button" class="btn btn-sm btn-primary js-lab-results" data-batch-id="' + id + '"><i class="fas fa-flask me-1"></i>Enter lab results</button>';
+        }
+        if (st === 'failed') {
+            return '<button type="button" class="btn btn-sm btn-warning js-lab-decision" data-decision="retest" data-batch-id="' + id + '"><i class="fas fa-redo me-1"></i>Send for retest</button>';
+        }
+        if (st === 'needs_decision') {
+            return '<button type="button" class="btn btn-sm btn-primary js-lab-decision" data-decision="reprocess" data-batch-id="' + id + '"><i class="fas fa-recycle me-1"></i>Reprocess and test again</button>' +
+                '<button type="button" class="btn btn-sm btn-outline-danger js-lab-decision" data-decision="reject" data-batch-id="' + id + '">Reject</button>';
+        }
+        return '<button type="button" class="btn btn-sm btn-outline-secondary js-end-sample-batch" data-batch-id="' + id + '"><i class="fas fa-flask me-1"></i>End sample</button>';
+    }
 
     function buildPrimaryProductionAction(batch, displayStatus, canReleaseToStock, isJobCardApproved) {
         var id = batch.id;
         var fv = displayStatus.filterValue;
+        // Lab results in, but not Passed yet: retest / reprocess / reject / enter results.
+        if (fv === 'awaiting_test' && batch.has_qa && batch._lab && batch._lab.state !== 'passed') return buildLabAction(batch);
         if (fv === 'awaiting_test') {
             return '<button type="button" class="btn btn-sm btn-primary js-end-sample-batch" data-batch-id="' + id + '"><i class="fas fa-flask me-1"></i>End sample</button>';
         }
         if (fv === 'release_ready') {
             if (canReleaseToStock) {
-                return '<button type="button" class="btn btn-sm btn-primary js-release-to-stock" data-batch-id="' + id + '" data-action-perm="kernel.release_to_stock"><i class="fas fa-warehouse me-1"></i>Release to stock</button>';
+                return '<button type="button" class="btn btn-sm btn-primary js-release-to-stock" data-batch-id="' + id + '" data-action-perm="kernel.release_to_stock"><i class="fas fa-warehouse me-1"></i>Transfer to stock</button>';
             }
             if (!isJobCardApproved) {
                 return '<button type="button" class="btn btn-sm btn-primary js-job-card-batch" data-batch-id="' + id + '"><i class="fas fa-file-alt me-1"></i>Approve job card</button>';
             }
-            return '<button type="button" class="btn btn-sm btn-outline-secondary js-release-to-stock-disabled" data-batch-id="' + id + '"><i class="fas fa-warehouse me-1"></i>Release to stock</button>';
+            return '<button type="button" class="btn btn-sm btn-outline-secondary js-release-to-stock-disabled" data-batch-id="' + id + '"><i class="fas fa-warehouse me-1"></i>Transfer to stock</button>';
         }
         if (fv === 'in_production') {
             return '<button type="button" class="btn btn-sm btn-primary js-production-batch" data-batch-id="' + id + '"><i class="fas fa-cogs me-1"></i>Production</button>';
@@ -240,10 +296,10 @@ var _kernelProductionGrid = function () {
     };
 
     const KANBAN_COLUMNS = [
-        { key: 'awaiting_production', label: 'Awaiting Production' },
-        { key: 'in_production', label: 'In Production' },
-        { key: 'awaiting_test', label: 'Awaiting Test' },
-        { key: 'release_ready', label: 'Release Ready' }
+        { key: 'awaiting_production', label: 'Ready to crack' },
+        { key: 'in_production', label: 'In production' },
+        { key: 'awaiting_test', label: 'Awaiting lab results' },
+        { key: 'release_ready', label: 'Ready for stock' }
     ];
 
     return {
@@ -271,7 +327,20 @@ var _kernelProductionGrid = function () {
             }
             console.log('[Kernel Production] Initializing grid...');
             scope.bindEvents();
-            scope.loadBatches();
+            // Cracking card at the top of the page (kernel_production_cracking.js), as on MacView's Production.
+            if (typeof _kpCracking !== 'undefined' && _kpCracking.init) _kpCracking.init();
+            // My Day "Count into stock" task opens the count sheet for its batch (migration 20261119090000).
+            var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('kernel-production-grid') : null;
+            Promise.resolve(scope.loadBatches()).then(function () {
+                if (!handoff || !handoff.transferKernelId) return;
+                if (typeof hasAction === 'function' && !hasAction('kernel.release_to_stock')) {
+                    Swal.fire('Not permitted', 'You do not have permission to transfer batches to stock.', 'warning');
+                    return;
+                }
+                if (typeof _kernelProductionBatchActions !== 'undefined' && _kernelProductionBatchActions.releaseBatchToStock) {
+                    _kernelProductionBatchActions.releaseBatchToStock(handoff.transferKernelId);
+                }
+            });
             // Modal pattern: load modal content into empty containers, then init child modules (they bind to modal DOM)
             const loadPromises = [];
             $('.modal[route-name]').each((index, el) => {
@@ -381,6 +450,52 @@ var _kernelProductionGrid = function () {
                     });
                 });
             });
+            // Positive release actions.
+            $(document).on('click', '.js-lab-results', function (e) {
+                e.preventDefault();
+                var batchId = $(this).data('batch-id');
+                if (batchId && typeof _modal_end_sample !== 'undefined' && _modal_end_sample.show) _modal_end_sample.show(batchId);
+            });
+            $(document).on('click', '.js-lab-decision', async function (e) {
+                e.preventDefault();
+                var $btn = $(this);
+                var batchId = $btn.data('batch-id');
+                var decision = String($btn.data('decision') || '');
+                var batch = _kernelProductionGrid.getBatch ? _kernelProductionGrid.getBatch(batchId) : null;
+                var bn = batch ? macBatchNo.format(batch.batch_number || '') : '';
+                if (typeof Swal === 'undefined' || !batchId) return;
+                var reason = null;
+                if (decision === 'retest') {
+                    var r1 = await Swal.fire({ icon: 'question', title: 'Send ' + bn + ' for a retest?',
+                        text: 'The failed test goes back to Waiting and the day count starts again from today. Enter the retest result on the End sample when it comes back.',
+                        showCancelButton: true, confirmButtonText: 'Send for retest' });
+                    if (!r1.isConfirmed) return;
+                } else if (decision === 'reprocess') {
+                    var r2 = await Swal.fire({ icon: 'question', title: 'Reprocess ' + bn + '?',
+                        text: 'The batch goes back into production with the same batch number. When it is packed again it needs a new End sample and lab test. Earlier results are kept.',
+                        showCancelButton: true, confirmButtonText: 'Reprocess' });
+                    if (!r2.isConfirmed) return;
+                } else if (decision === 'reject') {
+                    var r3 = await Swal.fire({ icon: 'warning', title: 'Reject ' + bn + '?',
+                        text: 'The batch can then never be released to stock. Say why:',
+                        input: 'text', inputPlaceholder: 'Reason', showCancelButton: true, confirmButtonText: 'Reject batch', confirmButtonColor: '#dc3545',
+                        inputValidator: function (v) { return (v && v.trim()) ? null : 'Give a reason.'; } });
+                    if (!r3.isConfirmed) return;
+                    reason = String(r3.value || '').trim();
+                } else {
+                    return;
+                }
+                $btn.prop('disabled', true);
+                try {
+                    var res = await _dataFunctions.recordKernelLabDecision(batchId, decision, reason);
+                    if (!res || res.success === false) throw new Error((res && res.error) || 'Could not save.');
+                    if (_common.showSuccessToast) _common.showSuccessToast(decision === 'retest' ? 'Sent for retest.' : decision === 'reprocess' ? 'Back in production for reprocessing.' : 'Batch rejected.');
+                    _kernelProductionGrid.loadBatches(true);
+                } catch (err) {
+                    Swal.fire('Not saved', (err && err.message) || 'Could not save.', 'error');
+                    $btn.prop('disabled', false);
+                }
+            });
             $(document).on('click', '.js-release-to-stock-disabled', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -390,10 +505,17 @@ var _kernelProductionGrid = function () {
                     ? _kernelProductionGrid.getBatch(batchId) : null;
                 var releaseReadyColumn = !!(batch && batch.production_finished_at && batch.has_qa);
                 var jobOk = isJobcardApproved(batch);
-                var text = (releaseReadyColumn && !jobOk)
-                    ? 'This batch is release-ready, but the Job Card must be approved before you can release to stock.'
-                    : 'Complete Production, then complete End sample for this batch. Release to stock will become available when the batch is release-ready or completed.';
-                Swal.fire({ icon: 'info', title: 'Release to stock', text: text });
+                var labMsg = batch && batch._lab && batch._lab.state !== 'passed' && batch._lab.state !== 'reprocessing'
+                    ? (batch._lab.state === 'at_lab'
+                        ? 'This batch is still at the lab. Enter the lab results as Passed on the End sample before releasing it to stock.'
+                        : batch._lab.state === 'rejected'
+                            ? 'This batch was rejected after its lab tests and cannot be released to stock.'
+                            : 'This batch failed a lab test. Send it for a retest or reprocess it first.')
+                    : null;
+                var text = labMsg ? labMsg : (releaseReadyColumn && !jobOk)
+                    ? 'This batch is release-ready, but the Job Card must be approved before you can count it into stock.'
+                    : 'Complete Production, then complete End sample for this batch. Transfer to stock will become available when the batch is release-ready or completed.';
+                Swal.fire({ icon: 'info', title: 'Transfer to stock', text: text });
             });
             $(document).on('click', '.js-batch-history', function (e) {
                 e.preventDefault();
@@ -438,6 +560,10 @@ var _kernelProductionGrid = function () {
             // View toggle
             $('#kpViewKanban').on('click', function () { _kernelProductionGrid.toggleView('kanban'); });
             $('#kpViewTable').on('click', function () { _kernelProductionGrid.toggleView('table'); });
+            // Shift entry uses the production-stages permission, checked here at render time (static data-action-perm
+            // is swept once only and the button lives in module HTML loaded per visit).
+            var canShift = typeof hasAction !== 'function' || hasAction('kernel.production_stages.edit');
+            $('#kpViewShift').toggle(canShift).on('click', function () { _kernelProductionGrid.toggleView('shift'); });
             // Approved jobcards filter (release ready + job card approved only)
             $('#kpApprovedJobcardsFilter').on('change', function () {
                 const scope = _kernelProductionGrid;
@@ -466,17 +592,18 @@ var _kernelProductionGrid = function () {
         toggleView: (view) => {
             const scope = _kernelProductionGrid;
             scope.currentView = view;
+            $('#kpViewKanban').toggleClass('active', view === 'kanban');
+            $('#kpViewTable').toggleClass('active', view === 'table');
+            $('#kpViewShift').toggleClass('active', view === 'shift');
+            $('#kpKanbanBoard').toggle(view === 'kanban');
+            $('#kpTableCard').toggle(view === 'table');
+            $('#kpShiftEntry').toggle(view === 'shift');
             if (view === 'kanban') {
-                $('#kpKanbanBoard').show();
-                $('#kpTableCard').hide();
-                $('#kpViewKanban').addClass('active');
-                $('#kpViewTable').removeClass('active');
                 scope.renderKanban();
+            } else if (view === 'shift') {
+                // Shift entry: one card per batch in production (kernel_production_shift_entry.js).
+                if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show) _kpShiftEntry.show();
             } else {
-                $('#kpKanbanBoard').hide();
-                $('#kpTableCard').show();
-                $('#kpViewTable').addClass('active');
-                $('#kpViewKanban').removeClass('active');
                 scope.renderBatches();
             }
             scope.renderProductionCalendar();
@@ -497,7 +624,7 @@ var _kernelProductionGrid = function () {
                     var displayStatus = getBatchDisplayStatus(batch);
                     var isJobCardApproved = isJobcardApproved(batch);
                     var isReleaseReadyState = batch.status === 'qa' || batch.status === 'complete' || (batch.production_finished_at && batch.has_qa);
-                    var canReleaseToStock = isReleaseReadyState && isJobCardApproved;
+                    var canReleaseToStock = isReleaseReadyState && isJobCardApproved && labPassed(batch);
                     var primaryBtn = buildPrimaryProductionAction(batch, displayStatus, canReleaseToStock, isJobCardApproved);
                     var moreItems = [
                         '<li><a class="dropdown-item js-production-batch" href="#" data-batch-id="' + batch.id + '">Production stages</a></li>',
@@ -507,22 +634,23 @@ var _kernelProductionGrid = function () {
                         '<li><a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + batch.id + '">Edit batch details</a></li>'
                     ];
                     if (displayStatus.filterValue === 'release_ready' && canReleaseToStock) {
-                        moreItems.unshift('<li><a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Release to stock</a></li>');
+                        moreItems.unshift('<li><a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Transfer to stock</a></li>');
                     }
                     var moreMenu = '<div class="dropdown d-inline-block">' +
                         '<button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">More</button>' +
                         '<ul class="dropdown-menu dropdown-menu-end">' + moreItems.join('') + '</ul></div>';
                     return '<div class="kanban-card" data-batch-id="' + batch.id + '">' +
-                        '<div class="kanban-card-title">' + KanbanHelper._esc(batch.batch_number || 'N/A') + '</div>' +
+                        '<div class="kanban-card-title">' + KanbanHelper._esc(macBatchNo.format(batch.batch_number || 'N/A')) + '</div>' +
                         (typeof BatchStatus !== 'undefined'
                             ? '<div class="kanban-card-status-row">' + BatchStatus.statusBadgeHtml(displayStatus) + '</div>'
                             : '') +
+                        labNoteHtml(batch) +
                         (scope.unfinishedSheetsByKernel[batch.id]
                             ? '<div class="kanban-card-status-row">' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) + '</div>'
                             : '') +
                         '<div class="kanban-card-meta">' +
                             '<span class="kanban-card-meta-item" title="Supplier"><i class="fas fa-user"></i> ' + KanbanHelper._esc(batch.grower_name || 'N/A') + '</span>' +
-                            '<span class="kanban-card-meta-item" title="Wet NIS (kg)"><i class="fas fa-weight-hanging"></i> ' + KanbanHelper._esc(_common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0))) + ' kg</span>' +
+                            '<span class="kanban-card-meta-item" title="Weighed total (kg)"><i class="fas fa-weight-hanging"></i> ' + KanbanHelper._esc(_common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0))) + ' kg</span>' +
                             (receivedDate ? '<span class="kanban-card-meta-item" title="Received date"><i class="fas fa-calendar"></i> ' + KanbanHelper._esc(receivedDate) + '</span>' : '') +
                             (bbDisplay ? '<span class="kanban-card-meta-item" title="Best Before Date (from Job Card)"><i class="fas fa-calendar-check"></i> Best Before Date ' + KanbanHelper._esc(bbDisplay) + '</span>' : '') +
                         '</div>' +
@@ -535,6 +663,16 @@ var _kernelProductionGrid = function () {
             // Drag-and-drop: forward transitions only
             var colOrder = ['awaiting_production', 'in_production', 'awaiting_test', 'release_ready'];
             KanbanHelper.enableDragDrop('kpKanbanBoard', function (batchId, fromKey, toKey) {
+                if (fromKey === 'awaiting_test' && toKey === 'release_ready') {
+                    var labBatch = scope.getBatch(batchId);
+                    if (labBatch && labBatch._lab && labBatch._lab.state !== 'passed') {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({ icon: 'info', title: 'Lab results', text: 'A batch moves to Ready for stock once its lab results are entered on the End sample as Passed.' });
+                        }
+                        scope.loadBatches(true);
+                        return;
+                    }
+                }
                 var fromIdx = colOrder.indexOf(fromKey);
                 var toIdx = colOrder.indexOf(toKey);
                 if (toIdx <= fromIdx) return; // block backward moves
@@ -544,7 +682,7 @@ var _kernelProductionGrid = function () {
                         Swal.fire({
                             icon: 'info',
                             title: 'Complete production first',
-                            text: 'Move the batch through Production and End sample to reach Release ready, then approve the job card and release to stock.'
+                            text: 'Move the batch through Production and End sample to reach Ready for stock, then approve the job card, then count the boxes and transfer it to stock.'
                         });
                     }
                     scope.loadBatches(true);
@@ -577,7 +715,7 @@ var _kernelProductionGrid = function () {
             scope.filteredBatches = scope.batches.filter((batch) => {
                 const displayStatus = getBatchDisplayStatus(batch);
                 const matchesSearch = !searchTerm ||
-                    (batch.batch_number && batch.batch_number.toLowerCase().indexOf(searchTerm) >= 0) ||
+                    (batch.batch_number && (batch.batch_number.toLowerCase().indexOf(searchTerm) >= 0 || macBatchNo.matches(batch.batch_number, searchTerm))) ||
                     (batch.grower_name && batch.grower_name.toLowerCase().indexOf(searchTerm) >= 0) ||
                     (batch.status && batch.status.toLowerCase().indexOf(searchTerm) >= 0) ||
                     (displayStatus.label && displayStatus.label.toLowerCase().indexOf(searchTerm) >= 0);
@@ -625,6 +763,28 @@ var _kernelProductionGrid = function () {
                     var displayKg = (b.actual_wet_nis_kg != null && b.actual_wet_nis_kg !== '') ? b.actual_wet_nis_kg : b.wet_nis_received_kg;
                     return Object.assign({}, b, { display_wet_nis_kg: displayKg, _hasMeaningfulProductionData: null, _productionCalendarEntries: [] });
                 });
+                // A silo open for the batch = In production, before the first run closes and writes the sheet.
+                if (typeof _dataFunctions.getSiloOverview === 'function') {
+                    try {
+                        var ov = await _dataFunctions.getSiloOverview();
+                        var cracking = {};
+                        ((ov && ov.silos) || []).forEach(function (s) {
+                            if (!s || !s.open_run) return;
+                            (s.contents || []).forEach(function (c) { if (c && c.kernel_id) cracking[c.kernel_id] = true; });
+                        });
+                        scope.batches.forEach(function (b) { b._hasOpenSiloRun = !!cracking[b.id]; });
+                    } catch (e) {
+                        console.warn('[Kernel Production] Silo overview unavailable; open silos not shown as In production', e);
+                    }
+                }
+                // Positive release: lab state per batch (null when the RPC is not on this database yet).
+                if (typeof _dataFunctions.getKernelPositiveRelease === 'function') {
+                    var pr = await _dataFunctions.getKernelPositiveRelease();
+                    _labCfg = pr;
+                    var byId = {};
+                    ((pr && pr.batches) || []).forEach(function (r) { byId[r.kernel_id] = r; });
+                    scope.batches.forEach(function (b) { b._lab = byId[b.id] || null; });
+                }
                 var batchesNeedingDetail = scope.batches.filter(function (b) {
                     return b.production_day_count > 0;
                 });
@@ -688,7 +848,7 @@ var _kernelProductionGrid = function () {
                 scope.selectedProductionCalendarDate = firstMatch;
             }
 
-            var firstCellDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - monthDate.getDay());
+            var firstCellDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - ((monthDate.getDay() + 6) % 7)); // Monday-first (MacView)
             var html = '';
             for (var i = 0; i < 42; i++) {
                 var cellDate = new Date(firstCellDate.getFullYear(), firstCellDate.getMonth(), firstCellDate.getDate() + i);
@@ -714,7 +874,7 @@ var _kernelProductionGrid = function () {
             var detailEl = document.getElementById('kpProductionCalendarDetail');
             if (!detailEl) return;
             if (!iso) {
-                detailEl.innerHTML = '<div class="kp-production-calendar-detail-title">No day selected</div><div class="kp-production-calendar-detail-empty">Select a blue day to view production activity.</div>';
+                detailEl.innerHTML = '<div class="kp-production-calendar-detail-title">No day selected</div><div class="kp-production-calendar-detail-empty">Select a day with a batch count to see its production activity.</div>';
                 return;
             }
             var entries = scope.productionCalendarEntriesByDate[iso] || [];
@@ -726,7 +886,7 @@ var _kernelProductionGrid = function () {
             entries.forEach(function (entry) {
                 html += '<div class="kp-production-calendar-entry">';
                 html += '<div class="kp-production-calendar-entry-head">';
-                html += '<div><div class="kp-production-calendar-entry-batch">' + escapeHtml(entry.batchNumber) + '</div><div class="kp-production-calendar-entry-grower">' + escapeHtml(entry.growerName) + '</div></div>';
+                html += '<div><div class="kp-production-calendar-entry-batch">' + escapeHtml(macBatchNo.format(entry.batchNumber)) + '</div><div class="kp-production-calendar-entry-grower">' + escapeHtml(entry.growerName) + '</div></div>';
                 html += '</div>';
                 html += '<div class="kp-production-calendar-stage-badges">';
                 (entry.stages || []).forEach(function (stage) {
@@ -744,7 +904,7 @@ var _kernelProductionGrid = function () {
             tbody.empty();
             if (scope.filteredBatches.length === 0) {
                 if (scope.batches.length === 0) {
-                    tbody.html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-info-circle me-2"></i>No production batches. Release batches from Grower Intake.</td></tr>');
+                    tbody.html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-info-circle me-2"></i>No production batches. Release batches from Receiving.</td></tr>');
                 } else {
                     tbody.html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-filter me-2"></i>No batches match your search.</td></tr>');
                 }
@@ -754,7 +914,7 @@ var _kernelProductionGrid = function () {
                 const displayStatus = getBatchDisplayStatus(batch);
                 const isReleaseReady = batch.status === 'qa' || batch.status === 'complete' || (batch.production_finished_at && batch.has_qa);
                 const isJobCardApproved = isJobcardApproved(batch);
-                const canReleaseToStock = isReleaseReady && isJobCardApproved;
+                const canReleaseToStock = isReleaseReady && isJobCardApproved && labPassed(batch);
                 const receivedDate = (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY)
                     ? (_common.formatDateDDMMYYYY(batch.received_date) || 'N/A')
                     : (batch.received_date ? (batch.received_date.toString().split ? batch.received_date.toString().split('T')[0] : batch.received_date) : 'N/A');
@@ -771,12 +931,14 @@ var _kernelProductionGrid = function () {
                     summaryItem
                 ];
                 if (canReleaseToStock) {
-                    menuItems.push('<a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Release to stock</a>');
+                    menuItems.push('<a class="dropdown-item js-release-to-stock" href="#" data-batch-id="' + batch.id + '">Transfer to stock</a>');
                 } else {
-                    menuItems.push('<span class="dropdown-item text-muted js-release-to-stock-disabled" role="button" tabindex="0">Release to stock</span>');
+                    menuItems.push('<span class="dropdown-item text-muted js-release-to-stock-disabled" role="button" tabindex="0">Transfer to stock</span>');
                 }
                 menuItems.push('<a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-pen me-1"></i>Edit batch details</a>');
-                menuItems.push('<a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-archive me-1"></i>Archive batch</a>');
+                if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
+                    menuItems.push('<a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-archive me-1"></i>Archive batch</a>');
+                }
                 // TEMPORARY: KP Data Admin sees only Production button. Remove when replacing with real auth.
                 const isKpDataAdmin = typeof ROLE_FEATURE !== 'undefined' && ROLE_FEATURE.isKpDataAdmin && ROLE_FEATURE.isKpDataAdmin();
                 let actionsCell;
@@ -790,7 +952,7 @@ var _kernelProductionGrid = function () {
                 }
                 var stagePos = displayStatus.filterValue === 'awaiting_production' ? 'first' : displayStatus.filterValue === 'release_ready' ? 'last' : 'mid';
                 const bbTitle = bbDisplay !== '—' ? 'Best Before Date' : 'Best Before Date (set when Job Card is completed)';
-                const row = '<tr class="js-batch-row" data-batch-id="' + batch.id + '"><td>' + (batch.batch_number || 'N/A') + (scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '') + '</td><td>' + (batch.grower_name || 'N/A') + '</td><td title="Received date">' + receivedDate + '</td><td title="' + (bbTitle.replace(/"/g, '&quot;')) + '">' + bbDisplay + '</td><td>' + _common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0)) + '</td><td>' + KanbanHelper.statusBadge(displayStatus.label, stagePos) + '</td>' + actionsCell + '</tr>';
+                const row = '<tr class="js-batch-row" data-batch-id="' + batch.id + '"><td>' + macBatchNo.format(batch.batch_number || 'N/A') + (scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '') + '</td><td>' + (batch.grower_name || 'N/A') + '</td><td title="Received date">' + receivedDate + '</td><td title="' + (bbTitle.replace(/"/g, '&quot;')) + '">' + bbDisplay + '</td><td>' + _common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0)) + '</td><td>' + KanbanHelper.statusBadge(displayStatus.label, stagePos) + labNoteHtml(batch) + '</td>' + actionsCell + '</tr>';
                 tbody.append(row);
             });
             MacTableActions.init(document.getElementById('batchesTable'));
@@ -872,7 +1034,7 @@ var _kernelProductionGrid = function () {
                 { key: 'grower_name', label: 'Supplier' },
                 { key: 'received_date', label: 'Received Date' },
                 { key: 'best_before_date', label: 'Best Before Date' },
-                { key: 'display_wet_nis_kg', label: 'Wet NIS (kg)' },
+                { key: 'display_wet_nis_kg', label: 'Weighed total (kg)' },
                 { key: 'status', label: 'Status' }
             ];
             if (typeof exportUtils !== 'undefined' && exportUtils.exportToCSV) {

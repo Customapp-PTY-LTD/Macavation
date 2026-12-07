@@ -1,23 +1,61 @@
-<!-- Silo Allocation — put received bags into silos, open a silo to start cracking, close it to
-     log the run. Three cards: Allocate bags (folds away), Silos, Cracking log. All content is rendered by
-     silo_allocation_grid.js. -->
+<!-- Stockholding, laid out exactly like MacView's Stockholding (30 Nov 2026): tiles, location cards,
+     Waiting to be placed, the Drying silos grid, then the store records table. Allocate bags (+ Add bags /
+     + New storage record) and the cracking tiles, target chart and log (Cracking log) open in dialogs.
+     Rendered by silo_allocation_grid.js; bags and storage areas come from ../grower-intake/js/grower_intake_bags.js. -->
 <div class="module-content" id="siloAllocationModule">
-    <div class="nss-crumb">Kernel pipeline &rsaquo; Silos &amp; storage</div>
-    <h1 class="h2 mb-2">Silos &amp; storage</h1>
-    <p class="text-muted small mb-0">Bags in the drying storage, the shelter, the fuels depot and on the silo floor are on <a href="#" class="js-nss-to-intake">Grower Intake &rsaquo; Storage areas</a>.</p>
     <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-        <h2 class="h4 mb-0">Silo allocation</h2>
-        <div class="d-flex gap-2 align-items-center">
-            <!-- Silo calendar: bags allocated and silos cracked each day (js/mac-activity-calendar.js) -->
-            <div id="siloActivityCalendarMount"></div>
-            <button type="button" class="btn btn-outline-secondary" id="siloRefreshBtn">
-                <i class="fas fa-sync-alt me-1"></i>Refresh
-            </button>
+        <h1 class="h2 mb-0">Stockholding</h1>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <button type="button" class="btn btn-outline-secondary" id="shCrackBtn">Cracking log</button>
+            <button type="button" class="btn btn-outline-secondary" id="siloCsvBtn">Download CSV</button>
+            <button type="button" class="btn btn-primary" id="siloAllocateBtn">+ New storage record</button>
         </div>
     </div>
 
     <div id="siloNotice"></div>
 
+    <div class="stockvis">
+        <div class="stchips" id="shTiles"></div>
+        <h2 id="giStorageHeading" class="visually-hidden">Silos, bins and stores</h2>
+        <div class="silos" id="shLocations"></div>
+        <div class="card expcard waitcard" id="shWaitCard"></div>
+        <div class="card drycard" id="drypanel">
+            <div class="dry-h"><div><h2>Drying silos <span class="muted">&middot; production starts here</span></h2><div class="muted dry-sub" id="shDrySub"></div></div></div>
+            <div class="dry-tot" id="shDryTot"></div>
+            <div class="dsilos" id="siloGrid"></div>
+        </div>
+        <p class="muted silo-legend">Click a batch to move it. Fill colour: green = at or above ideal &middot; red = below ideal or over capacity &middot; sand = no levels set yet.</p>
+    </div>
+
+    <div class="card sh-records">
+        <div class="sh-rec-bar">
+            <label for="shRecYear" class="visually-hidden">Year</label>
+            <select class="form-select" id="shRecYear"><option value="all">All years</option></select>
+            <label for="shRecSearch" class="visually-hidden">Search stockholding</label>
+            <input type="search" class="form-control" id="shRecSearch" placeholder="Search stockholding&hellip; (lot, grower, location)">
+            <div class="sh-rec-tot" id="shRecTot"></div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 sh-rec-table">
+                <thead><tr>
+                    <th>Record</th><th>Lot</th><th>Location</th><th class="text-end">kg</th>
+                    <th><button type="button" class="sh-sort" id="shRecSort">Date in <span id="shRecSortArrow">&#9662;</span></button></th>
+                    <th class="text-end">Moist. in %</th><th>Released</th><th class="text-end">Moist. out %</th><th class="text-end">Days</th><th>Status</th><th></th>
+                </tr></thead>
+                <tbody id="shRecBody"></tbody>
+            </table>
+        </div>
+        <!-- Recent bag moves (last 50), folded (grower_intake_bags.js) -->
+        <div class="gib-moves sh-moves" id="giStorageMoves" hidden></div>
+    </div>
+</div>
+
+<!-- Allocate bags (MacView "+ Add bags" / "+ New storage record"): our silo allocation flow -->
+<div class="modal fade sh-modal" id="shAllocModal" tabindex="-1" aria-labelledby="shAllocModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="shAllocModalLabel">Add bags to a silo</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
     <!-- Allocate bags folds away to one line (remembered on this device) so the silos get the screen. -->
     <div class="card mb-3 silo-alloc-card">
         <button type="button" class="card-header silo-alloc-toggle" id="siloAllocToggle"
@@ -30,42 +68,44 @@
         <div class="card-body d-none" id="siloAllocBody"></div>
     </div>
 
-    <div class="card mb-3 d-none" id="siloTallyCard">
-        <div class="card-header d-flex justify-content-between flex-wrap gap-2 align-items-center">
-            <h2 class="h5 mb-0" id="siloTallyTitle">Pre-sizer tally</h2>
-            <span class="small text-muted">Running total for the whole batch</span>
-        </div>
-        <div class="card-body" id="siloTallyBody"></div>
+    <!-- Pre-sizer tally folds to its batch total; open it to see each allocation. -->
+    <div class="card mb-3 d-none silo-alloc-card" id="siloTallyCard">
+        <button type="button" class="card-header silo-alloc-toggle" id="siloTallyToggle"
+                aria-expanded="false" aria-controls="siloTallyBody">
+            <i class="fas fa-chevron-right silo-alloc-chevron" aria-hidden="true"></i>
+            <span class="h5 mb-0" id="siloTallyTitle">Pre-sizer tally</span>
+            <span class="small text-muted silo-alloc-summary" id="siloTallySummary"></span>
+            <span class="silo-alloc-toggle-label" id="siloTallyToggleLabel">Show</span>
+        </button>
+        <div class="card-body d-none" id="siloTallyBody"></div>
     </div>
 
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between flex-wrap gap-2 align-items-center">
-            <h2 class="h5 mb-0">Silos</h2>
-            <div class="silo-legend small">
-                <span><i class="silo-swatch silo-swatch-high"></i>80&ndash;100% full</span>
-                <span><i class="silo-swatch silo-swatch-mid"></i>40&ndash;79%</span>
-                <span><i class="silo-swatch silo-swatch-low"></i>Under 40%</span>
-                <span><i class="silo-swatch silo-swatch-empty"></i>Empty</span>
             </div>
         </div>
-        <div class="card-body">
-            <!-- "Show a batch": highlights every silo a batch is in (rendered by silo_allocation_grid.js). -->
-            <div class="silo-batch-chips" id="siloBatchChips"></div>
-            <div id="siloBatchSpread"></div>
-            <div class="silo-grid" id="siloGrid"></div>
-        </div>
     </div>
+</div>
 
-    <div class="card mb-4">
-        <div class="card-header d-flex justify-content-between flex-wrap gap-2 align-items-center">
-            <h2 class="h5 mb-0">Cracking log</h2>
+<!-- Cracking log: cracking against the daily target, the daily chart, the log and the silo calendar -->
+<div class="modal fade sh-modal" id="shCrackModal" tabindex="-1" aria-labelledby="shCrackModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="shCrackModalLabel">Cracking log</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+    <div class="sh-crack">
+        <div class="d-flex justify-content-between flex-wrap gap-2 align-items-center mb-2">
             <span class="small text-muted" id="siloTodaySummary"></span>
+            <div class="d-flex gap-2 align-items-center">
+                <!-- Silo calendar: bags allocated and silos cracked each day (js/mac-activity-calendar.js) -->
+                <div id="siloActivityCalendarMount"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="siloRefreshBtn"><i class="fas fa-sync-alt me-1"></i>Refresh</button>
+            </div>
         </div>
-        <!-- Pick a day or a week; totals, the per-day bars and the table follow the pick. -->
+        <!-- Pick a day, week or month; target tiles, totals, the daily bars (target line from the company calendar) and the table follow the pick. -->
         <div class="silo-period-bar">
             <div class="btn-group" role="group" aria-label="Show by">
                 <button type="button" class="btn btn-outline-secondary silo-period-mode" data-mode="day">Day</button>
                 <button type="button" class="btn btn-outline-secondary silo-period-mode" data-mode="week">Week</button>
+                <button type="button" class="btn btn-outline-secondary silo-period-mode" data-mode="month">Month</button>
             </div>
             <div class="d-flex gap-1 align-items-center">
                 <button type="button" class="btn btn-outline-secondary" id="siloPeriodPrev" aria-label="Previous"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
@@ -79,6 +119,7 @@
         <div class="silo-period-totals" id="siloPeriodTotals"></div>
         <div class="silo-period-days d-none" id="siloPeriodDays"></div>
         <div class="card-body p-0">
+            <h3 class="h6 px-3 pt-2 mb-1">Cracking log</h3>
             <div class="table-responsive">
                 <table class="table align-middle mb-0" id="siloRunsTable">
                     <thead>
@@ -91,11 +132,15 @@
                             <th class="silo-col text-end">Left in silo (kg)</th>
                             <th class="silo-col text-end">Time</th>
                             <th class="silo-col text-end">kg / hour</th>
+                            <th class="silo-col text-end">Downtime</th>
                             <th class="silo-col"></th>
                         </tr>
                     </thead>
                     <tbody id="siloRunsBody"></tbody>
                 </table>
+            </div>
+        </div>
+    </div>
             </div>
         </div>
     </div>

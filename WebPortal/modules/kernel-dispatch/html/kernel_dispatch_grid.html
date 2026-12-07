@@ -1,118 +1,121 @@
-<!-- Kernel Dispatch: INV from W/House Finished (KERNEL R YES) → KERNEL CUSTOMERS → DEBTORS -->
-<div class="module-content">
+<!-- Sales (route kernel-dispatch-grid) laid out exactly like Mike's MacView "kernel-sales" view (Henry, 30 Nov 2026):
+     page head with "+ Sale", the period bar, then one "Kernel sales" card - four tiles, By product / By customer,
+     and the sales register grouped by week. Rendered by js/kernel_sales_view.js.
+     "+ Sale" opens our dispatch flow (#kdOrdersModal): new order, the five steps per order, returns. -->
+<div class="module-content" id="kdModule">
     <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-        <h1 class="h2">Kernel Dispatch</h1>
+        <h1 class="h2">Sales</h1>
         <div class="btn-toolbar align-items-center gap-2">
-            <a target="_blank" rel="noopener noreferrer" href="help/index.html#kernel-dispatch-grid" class="btn btn-sm btn-outline-secondary me-2 macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1"></i>Help</a>
-            <!-- Dispatch calendar: baskets created / dispatched each day (js/mac-activity-calendar.js) -->
-            <div id="kdActivityCalendarMount" class="me-2"></div>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="kernelDispatchRefreshBtn"><i class="fas fa-sync-alt me-1"></i>Refresh</button>
+            <button type="button" class="btn btn-primary" id="kdSaleBtn">+ Sale</button>
         </div>
     </div>
-    <!-- Search and Filters -->
-    <div class="card mb-3">
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-3 col-lg-4">
-                    <label for="kdFilterBatch" class="form-label">Search</label>
-                    <input type="text" class="form-control" id="kdFilterBatch" placeholder="Buyer, grower, batch (typing filters)" autocomplete="off">
-                </div>
-                <div class="col-md-3 col-lg-2">
-                    <label for="kdFilterSupplierDate" class="form-label">Supplier received</label>
-                    <input type="date" class="form-control" id="kdFilterSupplierDate" title="Kernel supplier received date (stock batch)">
-                </div>
-                <div class="col-md-2 d-flex align-items-end">
-                    <button type="button" class="btn btn-outline-secondary w-100" id="kdFilterClear" title="Clear search">
-                        <i class="fas fa-times me-1"></i>Clear
-                    </button>
-                </div>
-                <div class="col-12 col-md-4 col-lg-4 mt-2 mt-md-0 d-flex justify-content-md-end align-items-end">
-                    <div class="view-toggle">
-                        <button class="view-toggle-btn active" data-view="kanban" id="kdViewKanban">
-                            <i class="fas fa-columns me-1"></i>Board
-                        </button>
-                        <button class="view-toggle-btn" data-view="table" id="kdViewTable">
-                            <i class="fas fa-list me-1"></i>Table
-                        </button>
+
+    <!-- MacView period bar (js/mac-period-bar.js) -->
+    <div id="kdPeriodBar"></div>
+
+    <div class="card mac-crkcard" id="kdSalesCard">
+        <div class="mac-crk-h"><div><h2>Kernel sales</h2><div class="text-muted small" id="kdSalesSub">VAT excluded &middot; budgets from the monthly sales budget</div></div></div>
+        <div id="kdSalesTiles" class="mac-tiles"><div class="text-muted py-2"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>
+        <div class="mac-sl-grid">
+            <div class="mac-mini"><h3>By product</h3><table class="mac-sl-t"><tbody id="kdByProduct"></tbody></table></div>
+            <div class="mac-mini"><h3>By customer</h3><table class="mac-sl-t"><tbody id="kdByCustomer"></tbody></table></div>
+        </div>
+        <div class="mac-crk-sub"><h3>Sales register</h3><span class="text-muted">VAT excluded &middot; grouped by week (Mon&ndash;Sun)</span></div>
+        <div class="mac-tablewrap" style="max-height:560px">
+            <table class="table mac-crk-log mb-0" id="kdRegisterTable">
+                <thead><tr id="kdRegisterHead"></tr></thead>
+                <tbody id="kdRegisterBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- "+ Sale": our kernel dispatch flow. New order (Send to Dispatch), then each order's five steps
+     (Mike, 5 Nov 2026): order created, stock picked, pricing confirmed, truck loaded, invoice sent.
+     The step dots are buttons (green = done, amber = now). Returns and the dispatch calendar live here too. -->
+<div class="modal fade" id="kdOrdersModal" tabindex="-1" aria-labelledby="kdOrdersModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content mac-table-actions-card">
+            <div class="modal-header flex-wrap gap-2">
+                <h5 class="modal-title me-auto" id="kdOrdersModalTitle">Kernel orders</h5>
+                <a target="_blank" rel="noopener noreferrer" href="help/index.html#kernel-dispatch-grid" class="btn btn-sm btn-outline-secondary macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1"></i>Help</a>
+                <!-- Dispatch calendar: baskets created / dispatched each day (js/mac-activity-calendar.js) -->
+                <div id="kdActivityCalendarMount"></div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="kernelDispatchRefreshBtn"><i class="fas fa-sync-alt me-1"></i>Refresh</button>
+                <button type="button" class="btn btn-primary btn-sm" id="kdSendToDispatchBtn" data-action-perm="kernel.dispatch.create" title="Send to Dispatch"><i class="fas fa-plus me-1"></i>New order</button>
+                <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="kdStageChips" class="kd-chips mb-3" role="group" aria-label="Filter by step"></div>
+                <div class="row g-2 mb-3 align-items-end">
+                    <div class="col-md-5 col-lg-4">
+                        <label for="kdFilterBatch" class="form-label">Search</label>
+                        <input type="text" class="form-control" id="kdFilterBatch" placeholder="Buyer, grower, batch (typing filters)" autocomplete="off">
+                    </div>
+                    <div class="col-md-4 col-lg-3">
+                        <label for="kdFilterSupplierDate" class="form-label">Supplier received</label>
+                        <input type="date" class="form-control" id="kdFilterSupplierDate" title="Kernel supplier received date (stock batch)">
+                    </div>
+                    <div class="col-md-3 col-lg-2">
+                        <button type="button" class="btn btn-outline-secondary w-100" id="kdFilterClear" title="Clear search"><i class="fas fa-times me-1"></i>Clear</button>
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
-    <div id="kdFilterEmptyBanner" class="alert alert-info py-2 d-none mb-3" role="status"></div>
-    <div class="card border-success mb-3">
-        <div class="card-body">
-            <h5 class="card-title text-success"><i class="fas fa-box me-2"></i>Kernel outbound</h5>
-            <p class="card-text mb-2">Capture <strong>INV</strong> (inventory) from W/House Finished <strong>KERNEL R YES</strong> → <strong>KERNEL CUSTOMERS</strong> → <strong>DEBTORS</strong>.</p>
-        </div>
-    </div>
-    <!-- Stage filter (approval workflow) -->
-    <div id="kdStageChips" class="kd-chips mb-3" role="group" aria-label="Filter by stage"></div>
-    <!-- Kanban Board (default view) -->
-    <div id="kdKanbanBoard" class="kanban-board"></div>
+                <div id="kdFilterEmptyBanner" class="alert alert-info py-2 d-none mb-3" role="status"></div>
+                <div class="table-responsive">
+                    <table class="table align-middle table-hover mb-0" id="kernelDispatchTable">
+                        <thead>
+                            <tr>
+                                <th>Customer</th>
+                                <th>Collection</th>
+                                <th class="text-end">Kg</th>
+                                <th>Steps</th>
+                                <th>Waiting on</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kernelDispatchTableBody"></tbody>
+                    </table>
+                </div>
+                <p class="text-muted small mt-2">Steps: order created, stock picked, pricing confirmed, truck loaded, invoice sent. Green = done (click for the details), amber = the step it is on now (click to do it). Finished orders are under <strong>Done</strong>; orders from before the five steps are under <strong>Older orders</strong>.</p>
 
-    <!-- Table View (hidden by default) -->
-    <div id="kdTableCards" style="display:none">
-    <div class="card mb-4 mac-table-actions-card">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">Dispatch orders (baskets)</h5>
-        </div>
-        <p class="card-text text-muted small px-3 pt-2 mb-0">Orders sent from Stock (Kernel) appear here. Use <strong>View basket</strong> to see styles and quantities, <strong>Edit</strong> to change buyer, dates, or carton quantities (until dispatched), or <strong>Dispatch</strong> to complete the inspection and dispatch form.</p>
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table align-middle table-hover" id="kernelDispatchTable">
-                    <thead>
-                        <tr>
-                            <th>Customer</th>
-                            <th>Collection date</th>
-                            <th>Delivery date</th>
-                            <th>Created</th>
-                            <th class="text-end">Lines</th>
-                            <th class="text-end">Total</th>
-                            <th>Status</th>
-                            <th>Waiting on</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="kernelDispatchTableBody"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    <div class="card mb-4 mac-table-actions-card">
-        <div class="card-header bg-secondary text-white">
-            <h5 class="mb-0"><i class="fas fa-check-circle me-2"></i>Baskets marked as dispatched</h5>
-        </div>
-        <p class="card-text text-muted small px-3 pt-2 mb-0">Orders that have had the inspection and dispatch form completed.</p>
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table align-middle table-hover" id="kernelDispatchedTable">
-                    <thead>
-                        <tr>
-                            <th>Customer</th>
-                            <th>Collection date</th>
-                            <th>Delivery date</th>
-                            <th>Created</th>
-                            <th class="text-end">Lines</th>
-                            <th class="text-end">Total</th>
-                            <th>Status</th>
-                            <th>Waiting on</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="kernelDispatchedTableBody"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    <p class="text-muted small mb-4">Orders made before this change show "—" for collection date. The edit screen can set or change it.</p>
-    </div><!-- /kdTableCards -->
+                <!-- Returns (Mike, 16 Nov 2026): stock a customer sent back after the truck was loaded.
+                     Held aside until Pete or Mike decides; Joslyn records the credit note or refund. -->
+                <div id="kdReturnsCard" class="mt-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                        <h6 class="mb-0"><i class="fas fa-rotate-left me-2"></i>Returns</h6>
+                        <span id="kdReturnsSummary" class="small text-muted"></span>
+                    </div>
+                    <p class="text-muted small mb-2">Stock a customer sent back. To record one, open <strong>Actions</strong> on an order whose truck has been loaded and choose <strong>Record a return</strong>. The sale comes off the sales figures straight away. The cartons are held aside until Pete or Mike decides: back into stock, or write them off. Joslyn then records the credit note or refund.</p>
+                    <div class="table-responsive">
+                        <table class="table align-middle table-hover" id="kdReturnsTable">
+                            <thead>
+                                <tr>
+                                    <th>Customer</th>
+                                    <th>Came back</th>
+                                    <th>Why</th>
+                                    <th class="text-end">Cartons</th>
+                                    <th class="text-end kd-ret-value-col">Value</th>
+                                    <th>Stock</th>
+                                    <th>Credit note / refund</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="kdReturnsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
 
-    <!-- How the approval steps work -->
-    <div class="kd-steps mb-4">
-        <div class="kd-step kd-step-1"><div class="kd-step-title">1 &middot; Pete saves the order</div><div class="kd-step-text">Opens a "Pick a dispatch" task for the Production Manager.</div></div>
-        <div class="kd-step kd-step-2"><div class="kd-step-title">2 &middot; Thando confirms picking</div><div class="kd-step-text">Her task closes; an "Approve a dispatch" task opens for Sales Exec.</div></div>
-        <div class="kd-step kd-step-3"><div class="kd-step-title">3 &middot; Pete approves</div><div class="kd-step-text">The sale is recorded and the task closes. Send back reopens step 2.</div></div>
+                <!-- How the five steps work -->
+                <h6 class="text-muted mt-3 mb-2">How the five steps work</h6>
+                <div class="kd-steps kd-steps-5">
+                    <div class="kd-step kd-step-1"><div class="kd-step-title">1 &middot; Dispatch created</div><div class="kd-step-text">Pete or Mike uses New order (Send to Dispatch). A "Pick a dispatch" task opens for the Production Manager.</div></div>
+                    <div class="kd-step kd-step-2"><div class="kd-step-title">2 &middot; Stock picked</div><div class="kd-step-text">Thando confirms what she picked, with substitutes if a line is short. Changes are sent to Joslyn, Mike and Pete.</div></div>
+                    <div class="kd-step kd-step-3"><div class="kd-step-title">3 &middot; Pricing confirmed</div><div class="kd-step-text">Prices fill in from the customer&rsquo;s price list. Pete can change any price, then confirms. The sale is recorded.</div></div>
+                    <div class="kd-step kd-step-4"><div class="kd-step-title">4 &middot; Truck loaded</div><div class="kd-step-text">When the truck arrives: truck details and checks. Only after pricing is confirmed.</div></div>
+                    <div class="kd-step kd-step-5"><div class="kd-step-title">5 &middot; Invoice sent</div><div class="kd-step-text">Joslyn gets a task to send the invoice and documents, and ticks it off.</div></div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -123,4 +126,7 @@
 <!-- Edit dispatch order (buyer, dates, cartons) before dispatched -->
 <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="kernelDispatchEditModal" role="dialog" route-name="kernel-dispatch-edit-modal" tabindex="-1" aria-labelledby="kernelDispatchEditModalLabel" aria-hidden="true"></div>
 <!-- Pick confirmation / price and approve (approval workflow) -->
+<!-- Send to Dispatch (moved here from Stock on Hand, 6 Nov 2026) -->
+<div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="sendToDispatchModal" role="dialog" route-name="send-to-dispatch-modal" tabindex="-1" aria-labelledby="sendToDispatchModalLabel" aria-hidden="true"></div>
+
 <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="kernelDispatchApproveModal" role="dialog" route-name="kernel-dispatch-approve-modal" tabindex="-1" aria-labelledby="kernelDispatchApproveModalLabel" aria-hidden="true"></div>

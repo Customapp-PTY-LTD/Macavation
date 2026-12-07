@@ -19,7 +19,8 @@ var _kernelDashboard = (function () {
     // Stock series names that differ from the style code in the price list.
     var STYLE_CODE_OF = { 'Butter High Oil': 'BHO', 'Butter Low Oil': 'BLO' };
 
-    function canSeePrices() { return typeof window.hasAction === 'function' && !!window.hasAction('kernel_prices.view'); }
+    // kernel_prices.view (the button) AND the role's "See costs and prices" switch (the server enforces the switch).
+    function canSeePrices() { return typeof window.hasAction === 'function' && !!window.hasAction('kernel_prices.view') && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee()); }
 
     function rand2(v) { return 'R ' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
@@ -415,9 +416,11 @@ var _kernelDashboard = (function () {
             bindJumps();
             load(getPeriod());
             loadStock();
+            if (window._productionLog) window._productionLog.init();
         },
         destroy: function () {
             loadSeq++;
+            if (window._productionLog) window._productionLog.destroy();
             if (D) D.destroyAll();
             last = { proc: null, sales: null, stock: null, prices: null, dispatch: null };
         }

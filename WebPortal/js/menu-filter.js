@@ -87,14 +87,15 @@ var _menuFilter = function () {
          * Show a specific menu item by route (feature key). Removes d-none so item is visible.
          */
         showMenu: function (route) {
-            var navItem = document.querySelector('#sidebarMenu .nav-item[data-route="' + route + '"]');
-            if (!navItem) {
+            // A page can appear in more than one group (e.g. the Sales shortcuts), so show every copy.
+            var navItems = Array.from(document.querySelectorAll('#sidebarMenu .nav-item[data-route="' + route + '"]'));
+            if (!navItems.length) {
                 var link = document.querySelector('#sidebarMenu a[route="' + route + '"]');
-                if (link) navItem = link.closest('.nav-item');
+                if (link && link.closest('.nav-item')) navItems = [link.closest('.nav-item')];
             }
-            if (navItem) {
+            navItems.forEach(function (navItem) {
                 navItem.classList.remove('d-none');
-            }
+            });
         },
 
         /**
@@ -122,14 +123,27 @@ var _menuFilter = function () {
          * When a side nav feature is hidden, hide the corresponding top-level element if no children remain visible.
          */
         updateParentMenus: function () {
+            // MacView menu (27 Nov 2026): a group heading shows only while at least one item between it
+            // and the next heading is visible, so nobody sees an empty "Finance" heading.
+            var heads = document.querySelectorAll('#sidebarMenu .mac-navgrp-head');
+            Array.prototype.forEach.call(heads, function (head) {
+                var any = false;
+                for (var el = head.nextElementSibling; el && !el.classList.contains('mac-navgrp-head'); el = el.nextElementSibling) {
+                    if (el.classList.contains('nav-item') && !el.classList.contains('d-none')) { any = true; break; }
+                }
+                head.classList.toggle('d-none', !any);
+            });
+
+            // Older dropdown groups (none left in index.html; kept harmless for cached pages).
             var collapseIds = [
                 'homeCollapse',
                 'kernelCollapse',
                 'oilCollapse',
                 'supportCollapse',
                 'crmCollapse',
-                'qualityCollapse',
-                'businessCollapse',
+                'reportsCollapse',
+                'forecastingCollapse',
+                'budgetsCollapse',
                 'userManagementCollapse'
             ];
 

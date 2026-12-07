@@ -25,6 +25,7 @@ var _modal_grower_link_sample_to_batch = (function () {
     var _ziplockSaved = false;
     var _fiveKgSaved  = false;
     var _autosaveTimerId = null;
+    var _savedUnsoundG = null;  // crack-out unsound as saved; used only while no breakdown weight is entered
 
     function getActiveSampleTab() {
         var pane5kg = document.getElementById('pane-5kg-sample');
@@ -80,7 +81,7 @@ var _modal_grower_link_sample_to_batch = (function () {
 
     function fmtPct(part, whole) {
         if (!(whole > 0) || part == null) return '';
-        return (part / whole * 100).toFixed(1) + '%';
+        return (part / whole * 100).toFixed(2) + '%';
     }
 
     function showWarning(id, text) {
@@ -129,10 +130,30 @@ var _modal_grower_link_sample_to_batch = (function () {
         updateSpecColours();
     }
 
+    // Final SK/USK after the float test (sinkers move to unsound): WebPortal/js/five-kg-sample.js.
+    function calcResults() {
+        var unsound = {};
+        UNSOUND_IDS.forEach(function (id, i) { unsound[FiveKgSample.UNSOUND_KEYS[i]] = getFloat(id); });
+        return FiveKgSample.calc({
+            sound_kernel_g: getFloat('sampleSoundKernelG'),
+            unsound_kernel_g: _savedUnsoundG,
+            shell_g: getFloat('sampleShellG'),
+            floating_g: getFloat('sampleFloatingKernelG'),
+            sinking_g: getFloat('sampleSinkingKernelG'),
+            unsound: unsound
+        });
+    }
+
     function updateTotals() {
+        var res = calcResults();
+        // Crack-out Unsound Kernel is the breakdown total (kept as typed on an older sample with no breakdown).
+        var crackUnsoundEl = document.getElementById('sampleUnsoundKernelG');
+        if (crackUnsoundEl) crackUnsoundEl.value = res.unsound_kernel_g != null ? Math.round(res.unsound_kernel_g * 100) / 100 : '';
+
         var crackTotal = sumInputs(CRACK_OUT_IDS);
         var floatTotal = sumInputs(FLOAT_IDS);
-        var unsoundTotal = sumInputs(UNSOUND_IDS);
+        var sinkersG = res.sinking_dry_g;
+        var unsoundTotal = sumInputs(UNSOUND_IDS) + (sinkersG || 0);
         var crackEl = document.getElementById('sampleCrackOutTotalG');
         var floatEl = document.getElementById('sampleFloatTotalG');
         var unsoundEl = document.getElementById('sampleUnsoundTotalG');
@@ -146,41 +167,56 @@ var _modal_grower_link_sample_to_batch = (function () {
         CRACK_OUT_IDS.forEach(function (id) {
             setText(id.replace(/G$/, '') + 'Pct', fmtPct(getFloat(id), crackTotal));
         });
-        setText('sampleCrackOutTotalPct', crackTotal > 0 ? '100.0%' : '');
+        setText('sampleCrackOutTotalPct', crackTotal > 0 ? '100.00%' : '');
 
-        // 5 kg warning: crack-out total vs 5,000 g +/- margin (never blocks save)
+        // 5 kg note: crack-out total vs 5,000 g +/- margin. Being off 5 kg is normal (QA, 6 Nov 2026), so this
+        // is a reminder to check the weights, never a block.
         var fiveKgMsg = '';
         if (crackTotal > 0 && Math.abs(crackTotal - FIVE_KG_TARGET_G) > FIVE_KG_MARGIN_G) {
             var diffG = Math.round(Math.abs(crackTotal - FIVE_KG_TARGET_G) * 100) / 100;
-            fiveKgMsg = 'Total crack-out is ' + fmtInt(crackTotal) + ' g, which is ' + fmtInt(diffG) + ' g '
+            fiveKgMsg = 'Crack-out total is ' + fmtInt(crackTotal) + ' g, ' + fmtInt(diffG) + ' g '
                 + (crackTotal > FIVE_KG_TARGET_G ? 'above' : 'below')
-                + ' the 5 kg (5,000 g) sample. You can still save, but check the sample.';
+                + ' 5 kg. That is fine if it is what was cracked out; just check the weights are right.';
         }
         showWarning('sampleFiveKgWarning', fiveKgMsg);
 
-        // Float test: % of wet and auto dry weight (dry = wet / total wet x Pre-Float weight)
-        var haveDry = floatTotal > 0 && soundG != null;
-        [['sampleFloatingKernelG', 'sampleFloatingPct', 'sampleFloatingDry'],
-         ['sampleSinkingKernelG', 'sampleSinkingPct', 'sampleSinkingDry']].forEach(function (r) {
-            var w = getFloat(r[0]);
-            setText(r[1], fmtPct(w, floatTotal));
-            setText(r[2], haveDry && w != null ? fmtG(w / floatTotal * soundG) : '');
-        });
-        setText('sampleFloatTotalPct', floatTotal > 0 ? '100.0%' : '');
+        // Float test: % of wet and dry weight (dry = wet / total wet x Pre-Float weight), once both weights are in
+        var haveDry = res.floating_dry_g != null;
+        setText('sampleFloatingPct', fmtPct(getFloat('sampleFloatingKernelG'), floatTotal));
+        setText('sampleSinkingPct', fmtPct(getFloat('sampleSinkingKernelG'), floatTotal));
+        setText('sampleFloatingDry', haveDry ? fmtG(res.floating_dry_g) : '');
+        setText('sampleSinkingDry', haveDry ? fmtG(res.sinking_dry_g) : '');
+        setText('sampleFloatTotalPct', floatTotal > 0 ? '100.00%' : '');
         setText('sampleFloatDryTotal', haveDry ? fmtG(soundG) : '');
+        showWarning('sampleFloatWarning', res.wet_below_prefloat
+            ? 'Total wet (' + fmtG(floatTotal) + ' g) is less than the Sound Kernel pre-float (' + fmtG(soundG) + ' g). '
+              + 'Wet kernel always weighs more, so please check these weights.'
+            : '');
+        setText('sampleWaterG', res.water_g != null ? fmtG(res.water_g) : '');
+        setText('sampleWaterPct', res.water_g != null ? fmtPct(res.water_g, soundG) : '');
 
-        // Unsound breakdown: % of whole crack-out
+        // Unsound breakdown: % of whole crack-out; the sinkers are the last row
         UNSOUND_IDS.forEach(function (id) {
             setText(id + 'Pct', fmtPct(getFloat(id), crackTotal));
             setText(id + 'OfUnsoundPct', fmtPct(getFloat(id), unsoundTotal));
         });
-        setText('sampleUnsoundTotalOfUnsoundPct', unsoundTotal > 0 ? '100%' : '—');
+        setText('sampleSinkersG', sinkersG != null ? fmtG(sinkersG) : '');
+        setText('sampleSinkersPct', fmtPct(sinkersG, crackTotal));
+        setText('sampleSinkersOfUnsoundPct', fmtPct(sinkersG, unsoundTotal));
+        setText('sampleUnsoundTotalOfUnsoundPct', unsoundTotal > 0 ? '100.00%' : '—');
         setText('sampleUnsoundTotalPct', unsoundTotal > 0 ? fmtPct(unsoundTotal, crackTotal) : '');
-        var crackUnsound = getFloat('sampleUnsoundKernelG') || 0;
-        var mismatch = unsoundTotal > 0 && Math.abs(unsoundTotal - crackUnsound) > 0.005;
-        showWarning('sampleBreakdownWarning', mismatch
-            ? 'Breakdown total (' + fmtG(unsoundTotal) + " g) doesn't match Unsound Kernel in the crack-out (" + fmtG(crackUnsound) + ' g).'
-            : '');
+
+        // Final Sample Results: Sound/Unsound need the float test; Shell and Total are known straight away
+        var haveFinal = res.final_sound_kernel_g != null;
+        var haveTotal = res.final_total_g > 0;
+        setText('sampleFinalSoundKernelG', haveFinal ? fmtG(res.final_sound_kernel_g) : '');
+        setText('sampleFinalSoundKernelPct', haveFinal ? fmtPct(res.final_sound_kernel_g, res.final_total_g) : '');
+        setText('sampleFinalUnsoundKernelG', haveFinal ? fmtG(res.final_unsound_kernel_g) : '');
+        setText('sampleFinalUnsoundKernelPct', haveFinal ? fmtPct(res.final_unsound_kernel_g, res.final_total_g) : '');
+        setText('sampleFinalShellG', res.final_shell_g != null ? fmtG(res.final_shell_g) : '');
+        setText('sampleFinalShellPct', haveTotal ? fmtPct(res.final_shell_g, res.final_total_g) : '');
+        setText('sampleFinalTotalG', haveTotal ? fmtG(res.final_total_g) : '');
+        setText('sampleFinalTotalPct', haveTotal ? '100.00%' : '');
 
         updateSpecColours();
     }
@@ -222,8 +258,7 @@ var _modal_grower_link_sample_to_batch = (function () {
             if (fk.crack_out) {
                 el = document.getElementById('sampleSoundKernelG');
                 if (el) el.value = fk.crack_out.sound_kernel_g != null ? fk.crack_out.sound_kernel_g : '';
-                el = document.getElementById('sampleUnsoundKernelG');
-                if (el) el.value = fk.crack_out.unsound_kernel_g != null ? fk.crack_out.unsound_kernel_g : '';
+                _savedUnsoundG = fk.crack_out.unsound_kernel_g != null ? Number(fk.crack_out.unsound_kernel_g) : null;
                 el = document.getElementById('sampleShellG');
                 if (el) el.value = fk.crack_out.shell_g != null ? fk.crack_out.shell_g : '';
             }
@@ -280,6 +315,7 @@ var _modal_grower_link_sample_to_batch = (function () {
             var el = document.getElementById(id);
             if (el && state[id] !== undefined) el.value = state[id] != null ? String(state[id]) : '';
         });
+        if (state.sampleUnsoundKernelG) _savedUnsoundG = getFloat('sampleUnsoundKernelG');
         updateTotals();
     }
 
@@ -311,6 +347,7 @@ var _modal_grower_link_sample_to_batch = (function () {
     }
 
     function clearForm() {
+        _savedUnsoundG = null;
         ALL_CHECKBOX_IDS.forEach(function (id) {
             var el = document.getElementById(id);
             if (el) el.checked = false;
@@ -461,7 +498,7 @@ var _modal_grower_link_sample_to_batch = (function () {
 
                 sampleData.sample_type                = '5kg';
                 sampleData.crack_out_sound_kernel_g   = getFloat('sampleSoundKernelG');
-                sampleData.crack_out_unsound_kernel_g = getFloat('sampleUnsoundKernelG');
+                sampleData.crack_out_unsound_kernel_g = calcResults().unsound_kernel_g;
                 sampleData.crack_out_shell_g          = getFloat('sampleShellG');
                 sampleData.float_floating_g           = getFloat('sampleFloatingKernelG');
                 sampleData.float_sinking_g            = getFloat('sampleSinkingKernelG');
@@ -489,13 +526,27 @@ var _modal_grower_link_sample_to_batch = (function () {
                 clearDraft(_batchId);
 
                 if (_ziplockSaved && _fiveKgSaved) {
-                    if (typeof Swal !== 'undefined') Swal.fire({
-                        icon: 'success',
-                        title: 'Both samples complete',
-                        text: 'Ziplock and 5kg samples are saved. Use "Release to production" in the batch actions to move this batch forward.',
-                        timer: 3500,
-                        showConfirmButton: false
-                    });
+                    // kernel_auto_release (20261103140000) has already moved an in-spec batch on, or noted why not.
+                    var after = null;
+                    try {
+                        var kd = await dataFunctions.getKernelBatchDetail(_kernelId, null, true);
+                        after = kd && (kd.data !== undefined ? kd.data : kd);
+                    } catch (e) {
+                        console.warn('Could not re-read the batch after saving samples:', e);
+                    }
+                    var afterIntake = after && after.intake_data;
+                    if (typeof afterIntake === 'string') { try { afterIntake = JSON.parse(afterIntake); } catch (e) { afterIntake = null; } }
+                    var hold = afterIntake && afterIntake.release_hold && Array.isArray(afterIntake.release_hold.reasons) ? afterIntake.release_hold.reasons : [];
+                    var released = after && String(after.status || '').toLowerCase() === 'production';
+                    if (typeof Swal !== 'undefined') {
+                        if (released) {
+                            Swal.fire({ icon: 'success', title: 'Ready to crack', text: 'Both samples are in spec, so the batch has moved straight to Ready to crack. Its bags can now go into a silo.', timer: 3500, showConfirmButton: false });
+                        } else if (hold.length) {
+                            Swal.fire({ icon: 'warning', title: 'Needs a decision', text: 'Both samples are saved, but: ' + hold.join('; ') + '. The batch waits under Needs a decision until someone presses Release to production.' });
+                        } else {
+                            Swal.fire({ icon: 'success', title: 'Both samples complete', text: 'Ziplock and 5kg samples are saved. Once the receiving checklist is done the batch moves to Ready to crack.', timer: 3500, showConfirmButton: false });
+                        }
+                    }
                 } else {
                     var remaining = activeTab === 'ziplock' ? '5kg sample still needed.' : 'Ziplock sample still needed.';
                     if (typeof Swal !== 'undefined') Swal.fire({

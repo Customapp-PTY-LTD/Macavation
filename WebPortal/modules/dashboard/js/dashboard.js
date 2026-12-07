@@ -222,6 +222,12 @@ var _dashboard = function () {
                 if ($crackWeek.length) $crackWeek.text(fmt(stats.kg_cracked_week));
                 if ($packToday.length) $packToday.text(fmt(stats.kg_packed_today));
                 if ($packWeek.length) $packWeek.text(fmt(stats.kg_packed_week));
+                // Cracking downtime next to kg cracked (migration 20261127190000).
+                const dt = dataFunctions.getCrackingDowntimeSummary ? await dataFunctions.getCrackingDowntimeSummary() : null;
+                [['#statCrackDowntimeToday', 'today_minutes'], ['#statCrackDowntimeWeek', 'week_minutes']].forEach(function (x) {
+                    const m = dt ? Number(dt[x[1]]) || 0 : 0;
+                    $(x[0]).text(m > 0 ? fmt(m) + ' min downtime' : '').toggleClass('d-none', m <= 0);
+                });
             } catch (error) {
                 console.error('Error loading kernel stats:', error);
                 if ($batches.length) $batches.text('—');
@@ -303,8 +309,8 @@ var _dashboard = function () {
                         trend: null,
                         trendPeriod: 'vs. last month',
                         icon: 'bi-check-circle',
-                        color: qualityRate >= qualityTarget ? 'success' : qualityRate >= (qualityTarget * 0.84) ? 'warning' : 'danger',
-                        actionUrl: 'quality-assurance-grid'
+                        // No link: Quality Assurance was taken out of the portal (6 Nov 2026).
+                        color: qualityRate >= qualityTarget ? 'success' : qualityRate >= (qualityTarget * 0.84) ? 'warning' : 'danger'
                     },
                     {
                         title: 'Total Production',
@@ -371,13 +377,6 @@ var _dashboard = function () {
             color: 'info'
         },
         {
-            icon: 'bi-clipboard-data',
-            label: 'Quality Test',
-            route: 'quality-assurance-grid',
-            action: 'add',
-            color: 'warning'
-        },
-        {
             icon: 'bi-arrow-left-right',
             label: 'Stock Movement',
             route: 'stock-management-grid',
@@ -387,8 +386,9 @@ var _dashboard = function () {
         {
             icon: 'bi-file-earmark-text',
             label: 'Upload Document',
+            // Documents is now a tab of Find a batch and mounts after the page loads, so just open it.
             route: 'document-management-grid',
-            action: 'add',
+            action: 'open',
             color: 'dark'
         }
             ];

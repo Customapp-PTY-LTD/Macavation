@@ -2,14 +2,13 @@
 /* Search & filters now use the standard supplier-intake card (see kernel_dispatch_grid.html);
    the old flat .kd-dispatch-filters-toolbar was removed for consistency. */
 
-/* Stage filter chips */
-.kd-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.kd-chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--mac-border); background: var(--mac-bg-secondary); color: var(--mac-text-secondary); font-size: 14px; }
-.kd-chip[aria-pressed="true"] { font-weight: 600; box-shadow: 0 0 0 2px var(--mac-border); }
-.kd-chip-all[aria-pressed="true"] { background: var(--mac-text); color: var(--mac-bg-secondary); border-color: var(--mac-text); }
-.kd-chip-picking { background: var(--mac-warning-light); color: var(--mac-warning-text); border-color: var(--mac-warning); }
-.kd-chip-approval { background: var(--mac-danger-light); color: var(--mac-danger); border-color: var(--mac-danger); }
-.kd-chip-approved { background: var(--mac-green-light); color: var(--mac-green); border-color: var(--mac-green); }
+/* Stage filter chips - MacView .chip (30 Nov 2026): small round pills, the chosen one filled in the accent. */
+.kd-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.kd-chip { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--mac-border); background: transparent; color: var(--mac-text-secondary); font-size: 12.5px; font-weight: 700; }
+.kd-chip b { font-variant-numeric: tabular-nums; color: var(--mac-text); margin-left: 2px; }
+.kd-chip:hover { background: var(--mac-hover); }
+.kd-chip[aria-pressed="true"] { background: var(--mac-green); color: var(--mac-on-accent); border-color: var(--mac-green); }
+.kd-chip[aria-pressed="true"] b { color: var(--mac-on-accent); }
 
 /* Step cards */
 .kd-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -19,3 +18,34 @@
 .kd-step-2 .kd-step-title { color: var(--mac-danger); }
 .kd-step-3 .kd-step-title { color: var(--mac-green); }
 .kd-step-text { font-size: 13px; color: var(--mac-text-secondary); }
+
+/* Five steps (Mike, 5 Nov 2026): tick boxes per dispatch. */
+.kd-steps-5 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.kd-step-4 .kd-step-title { color: var(--mac-info); }
+.kd-step-5 .kd-step-title { color: var(--mac-text); }
+.kd-step-th { font-size: 12px; line-height: 1.25; width: 82px; white-space: normal; }
+.kd-box { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; box-sizing: border-box; font-size: 12px; }
+.kd-box-done { background: var(--mac-green); color: var(--mac-bg-secondary); }
+.kd-box-now { border: 2px solid var(--mac-warning); background: var(--mac-warning-light); }
+.kd-box-todo { border: 2px solid var(--mac-border-strong); background: var(--mac-bg-secondary); }
+.kd-older { font-size: 12px; color: var(--mac-text-secondary); }
+.kd-mini-steps { display: flex; gap: 4px; margin: 6px 0 2px; }
+.kd-mini-steps .kd-box { width: 18px; height: 18px; font-size: 10px; }
+.kd-step-of { font-size: 12px; color: var(--mac-text-secondary); white-space: nowrap; }
+
+/* Done and current boxes are buttons (6 Nov 2026): green shows the step's details, amber opens the step. */
+button.kd-box { padding: 0; cursor: pointer; font: inherit; line-height: 1; }
+button.kd-box-done { border: 0; }
+button.kd-box:hover { box-shadow: var(--mac-shadow-md); transform: translateY(-1px); }
+button.kd-box:focus-visible { outline: 2px solid var(--mac-green); outline-offset: 2px; }
+.kd-step-info { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.kd-step-info-row { display: flex; gap: 10px; border-bottom: 1px solid var(--mac-border); padding-bottom: 6px; }
+.kd-step-info-row:last-child { border-bottom: 0; }
+.kd-step-info-label { flex: 0 0 40%; color: var(--mac-text-secondary); }
+.kd-step-info-value { flex: 1 1 auto; font-weight: 500; }
+
+/* Returns (Mike, 16 Nov 2026) */
+.kd-ret-note { white-space: normal; max-width: 260px; }
+.kd-ret-form .table td { vertical-align: middle; }
+.kd-ret-form .kd-ret-cartons, .kd-ret-back { max-width: 110px; margin-left: auto; }
+
