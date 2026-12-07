@@ -2460,6 +2460,19 @@ var _dataFunctions = function () {
             }
         },
 
+        /** Production > Reports: MacView's paper sheets, daily production summaries and job cards (archive). */
+        getMacviewProductionReports: async function (token = null) {
+            try {
+                var raw = this._kpUnwrap(await this.callFunction('get_macview_production_reports', {}, token, { useCache: false }));
+                if (raw && raw.get_macview_production_reports) raw = raw.get_macview_production_reports;
+                if (Array.isArray(raw) && raw[0]) raw = raw[0].get_macview_production_reports || raw[0];
+                return raw && raw.success ? raw : null;
+            } catch (e) {
+                console.warn('[Production] get_macview_production_reports failed. Apply migration 20261207150000_macview_production_reports.sql if needed.', e.message);
+                return null;
+            }
+        },
+
         /** Kernel SOH vs forecast demand runway summary. */
         getKernelRunwaySummary: async function (token = null) {
             try {

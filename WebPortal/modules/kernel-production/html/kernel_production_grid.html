@@ -35,6 +35,53 @@
         min-height: 0;
         padding: 0.75rem;
     }
+    /* MacView's production step strip (.pt-bar / .pt-tab) and waiting lists (.qsec / .qlist / .qrow). Tokens only. */
+    #kpStepBar.pt-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
+    #kpStepBar .pt-arr { color: var(--mac-text-secondary); font-style: normal; font-size: 18px; }
+    #kpStepBar .pt-tab { font: inherit; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary); cursor: pointer; font-weight: 600; }
+    #kpStepBar .pt-tab:hover { color: var(--mac-text); }
+    #kpStepBar .pt-tab.on { background: var(--mac-accent); border-color: var(--mac-accent); color: var(--mac-on-accent); }
+    #kpStepBar .pt-tab b { font-size: 12px; min-width: 22px; text-align: center; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .16); }
+    #kpStepBar .pt-tab:not(.on) b { background: var(--mac-bg-tertiary); color: var(--mac-text); }
+    .kpl { padding: 14px 16px; margin-bottom: 14px; }
+    .kpl .crk-h h2 { margin: 0; font-size: 1.15rem; color: var(--mac-accent2); font-weight: 600; }
+    .kpl-sub { font-size: 12.5px; }
+    .kpl .crk-sub { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--mac-border); }
+    .kpl .qsec:first-child .crk-sub { border-top: 0; padding-top: 4px; margin-top: 10px; }
+    .kpl .crk-sub h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--mac-accent2); }
+    .kpl .crk-sub .text-muted { font-size: 12px; }
+    .kpl .qn { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--mac-bg-tertiary); color: var(--mac-text); vertical-align: middle; }
+    .kpl .qlist { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
+    .kpl .qrow { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--mac-border); border-radius: 12px; background: var(--mac-bg-tertiary); }
+    .kpl .qmain { flex: 1 1 260px; min-width: 0; }
+    .kpl .qmain small { display: block; color: var(--mac-text-secondary); font-size: 12.5px; margin-top: 3px; }
+    .kpl .qside { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; }
+    .kpl .qempty { padding: 6px 2px 10px; margin: 0; font-size: 13px; }
+    .kpl .kpl-code { font-family: var(--mac-font-mono); font-weight: 700; color: var(--mac-accent2); text-decoration: none; }
+    .kpl .kpl-code:hover { text-decoration: underline; }
+    /* Reports (kernel_production_reports.js): MacView's sheet-log chips, flag badges and day bars. */
+    #kpReports .mac-crkcard { padding: 14px 16px; }
+    #kpReports .mac-crk-h .kpr-act .form-select { width: auto; }
+    #kpReports .kpr-s { font-size: 11px; }
+    #kpReports .kpr-bad { color: var(--mac-danger); }
+    #kpReports .kpr-up { color: var(--mac-success); }
+    #kpReports .kpr-down { color: var(--mac-danger); }
+    #kpReports .badge.kpr-warn { background: var(--mac-warning-light, var(--mac-bg-tertiary)); color: var(--mac-warning-text, var(--mac-warning)); }
+    #kpReports .kpr-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    #kpReports .kpr-chips button { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary); padding: 3px 12px; border-radius: 999px; cursor: pointer; }
+    #kpReports .kpr-chips button.on { background: var(--mac-accent); border-color: var(--mac-accent); color: var(--mac-on-accent); }
+    #kpReports .kpr-bars { display: flex; gap: 1px; height: 110px; padding: 6px 4px; }
+    #kpReports .kpr-bar { flex: 1; min-width: 2px; display: flex; align-items: flex-end; height: 100%; }
+    #kpReports .kpr-bar i { display: block; width: 100%; background: var(--mac-accent); }
+    #kpReports .kpr-bar i.kpr-flag { background: var(--mac-warning); }
+    #kpReports .kpr-bar i.kpr-zero { opacity: .15; }
+    #kpReports .mac-crk-log td { white-space: nowrap; }
+    .kpl .qrow.kpl-hit { border-color: var(--mac-accent); box-shadow: 0 0 0 2px var(--mac-accent); }
+    @media (max-width: 560px) {
+        #kpStepBar .pt-arr { display: none; }
+        #kpStepBar .pt-tab { flex: 1 1 40%; justify-content: space-between; }
+        .kpl .qside { width: 100%; }
+    }
     @media (max-width: 767.98px) {
         .kp-calendar-dropdown-menu { width: 92vw; }
         .kp-calendar-dropdown-menu .kp-production-calendar-layout { grid-template-columns: 1fr; }
@@ -44,7 +91,7 @@
     <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
         <div>
             <h1 class="h2 mb-1">Production</h1>
-            <p class="text-muted mb-0 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">Batches here: Ready to crack, In production, Waiting for end sample, Ready for stock</p>
+            <p class="text-muted mb-0 small macavation-module-journey-subtitle" id="macavationModuleJourneySubtitle">One step at a time, in the order a batch travels: Cracking, Washing, Sorting &amp; sizing, Packing, then Reports</p>
         </div>
         <div class="btn-toolbar mb-2 mb-md-0 ms-auto gap-2 align-items-center">
             <a target="_blank" rel="noopener noreferrer" href="help/index.html#kernel-production-grid" class="btn btn-sm btn-outline-secondary macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1"></i>Help</a>
@@ -96,8 +143,14 @@
         </div>
     </div>
 
-    <!-- Cracking, like MacView's production page (js/kernel_production_cracking.js): period bar, then the drying
-         silos, tiles, daily chart and the cracking log. Open / Stop run the same dialogs as Stockholding. -->
+    <!-- Production exactly like MacView's production page (prodPanels): one step at a time, in the order the
+         batch travels. Cracking (js/kernel_production_cracking.js) › Washing › Sorting & sizing › Packing
+         (js/kernel_production_shift_entry.js) › Reports (js/kernel_production_reports.js). No board or table view
+         (Henry, 7 Dec 2026). Packing opens with the packed batches waiting on the lab and the stock count, the way
+         MacView's Packing opens with its queue. Tabs and counts are drawn by kernel_production_grid.js. -->
+    <div class="pt-bar" id="kpStepBar" role="tablist" aria-label="Production steps"></div>
+
+    <div class="kp-pane" data-kp-pane="crack">
     <section id="kpCracking" class="kpc" aria-labelledby="kpCrackTitle">
         <div id="kpCrackPeriod" class="kpc-period"></div>
         <div class="card crkcard" id="kpCrackCard">
@@ -119,80 +172,20 @@
             </div>
         </div>
     </section>
-
-    <!-- Search and Filters -->
-    <div class="card mb-3 mac-module-filter-bar">
-        <div class="card-body">
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label for="searchBatchesInput" class="form-label">Search</label>
-                    <input type="text" class="form-control" id="searchBatchesInput" placeholder="Search by batch number, grower, or status...">
-                </div>
-                <div class="col-6 col-lg-2">
-                    <label for="filterBatchStatus" class="form-label">Status</label>
-                    <select class="form-select" id="filterBatchStatus">
-                        <option value="">All Statuses</option>
-                        <option value="awaiting_production">Ready to crack</option>
-                        <option value="in_production">In production</option>
-                        <option value="awaiting_test">Awaiting lab results</option>
-                        <option value="release_ready">Ready for stock</option>
-                    </select>
-                </div>
-                <div class="col-6 col-lg-3">
-                    <div class="form-check mac-filter-bar-checkbox">
-                        <input class="form-check-input" type="checkbox" id="kpApprovedJobcardsFilter" title="Show only release-ready batches with approved job cards">
-                        <label class="form-check-label" for="kpApprovedJobcardsFilter">Approved job cards only</label>
-                    </div>
-                </div>
-                <div class="col-6 col-lg-2">
-                    <button type="button" class="btn btn-outline-secondary w-100" id="clearBatchFiltersBtn">
-                        <i class="fas fa-times me-1"></i>Clear
-                    </button>
-                </div>
-                <div class="col-6 col-lg-2 mac-filter-bar-view d-flex justify-content-lg-end">
-                    <div class="view-toggle">
-                        <button class="view-toggle-btn active" data-view="kanban" id="kpViewKanban">
-                            <i class="fas fa-columns me-1"></i>Board
-                        </button>
-                        <button class="view-toggle-btn" data-view="table" id="kpViewTable">
-                            <i class="fas fa-list me-1"></i>Table
-                        </button>
-                        <button class="view-toggle-btn" data-view="shift" id="kpViewShift" style="display:none" title="Fill in a whole shift: one card per batch in production">
-                            <i class="fas fa-clipboard-list me-1"></i>Shift entry
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 
-    <!-- Kanban Board (default view) -->
-    <div id="kpKanbanBoard" class="kanban-board"></div>
-
-    <!-- Shift entry (hidden by default): one card per batch in production for a step + date.
-         Saves through the same upsert_kernel_production as the production pop-up (kernel_production_shift_entry.js). -->
-    <div id="kpShiftEntry" class="kp-shift" style="display:none"></div>
-
-    <!-- Table View (hidden by default) -->
-    <div class="card mb-4 kernel-production-table-card mac-table-actions-card" id="kpTableCard" style="display:none">
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table align-middle table-hover" id="batchesTable">
-                    <thead>
-                        <tr>
-                            <th>Batch Number</th>
-                            <th>Supplier</th>
-                            <th>Received Date</th>
-                            <th title="Best Before Date (from Job Card when completed)">Best Before Date</th>
-                            <th>Weighed total (kg)</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="batchesTableBody"></tbody>
-                </table>
-            </div>
+    <!-- Washing, Sorting & sizing, Packing: MacView's capture cards, one step shown at a time. -->
+    <div class="kp-pane" data-kp-pane="shift" style="display:none">
+        <!-- Packing only: packed batches waiting on the end sample / lab, then the job card and the stock count. -->
+        <div class="card crkcard kpl" id="kpLabCard" style="display:none">
+            <div id="kpLabBody"><div class="text-muted py-2">Loading&hellip;</div></div>
         </div>
+        <div id="kpShiftEntry" class="kp-shift"></div>
+    </div>
+
+    <!-- Reports: paper production sheets, daily production summaries, completed job cards. -->
+    <div class="kp-pane" data-kp-pane="reports" style="display:none">
+        <div id="kpReports"></div>
     </div>
 </div>
 

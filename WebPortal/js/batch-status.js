@@ -32,7 +32,7 @@ var BatchStatus = (function () {
 
     var MODULE_SUBTITLES = {
         'grower-intake-grid': 'Book a truck in, do the Receiving checklist and the Samples. A batch with everything in spec goes straight to Ready to crack; anything out of spec waits under Needs a decision. Open Bags on a batch to see and move where its bags are.',
-        'kernel-production-grid': 'Batches here: Ready to crack, In production, Awaiting lab results, Ready for stock',
+        'kernel-production-grid': 'One step at a time, in the order a batch travels: Cracking, Washing, Sorting & sizing, Packing, then Reports',
         'stock-management-kernel': 'Finished kernel stock by style — batches with remaining stock on hand',
         'kernel-dispatch-grid': 'Dispatch baskets for kernel customers',
         'supplier-intake-grid': 'Oil ingredient batches: Awaiting tests, Ready for Oil Production',

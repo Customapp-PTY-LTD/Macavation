@@ -1,27 +1,6 @@
 /* Kernel Production Grid Module Styles */
 .module-content { min-height: 400px; }
 
-/* Status filter dropdown – green border */
-#filterBatchStatus.form-select {
-    border-color: var(--mac-green, var(--mac-green));
-}
-#filterBatchStatus.form-select:focus {
-    border-color: var(--mac-green, var(--mac-green));
-    box-shadow: 0 0 0 0.2rem rgba(0, 137, 80, 0.25);
-}
-#batchesTable th { border-top: none; font-weight: 600; }
-#batchesTable tbody tr.js-batch-row { cursor: pointer; }
-
-/* Batch number looks clickable to emphasize row is clickable */
-#batchesTable .js-batch-row td:first-child {
-    color: var(--mac-green);
-    font-weight: 500;
-}
-
-#batchesTable .js-batch-row:hover td:first-child {
-    text-decoration: underline;
-}
-
 /* Actions column styles: WebPortal/css/table-actions.css (.mac-table-actions-col) */
 
 /* Batch History Modal – vertical timeline */
@@ -271,17 +250,9 @@
    a plain href (no cache-bust), so edits here can lag behind the freshly-fetched
    module HTML. Keep that layout in the HTML. */
 
-/* ---- Shift entry, laid out like MacView's production page (washPanel / sortPanel / packPanel, jump rail, period bar).
+/* ---- Shift entry, laid out like MacView's production page (washPanel / sortPanel / packPanel, period bar); one step at a time, picked on the Production step strip.
    Shared tiles + chart: css/mac-target-chart.css. Tokens only. ---- */
-#kpShiftEntry .kps-wrap { display: flex; gap: 12px; align-items: flex-start; }
 #kpShiftEntry .kps-main { flex: 1; min-width: 0; }
-#kpShiftEntry .kps-jump { position: sticky; top: 35vh; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
-#kpShiftEntry .kps-jump button { position: relative; font: inherit; display: flex; align-items: center; justify-content: center; width: 52px; height: 34px; border-radius: 10px; border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary); cursor: pointer; padding: 0; }
-#kpShiftEntry .kps-jump button b { font-size: 11px; font-weight: 700; }
-#kpShiftEntry .kps-jump button span { position: absolute; left: 58px; top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--mac-panel); border: 1px solid var(--mac-border); color: var(--mac-text); font-size: 12px; padding: 4px 9px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .15s; }
-#kpShiftEntry .kps-jump button:hover span { opacity: 1; }
-#kpShiftEntry .kps-jump button:hover { color: var(--mac-text); border-color: var(--mac-accent); }
-#kpShiftEntry .kps-jump button.top { height: 28px; margin-top: 4px; }
 #kpShiftEntry .kps-pbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
 #kpShiftEntry .kps-pchip { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--mac-accent); color: var(--mac-on-accent); }
 #kpShiftEntry .kps-seg { display: inline-flex; border: 1px solid var(--mac-border); border-radius: 999px; padding: 3px; gap: 2px; background: var(--mac-panel); }
@@ -365,8 +336,6 @@
     #kpShiftEntry .kps-rows > label > .kps-kgw { margin-right: 0; }
 }
 @media (max-width: 700px) {
-    #kpShiftEntry .kps-jump button { width: 40px; height: 30px; }
-    #kpShiftEntry .kps-jump button span { display: none; }
     #kpShiftEntry .kps-ckgbox { width: auto; }
 }
 
