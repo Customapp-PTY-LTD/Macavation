@@ -1,5 +1,8 @@
 /**
- * Dispatch and Sales (was Kernel Dispatch) - INV from KERNEL R YES → KERNEL CUSTOMERS → DEBTORS.
+ * Sales (was Dispatch and Sales / Kernel Dispatch) - INV from KERNEL R YES → KERNEL CUSTOMERS → DEBTORS.
+ * MacView layout (30 Nov 2026): the page opens on the sales register for the period (js/kernel_sales_view.js);
+ * the five steps below are the "Orders in progress" card - one table, filtered by the step chips
+ * (All open, each step, Done, Older orders), with the Board behind the Table | Board toggle.
  * Mike, 5 Nov 2026: every dispatch shows five steps as tick boxes:
  *   1 Dispatch created  2 Stock picked  3 Pricing confirmed  4 Truck loaded  5 Invoice sent
  * Steps come from get_kernel_dispatch_stages (workflow_stage, status, invoice_sent_at); orders made
@@ -39,8 +42,8 @@ var _kernelDispatchGrid = function () {
         returns: [],
         _handlersBound: false,
         currentView: 'table',
-        /** Stage filter chip: 'all' | 'picking' | 'approval' | 'truck' | 'invoice' | 'done' | 'legacy'. */
-        stageFilter: 'all',
+        /** Stage filter chip: 'open' (all not yet invoiced) | 'picking' | 'approval' | 'truck' | 'invoice' | 'done' | 'legacy'. */
+        stageFilter: 'open',
         _pendingOpenOrderId: null,
         /** Active list filters (applied on server via get_kernel_dispatch_orders). */
         dispatchListFilters: { batch: '', supplierDate: '' },
@@ -79,14 +82,22 @@ var _kernelDispatchGrid = function () {
             const scope = _kernelDispatchGrid;
             var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('kernel-dispatch-grid') : null;
             var handoffStage = handoff && handoff.stage === 'approved' ? 'truck' : (handoff && handoff.stage);
-            scope.stageFilter = (handoffStage && ['picking', 'approval', 'truck', 'invoice', 'done', 'legacy'].indexOf(handoffStage) >= 0) ? handoffStage : 'all';
+            scope.stageFilter = (handoffStage && ['picking', 'approval', 'truck', 'invoice', 'done', 'legacy'].indexOf(handoffStage) >= 0) ? handoffStage : 'open';
             scope._pendingOpenOrderId = (handoff && handoff.openOrderId && !handoff.showReturns) ? handoff.openOrderId : null;
             scope._pendingShowReturns = !!(handoff && handoff.showReturns);
+            // A handoff to a step (e.g. from My Day) opens the orders list on that step.
+            scope._pendingOpenOrders = !!(handoff && (handoffStage || handoff.showReturns) && !scope._pendingOpenOrderId);
+            $('#kdSaleBtn').off('click').on('click', function () { scope.showOrders(); });
+            scope.bindModalStacking();
             $('#kdStageChips').off('click.kdStage').on('click.kdStage', '[data-stage]', function () {
                 scope.stageFilter = String($(this).data('stage'));
                 scope.render();
             });
-            $('#kernelDispatchRefreshBtn').off('click').on('click', function () { scope.loadOrders(true); });
+            $('#kernelDispatchRefreshBtn').off('click').on('click', function () {
+                scope.loadOrders(true);
+                if (typeof _kernelSalesView !== 'undefined') _kernelSalesView.refresh();
+            });
+            if (typeof _kernelSalesView !== 'undefined') _kernelSalesView.init();
             $('#kdSendToDispatchBtn').toggleClass('d-none', !can('kernel.dispatch.create')).off('click').on('click', function () {
                 if (typeof _modal_stock_send_to_dispatch !== 'undefined' && _modal_stock_send_to_dispatch.show) _modal_stock_send_to_dispatch.show();
             });
@@ -209,13 +220,40 @@ var _kernelDispatchGrid = function () {
                 if (typeof _modal_kernel_dispatch_approve !== 'undefined' && _modal_kernel_dispatch_approve.init) _modal_kernel_dispatch_approve.init();
             });
             await scope.loadOrders();
-            if (scope._pendingShowReturns) {
+            if (scope._pendingOpenOrders) {
+                scope._pendingOpenOrders = false;
+                scope.showOrders(scope._pendingShowReturns);
                 scope._pendingShowReturns = false;
-                var card = document.getElementById('kdReturnsCard');
-                if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
             // the modal loads above are not awaited here, so wait for the approve modal's markup
             Promise.all(loadPromises).catch(function () { }).then(function () { scope._openPendingOrder(); });
+        },
+
+        /** "+ Sale": the kernel orders dialog (new order, the five steps per order, returns). */
+        showOrders: function (toReturns) {
+            var el = document.getElementById('kdOrdersModal');
+            if (!el || typeof bootstrap === 'undefined') return;
+            if (toReturns) {
+                $(el).one('shown.bs.modal', function () {
+                    var card = document.getElementById('kdReturnsCard');
+                    if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        },
+
+        /** A step dialog (pick / price / truck / edit / new order / calendar) opened from the orders dialog:
+         *  close the orders dialog while it is open and bring it back when that dialog closes. */
+        bindModalStacking: function () {
+            var scope = this;
+            $(document).off('show.bs.modal.kdOrders').on('show.bs.modal.kdOrders', '.modal', function (e) {
+                var ord = document.getElementById('kdOrdersModal');
+                if (!ord || e.target === ord || !ord.classList.contains('show')) return;
+                bootstrap.Modal.getOrCreateInstance(ord).hide();
+                $(e.target).one('hidden.bs.modal', function () {
+                    if (document.getElementById('kdOrdersModal')) scope.showOrders();
+                });
+            });
         },
 
         /** Router handoff { openOrderId }: open the order once the orders and the approve modal have loaded. */
@@ -242,7 +280,7 @@ var _kernelDispatchGrid = function () {
                 idPrefix: 'kdActivityCalendar',
                 title: 'Dispatch Calendar',
                 icon: 'fa-calendar-check',
-                intro: 'Days shaded green had dispatch activity. Click a day to see which baskets were dispatched or created, for which buyer, and how many kg.',
+                intro: 'Days showing a count had dispatch activity. Click a day to see which baskets were dispatched or created, for which buyer, and how many kg.',
                 emptyDayText: 'No baskets were created or dispatched on this day.',
                 emptyMonthText: 'No baskets were created or dispatched in this month.',
                 loadMonth: async (fromIso, toIso) => {
@@ -440,10 +478,14 @@ var _kernelDispatchGrid = function () {
             });
         },
 
+        /** Not yet through all five steps (older orders from before the steps are under their own chip). */
+        isOpen: function (o) { var k = this.stageKey(o); return k === 'picking' || k === 'approval' || k === 'truck' || k === 'invoice'; },
+
         /** Orders after the stage chip filter. */
         visibleOrders: function () {
             var scope = this;
             if (scope.stageFilter === 'all') return scope.orders;
+            if (scope.stageFilter === 'open') return scope.orders.filter(function (o) { return scope.isOpen(o); });
             return scope.orders.filter(function (o) { return scope.stageKey(o) === scope.stageFilter; });
         },
 
@@ -465,12 +507,22 @@ var _kernelDispatchGrid = function () {
             return '<span class="text-muted">Before the five steps</span>';
         },
 
+        /** "Waiting on" cell: a status pill for the step, then who it is waiting on (static text only). */
+        waitingCell: function (o) {
+            var key = this.stageKey(o);
+            var gone = String(o.status || '').toLowerCase() === 'dispatched';
+            var pill = { picking: ['waiting', 'Picking'], approval: ['waiting', 'Pricing'], truck: ['waiting', 'Truck'], invoice: ['waiting', 'Invoice'],
+                done: ['done', 'Done'], legacy: [gone ? 'dispatched' : 'neutral', gone ? 'Dispatched' : 'Older order'] }[key];
+            var html = typeof MacStatus !== 'undefined' ? MacStatus.pill(pill[0], pill[1]) : '<span class="badge">' + pill[1] + '</span>';
+            return html + '<div class="kd-step-of mt-1">' + this.waitingOn(o) + '</div>';
+        },
+
         renderStageChips: function () {
             var scope = this;
-            var counts = { all: scope.orders.length, picking: 0, approval: 0, truck: 0, invoice: 0, done: 0, legacy: 0 };
-            scope.orders.forEach(function (o) { counts[scope.stageKey(o)]++; });
+            var counts = { open: 0, picking: 0, approval: 0, truck: 0, invoice: 0, done: 0, legacy: 0 };
+            scope.orders.forEach(function (o) { counts[scope.stageKey(o)]++; if (scope.isOpen(o)) counts.open++; });
             var defs = [
-                ['all', 'All', 'kd-chip-all'],
+                ['open', 'All open', 'kd-chip-all'],
                 ['picking', 'Waiting for picking', 'kd-chip-picking'],
                 ['approval', 'Waiting for pricing', 'kd-chip-approval'],
                 ['truck', 'Waiting for the truck', 'kd-chip-approved'],
@@ -480,9 +532,10 @@ var _kernelDispatchGrid = function () {
             ];
             var $box = $('#kdStageChips').empty();
             defs.forEach(function (d) {
-                $box.append($('<button type="button" class="kd-chip ' + d[2] + '"></button>')
+                var $b = $('<button type="button" class="kd-chip ' + d[2] + '"></button>')
                     .attr({ 'data-stage': d[0], 'aria-pressed': scope.stageFilter === d[0] ? 'true' : 'false' })
-                    .text(d[1] + ' \u00b7 ' + counts[d[0]]));
+                    .text(d[1] + ' ');
+                $box.append($b.append($('<b></b>').text(counts[d[0]])));
             });
         },
 
@@ -1022,67 +1075,40 @@ var _kernelDispatchGrid = function () {
                 return;
             }
             var shown = scope.visibleOrders();
-            // Open = not yet through all five steps. Done = invoiced, or an older order that has gone out.
-            var isDone = function (o) { var k = scope.stageKey(o); return k === 'done' || (k === 'legacy' && o.status === 'dispatched'); };
-            var pending = shown.filter(function (o) { return !isDone(o); });
-            var dispatched = shown.filter(isDone);
-
-            var pendingTbody = $('#kernelDispatchTableBody');
-            pendingTbody.empty();
-            if (!pending.length) {
-                var pendingMsg = scope.listFiltersActive()
-                    ? 'No dispatches match your search. Try customer name, batch number, or supplier received date, or clear search.'
-                    : 'No open dispatches. Use Send to Dispatch above to start one.';
-                pendingTbody.html('<tr><td colspan="10" class="text-center text-muted py-4">' + pendingMsg + '</td></tr>');
-            } else {
-                pending.forEach(function (o) {
-                    var buyer = escHtml(o.buyer_name || '') || '—';
-                    var collectionStr = formatDate(o.planned_collection_date || o.delivery_date) || '—';
-                    var lineCount = o.line_count != null ? o.line_count : 0;
-                    var totalKg = o.total_kg != null ? Number(o.total_kg) : 0;
-                    var key = scope.stageKey(o);
-                    var items = [
-                        { label: 'View sheet', className: 'js-view-dispatch-order', icon: 'fas fa-clipboard-list', dataAttrs: { 'order-id': o.id || '' } }
-                    ].concat(scope.stageMenuItem(o));
-                    if (o.status !== 'dispatched') {
-                        items.push({ label: 'Edit', className: 'js-edit-dispatch-order', dataAttrs: { 'order-id': o.id || '' } });
-                        if (key === 'truck' || key === 'legacy') items.push({ label: 'Truck loaded', className: 'js-dispatch-order', icon: 'fas fa-truck', dataAttrs: { 'order-id': o.id || '' } });
-                    } else {
-                        items = items.concat(scope.returnMenuItems(o));
-                        items.push({ label: 'Undo truck loaded', className: 'js-edit-dispatched-basket', dataAttrs: { 'order-id': o.id || '' } });
-                    }
-                    var actions = MacTableActions.render({ id: 'kdPendingActions' + (o.id || ''), items: items });
-                    pendingTbody.append('<tr><td><strong>' + buyer + '</strong><div class="kd-step-of">' + lineCount + ' line' + (lineCount === 1 ? '' : 's') + '</div>' + scope.returnBadge(o) + '</td><td>' + collectionStr + '</td><td class="text-end">' + _common.formatKg(totalKg) + ' kg</td>' + scope.stepCells(o) + '<td>' + scope.waitingOn(o) + '</td><td class="mac-table-actions-col">' + actions + '</td></tr>');
-                });
+            // One table (MacView layout, 30 Nov 2026): the chip picks open orders, one step, Done or Older orders.
+            var tbody = $('#kernelDispatchTableBody');
+            tbody.empty();
+            if (!shown.length) {
+                var msg = scope.listFiltersActive()
+                    ? 'No orders match your search. Try customer name, batch number, or supplier received date, or clear search.'
+                    : (scope.stageFilter === 'open' ? 'No orders in progress. Use New order above to start one.'
+                        : (scope.stageFilter === 'done' ? 'Nothing finished yet. An order moves here once its invoice is sent.' : 'No orders at this step.'));
+                tbody.html('<tr><td colspan="6" class="text-center text-muted py-4">' + msg + '</td></tr>');
             }
-
-            var dispatchedTbody = $('#kernelDispatchedTableBody');
-            dispatchedTbody.empty();
-            if (!dispatched.length) {
-                var dispMsg = scope.listFiltersActive()
-                    ? 'No finished dispatches match your search. Adjust search or clear it.'
-                    : 'Nothing finished yet. A dispatch moves here once its invoice is sent.';
-                dispatchedTbody.html('<tr><td colspan="10" class="text-center text-muted py-4">' + dispMsg + '</td></tr>');
-            } else {
-                dispatched.forEach(function (o) {
-                    var buyer = escHtml(o.buyer_name || '') || '—';
-                    var collectionStr = formatDate(o.planned_collection_date || o.delivery_date) || '—';
-                    var lineCount = o.line_count != null ? o.line_count : 0;
-                    var totalKg = o.total_kg != null ? Number(o.total_kg) : 0;
-                    var items = [
-                        { label: 'View sheet', className: 'js-view-dispatch-order', icon: 'fas fa-clipboard-list', dataAttrs: { 'order-id': o.id || '' } }
-                    ].concat(scope.stageMenuItem(o));
-                    if (scope.stageKey(o) === 'done' && can('kernel_dispatch.invoice')) {
+            shown.forEach(function (o) {
+                var buyer = escHtml(o.buyer_name || '') || '—';
+                var collectionStr = formatDate(o.planned_collection_date || o.delivery_date) || '—';
+                var lineCount = o.line_count != null ? o.line_count : 0;
+                var totalKg = o.total_kg != null ? Number(o.total_kg) : 0;
+                var key = scope.stageKey(o);
+                var items = [
+                    { label: 'View sheet', className: 'js-view-dispatch-order', icon: 'fas fa-clipboard-list', dataAttrs: { 'order-id': o.id || '' } }
+                ].concat(scope.stageMenuItem(o));
+                if (o.status !== 'dispatched') {
+                    items.push({ label: 'Edit', className: 'js-edit-dispatch-order', dataAttrs: { 'order-id': o.id || '' } });
+                    if (key === 'truck' || key === 'legacy') items.push({ label: 'Truck loaded', className: 'js-dispatch-order', icon: 'fas fa-truck', dataAttrs: { 'order-id': o.id || '' } });
+                } else {
+                    if (key === 'done' && can('kernel_dispatch.invoice')) {
                         items.push({ label: 'Undo invoice sent', className: 'js-kd-invoice-undo', dataAttrs: { 'order-id': o.id || '' } });
                     }
                     items = items.concat(scope.returnMenuItems(o));
                     items.push({ label: 'Undo truck loaded', className: 'js-edit-dispatched-basket', dataAttrs: { 'order-id': o.id || '' } });
-                    var actions = MacTableActions.render({ id: 'kdDispatchedActions' + (o.id || ''), items: items });
-                    dispatchedTbody.append('<tr><td><strong>' + buyer + '</strong><div class="kd-step-of">' + lineCount + ' line' + (lineCount === 1 ? '' : 's') + '</div>' + scope.returnBadge(o) + '</td><td>' + collectionStr + '</td><td class="text-end">' + _common.formatKg(totalKg) + ' kg</td>' + scope.stepCells(o) + '<td>' + scope.waitingOn(o) + '</td><td class="mac-table-actions-col">' + actions + '</td></tr>');
-                });
-            }
+                }
+                var actions = MacTableActions.render({ id: 'kdOrderActions' + (o.id || ''), items: items });
+                var steps = scope.stepsDone(o) ? scope.miniSteps(o) : '<span class="kd-older">Older order</span>';
+                tbody.append('<tr><td><strong>' + buyer + '</strong><div class="kd-step-of">' + lineCount + ' line' + (lineCount === 1 ? '' : 's') + '</div>' + scope.returnBadge(o) + '</td><td>' + escHtml(collectionStr) + '</td><td class="text-end">' + _common.formatKg(totalKg) + ' kg</td><td>' + steps + '</td><td>' + scope.waitingCell(o) + '</td><td class="mac-table-actions-col">' + actions + '</td></tr>');
+            });
             MacTableActions.init(document.getElementById('kernelDispatchTable'));
-            MacTableActions.init(document.getElementById('kernelDispatchedTable'));
             scope.renderReturns();
         },
 

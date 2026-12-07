@@ -162,6 +162,20 @@
                     <i class="fas fa-circle-info me-1" aria-hidden="true"></i>No transport rate needed here.
                     When you save, a task to enter the rate for this delivery goes to My Day for the roles that handle transport rates.
                 </div>
+                <!-- Nut price (MacView round 5, 20261130090000): optional, only for "See costs and margins".
+                     Blank = the contract / price list / season default price from Costs settings. -->
+                <div class="row g-2 align-items-end mt-2 d-none" id="intakeNutPriceBox">
+                    <div class="col-md-6">
+                        <label for="intakeNutPrice" class="form-label">Nut price per kg (R) <span class="text-muted small">optional</span></label>
+                        <input type="text" inputmode="decimal" class="form-control" id="intakeNutPrice" autocomplete="off">
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check mb-2">
+                            <input type="checkbox" class="form-check-input" id="intakeNutPriceFinal">
+                            <label class="form-check-label" for="intakeNutPriceFinal">Paid / confirmed (final)</label>
+                        </div>
+                    </div>
+                </div>
                 <div id="intakeNewTransporterForm" class="mt-2 p-3 border rounded bg-light" style="display: none;">
                     <label for="intakeNewTransporterName" class="form-label small">Transport company name <span class="text-danger">*</span></label>
                     <input type="text" id="intakeNewTransporterName" class="form-control form-control-sm mb-2" placeholder="Transport company name" autocomplete="off">

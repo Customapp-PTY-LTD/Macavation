@@ -21,11 +21,16 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'batch-journey',
                     'grower-intake-grid',
                     'kernel-production-grid',
                     'silo-allocation-grid',
                     'kernel-pipeline-settings',
+                    'transporters',
                     'kernel-production-forecast-grid',
                     'stock-management-kernel',
                     'kernel-dispatch-grid',
@@ -40,6 +45,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'batch-journey',
                     'grower-intake-grid',
                     'procurement-plan',
@@ -47,6 +56,7 @@ var _roleMenuConfig = function () {
                     'kernel-production-grid',
                     'silo-allocation-grid',
                     'kernel-pipeline-settings',
+                    'transporters',
                     'kernel-production-forecast-grid',
                     'stock-management-kernel',
                     'kernel-dispatch-grid',
@@ -61,11 +71,16 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'batch-journey',
                     'grower-intake-grid',
                     'kernel-production-grid',
                     'silo-allocation-grid',
                     'kernel-pipeline-settings',
+                    'transporters',
                     'kernel-production-forecast-grid',
                     'stock-management-kernel',
                     'kernel-dispatch-grid',
@@ -77,11 +92,16 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'batch-journey',
                     'grower-intake-grid',
                     'kernel-production-grid',
                     'silo-allocation-grid',
                     'kernel-pipeline-settings',
+                    'transporters',
                     'kernel-production-forecast-grid',
                     'stock-management-kernel',
                     'kernel-dispatch-grid',
@@ -93,6 +113,7 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'kernel-production-grid',
+                    'transporters',
                     'silo-allocation-grid',
                     'kernel-production-forecast-grid',
                     'stock-management-kernel',
@@ -108,6 +129,7 @@ var _roleMenuConfig = function () {
                     'kernel-production-grid',
                     'silo-allocation-grid',
                     'kernel-pipeline-settings',
+                    'transporters',
                     'kernel-production-forecast-grid',
                     'kernel-dispatch-grid'
                 ]
@@ -117,6 +139,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'batch-journey',
                     'grower-intake-grid',
                     'kernel-production-grid',
@@ -147,6 +173,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'grower-intake-grid',
                     'my-day'
                 ]
@@ -157,6 +187,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'grower-intake-grid',
                     'kernel-production-grid',
                     'kernel-production-forecast-grid',
@@ -173,6 +207,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'quality-assurance-grid',
                     'stock-management-kernel',
                     'kernel-production-forecast-grid',
@@ -189,6 +227,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'stock-management-kernel',
                     'kernel-production-forecast-grid',
                     'stock-management-oil',
@@ -203,6 +245,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'sales-forecasting-grid',
                     'crm-grid',
                     'crm-whatsapp-grid',
@@ -216,6 +262,11 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
+                    'budgets',
                     'financial-management-grid',
                     'executive-dashboard',
                     'my-day'
@@ -227,6 +278,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'document-management-grid',
                     'my-day'
                 ]
@@ -237,6 +292,10 @@ var _roleMenuConfig = function () {
                 access: 'specific',
                 menus: [
                     'dashboard',
+                    'company-calendar',
+                    'shell',
+                    'customers',
+                    'suppliers',
                     'grower-intake-grid',
                     'kernel-production-grid',
                     'kernel-production-forecast-grid',
@@ -292,7 +351,7 @@ var _roleMenuConfig = function () {
             'nis-storage': {
                 route: 'nis-storage',
                 icon: 'fas fa-boxes',
-                label: 'Silo Holding',
+                label: 'Stockholding',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -300,6 +359,12 @@ var _roleMenuConfig = function () {
                 route: 'oil-dashboard',
                 icon: 'fas fa-oil-can',
                 label: 'Oil Dashboard',
+                category: 'main'
+            },
+            'company-calendar': {
+                route: 'company-calendar',
+                icon: 'fas fa-calendar-alt',
+                label: 'Calendar',
                 category: 'main'
             },
             'my-day': {
@@ -311,7 +376,7 @@ var _roleMenuConfig = function () {
             'batch-journey': {
                 route: 'batch-journey',
                 icon: 'fas fa-search',
-                label: 'Find a batch',
+                label: 'Batch overview',
                 category: 'main'
             },
             'amanda-dashboard': {
@@ -385,7 +450,7 @@ var _roleMenuConfig = function () {
             'silo-allocation-grid': {
                 route: 'silo-allocation-grid',
                 icon: 'fas fa-database',
-                label: 'Silo Allocation',
+                label: 'Stockholding',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -395,6 +460,31 @@ var _roleMenuConfig = function () {
                 label: 'Kernel Pipeline Settings',
                 category: 'kernel',
                 parent: 'kernelCollapse'
+            },
+            'transporters': {
+                route: 'transporters',
+                icon: 'fas fa-truck',
+                label: 'Transporters',
+                category: 'kernel',
+                parent: 'kernelCollapse'
+            },
+            'shell': {
+                route: 'shell',
+                icon: 'fas fa-recycle',
+                label: 'Shell',
+                category: 'main'
+            },
+            'customers': {
+                route: 'customers',
+                icon: 'fas fa-handshake',
+                label: 'Customers',
+                category: 'main'
+            },
+            'suppliers': {
+                route: 'suppliers',
+                icon: 'fas fa-seedling',
+                label: 'Suppliers',
+                category: 'main'
             },
             'kernel-production-grid': {
                 route: 'kernel-production-grid',
@@ -413,14 +503,14 @@ var _roleMenuConfig = function () {
             'stock-management-kernel': {
                 route: 'stock-management-kernel',
                 icon: 'fas fa-warehouse',
-                label: 'Stock on Hand',
+                label: 'Finished goods',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
             'kernel-dispatch-grid': {
                 route: 'kernel-dispatch-grid',
                 icon: 'fas fa-box',
-                label: 'Dispatch and Sales',
+                label: 'Sales',
                 category: 'kernel',
                 parent: 'kernelCollapse'
             },
@@ -441,28 +531,28 @@ var _roleMenuConfig = function () {
             'oil-raw-materials': {
                 route: 'oil-raw-materials',
                 icon: 'fas fa-boxes-stacked',
-                label: 'Raw Materials',
+                label: 'Stockholding',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'oil-production-grid': {
                 route: 'oil-production-grid',
                 icon: 'fas fa-industry',
-                label: 'Production',
+                label: 'Pressing',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'stock-management-oil': {
                 route: 'stock-management-oil',
                 icon: 'fas fa-warehouse',
-                label: 'Stock on Hand',
+                label: 'Finished goods',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
             'oil-dispatch-grid': {
                 route: 'oil-dispatch-grid',
                 icon: 'fas fa-box-open',
-                label: 'Dispatch and Sales',
+                label: 'Sales',
                 category: 'oil',
                 parent: 'oilCollapse'
             },
@@ -487,6 +577,34 @@ var _roleMenuConfig = function () {
                 label: 'Management reports',
                 category: 'reports',
                 parent: 'reportsCollapse'
+            },
+            'budgets': {
+                route: 'budgets',
+                icon: 'fas fa-scale-balanced',
+                label: 'Budgets',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
+            'costs-settings': {
+                route: 'costs-settings',
+                icon: 'fas fa-sliders',
+                label: 'Costs settings',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
+            'monthly-costs': {
+                route: 'monthly-costs',
+                icon: 'fas fa-table-cells',
+                label: 'Monthly costs',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
+            },
+            'costs-margins': {
+                route: 'costs-margins',
+                icon: 'fas fa-chart-pie',
+                label: 'Costs & margins',
+                category: 'budgets',
+                parent: 'budgetsCollapse'
             },
             'financial-management-grid': {
                 route: 'financial-management-grid',
@@ -579,6 +697,7 @@ var _roleMenuConfig = function () {
             'dashboard',
             'kernel-dashboard',
             'oil-dashboard',
+            'company-calendar',
             'my-day',
             'sales-hub',
             'batch-journey',
@@ -588,6 +707,7 @@ var _roleMenuConfig = function () {
             'kernel-production-grid',
             'silo-allocation-grid',
             'kernel-pipeline-settings',
+            'transporters',
             'stock-management-kernel',
             'kernel-dispatch-grid',
             'supplier-intake-grid',
@@ -597,11 +717,18 @@ var _roleMenuConfig = function () {
             'oil-dispatch-grid',
             'kernel-production-forecast-grid',
             'oil-production-forecast-grid',
+            'suppliers',
+            'customers',
+            'shell',
             'crm-grid',
             'crm-whatsapp-grid',
             'quality-assurance-grid',
             'document-management-grid',
             'sales-forecasting-grid',
+            'budgets',
+            'costs-settings',
+            'monthly-costs',
+            'costs-margins',
             'financial-management-grid',
             'palladium-integration-grid',
             'admin-grid',

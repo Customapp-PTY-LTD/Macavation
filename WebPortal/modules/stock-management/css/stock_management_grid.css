@@ -172,7 +172,7 @@
 /* Positive release (kernel at the lab) - read-only rows under the stock table */
 #kernelStockPosRelSummary { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 #kernelStockPosRelSummary.d-none { display: none; }
-.ks-pr-tile { border: 1px solid var(--mac-border); border-radius: 6px; padding: 0.4rem 0.8rem; min-width: 11rem; background: #fff; }
+.ks-pr-tile { border: 1px solid var(--mac-border); border-radius: 6px; padding: 0.4rem 0.8rem; min-width: 11rem; background: var(--mac-panel); }
 .ks-pr-tile:nth-child(2) { background: rgba(255, 0, 94, 0.03); border-color: rgba(255, 0, 94, 0.25); }
 .ks-pr-tile:nth-child(3) { background: rgba(var(--mac-green-rgb), 0.10); border-color: rgba(var(--mac-green-rgb), 0.35); color: var(--mac-green-hover); }
 .ks-pr-tile-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.8; }
@@ -181,4 +181,75 @@
 #kernelStockByStyleTable tr.ks-pr-section > td { background: var(--mac-bg-tertiary); font-weight: 600; font-size: 0.85rem; color: var(--mac-text-tertiary); }
 #kernelStockByStyleTable tr.ks-pr-row > td { background: rgba(255, 0, 94, 0.03); color: var(--mac-text-tertiary); }
 #kernelStockByStyleTable tr.ks-pr-total > td { background: rgba(255, 0, 94, 0.10); font-weight: 700; }
-#kernelStockByStyleTable tr.ks-pr-available > td { background: rgba(var(--mac-green-rgb), 0.10); color: var(--mac-green-hover); font-weight: 700; }
+#kernelStockByStyleTable tr.ks-pr-available > td { background: rgba(var(--mac-success-rgb), 0.10); color: var(--mac-green-hover); font-weight: 700; }
+
+/* Finished goods: MacView's viewKStock (crkcard / crk-tiles / crk-sub / crk-log / ks-*), rule for rule, on our
+   design tokens (--line = --mac-border, --brand = --mac-accent, --brand2 = --mac-accent2, --muted =
+   --mac-text-secondary). Best-before band colours are MacView's (--mac-bb-*). */
+.fg-card { margin-bottom: 14px; padding: 14px; border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-accent); border-radius: 18px; background: var(--mac-panel); }
+.fg-h { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px; }
+.fg-h h2 { margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--mac-accent2, var(--mac-accent)); }
+.fg-muted { color: var(--mac-text-secondary); font-size: 12px; }
+.fg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+.fg-tile { border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-accent); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.fg-tile > span { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mac-text-secondary); }
+.fg-tile > b { display: block; font-family: var(--mac-font-serif); font-weight: 400; font-size: 1.5rem; color: var(--mac-text); }
+.fg-tile > small { display: block; font-size: 11.5px; color: var(--mac-text-secondary); }
+.fg-tile > small b.down { color: var(--mac-bb-exp); }
+.fg-tile.warn > b { color: var(--mac-bb-m8); }
+.fg-sub { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--mac-border); }
+.fg-sub h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--mac-accent2, var(--mac-text)); }
+.fg-legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 11px; color: var(--mac-text-secondary); margin-left: auto; }
+.fg-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.fg-tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fg-check { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--mac-text-secondary); margin: 0; white-space: nowrap; }
+.fg-search.form-control { width: 220px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--mac-border); border-radius: 9px; font-size: 13px; }
+.fg-wrap { overflow: auto; border-radius: 12px; }
+.fg-batch-wrap { max-height: 640px; }
+.fg-log { width: 100%; border-collapse: collapse; font-size: 13px; color: var(--mac-text); }
+.fg-log th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--mac-text-secondary); font-weight: 700; border-bottom: 1px solid var(--mac-border); background: var(--mac-panel); white-space: nowrap; position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--mac-border); }
+.fg-log td { border-bottom: 1px solid var(--mac-border); vertical-align: middle; white-space: nowrap; }
+.fg-log td.num, .fg-log th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.fg-log .fg-empty { color: var(--mac-text-secondary); padding: 14px; }
+.fg-log tr.fg-day td { background: var(--mac-hover); font-weight: 700; color: var(--mac-text); border-top: 1px solid var(--mac-border); }
+.fg-log tr.fg-day td:first-child { text-transform: uppercase; letter-spacing: .04em; font-size: 12.5px; }
+.fg-log tr.fg-gap td.fg-gap-td { height: 14px; padding: 0; border: 0; background: transparent; }
+.fg-style-table tfoot td { font-weight: 700; border-top: 1px solid var(--mac-border); padding-top: 8px; }
+.fg-srow { cursor: pointer; }
+.fg-srow:hover td { background: rgba(var(--mac-green-rgb), .06); }
+.fg-srow.on td { background: rgba(var(--mac-green-rgb), .12); }
+.fg-mix { min-width: 140px; }
+.fg-bar { display: flex; height: 9px; border-radius: 5px; overflow: hidden; background: var(--mac-border); min-width: 120px; }
+.fg-bar i { display: block; height: 100%; }
+.fg-bb-exp { background: var(--mac-bb-exp); }
+.fg-bb-m3 { background: var(--mac-bb-m3); }
+.fg-bb-m8 { background: var(--mac-bb-m8); }
+.fg-bb-m12 { background: var(--mac-bb-m12); }
+.fg-bb-ok { background: var(--mac-bb-ok); }
+.fg-bb-none { background: var(--mac-border-strong, var(--mac-border)); }
+.fg-band { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; }
+.fg-c-exp { color: var(--mac-bb-exp); }
+.fg-c-m3 { color: var(--mac-bb-m3); }
+.fg-c-m8 { color: var(--mac-bb-m8); }
+.fg-c-m12 { color: var(--mac-bb-m12); }
+.fg-c-ok { color: var(--mac-bb-ok); }
+.fg-c-none { color: var(--mac-text-secondary); }
+.fg-days { color: var(--mac-text-secondary); font-size: 11px; margin-left: 6px; }
+.fg-code { font-family: var(--mac-font-mono); font-weight: 600; color: var(--mac-accent2, var(--mac-text)); }
+.fg-bad { color: var(--mac-danger); }
+.fg-warn { color: var(--mac-warning-text, var(--mac-warning)); }
+.fg-log tr.fg-zero td { opacity: .5; }
+.fg-edit.btn { padding: 5px 9px; font-size: 12px; border-color: transparent; background: transparent; color: var(--mac-text); }
+.fg-batch-table .ks-count-flag { margin-top: 0.25rem; white-space: normal; }
+.fg-batch-table .ks-counted-btn { padding: 0 0.4rem; font-size: 0.7rem; line-height: 1.4; }
+/* MacView's head buttons: .btn = second-accent outline, bold 13px; .btn.pri = accent fill */
+.mac-page-actions .btn.fg-head-btn { font-weight: 700; font-size: 13px; padding: 8px 14px; }
+.mac-page-actions .btn.btn-outline-secondary.fg-head-btn { background: transparent; border-color: var(--mac-accent2); color: var(--mac-accent2); }
+.mac-page-actions .btn.btn-outline-secondary.fg-head-btn:hover { background: var(--mac-hover); }
+#kernelAllLinesModal .modal-header { position: relative; padding-right: 3.25rem; }
+#kernelAllLinesModal .modal-body { overflow-x: hidden; }
+#kernelAllLinesModal .kernel-stock-table-wrapper { max-height: calc(100vh - 22rem); }
+@media (max-width: 575.98px) {
+    .fg-legend, .fg-tools { margin-left: 0; }
+    .fg-search.form-control { width: 100%; }
+}

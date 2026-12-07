@@ -1247,7 +1247,17 @@ var _modal_grower_create_kernel_batch = (function () {
             _uploadsInFlight = 0;
             _collectionAddresses = [];
             _selectedCollection = [];
-            ['intakeDeliveryNoteRef', 'intakeConsignmentRef'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeNutPrice'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = false;
+            // The nut price box shows only for "See costs and margins" (checked on the server).
+            if (byId('intakeNutPriceBox') && dataFunctions.costsCall) {
+                byId('intakeNutPriceBox').classList.add('d-none');
+                dataFunctions.costsCall('portal_actor_sees_margins', {}).then(function (ok) {
+                    // Typing a price also needs costs.edit (Procurement / admins); set_delivery_nut_price checks it too.
+                    var canEditCosts = typeof hasAction === 'function' && hasAction('costs.edit');
+                    if (ok === true && canEditCosts && byId('intakeNutPriceBox')) byId('intakeNutPriceBox').classList.remove('d-none');
+                });
+            }
             api._toggleTransporterForm(false);
             api._resetPod();
             showInline('intakeDocsError', '');
@@ -1470,6 +1480,17 @@ var _modal_grower_create_kernel_batch = (function () {
                     });
                     if (!deliveryRes || deliveryRes.success === false) {
                         throw new Error((deliveryRes && deliveryRes.error) || 'the delivery details were rejected');
+                    }
+                    // Optional nut price (round 5). A failure here is reported but does not undo the delivery.
+                    var nutRaw = String((byId('intakeNutPrice') && byId('intakeNutPrice').value) || '').replace(/\s/g, '').replace(',', '.');
+                    if (nutRaw !== '' && !byId('intakeNutPriceBox').classList.contains('d-none')) {
+                        var nutVal = parseFloat(nutRaw);
+                        var nutRes = isFinite(nutVal) && nutVal >= 0
+                            ? await dataFunctions.costsCall('set_delivery_nut_price', { p_kernel_id: kernelResult.id, p_price_per_kg: nutVal, p_is_final: !!(byId('intakeNutPriceFinal') && byId('intakeNutPriceFinal').checked), p_notes: null })
+                            : { success: false, error: 'the nut price is not a number' };
+                        if (!nutRes || nutRes.success === false) {
+                            _common.showToastMessage('Delivery saved, but the nut price was not: ' + ((nutRes && nutRes.error) || 'unknown error') + '. Add it on the batch page.', 'warning');
+                        }
                     }
                 } catch (delErr) {
                     console.warn('[New Delivery] saveKernelDelivery failed:', delErr);

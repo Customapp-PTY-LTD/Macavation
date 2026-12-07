@@ -234,7 +234,8 @@
                 "js/grower_intake_bags.js"
             ],
             "css": [
-                "css/grower_intake_grid.css"
+                "css/grower_intake_grid.css",
+                "css/grower_intake_bags.css"
             ]
         },
         "supplier-intake-grid": {
@@ -294,10 +295,17 @@
             "path": "kernel-production",
             "html": "html/kernel_production_grid.html",
             "js": [
+                "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
+                "../../js/mac-silo-view.js",
+                "../silo-allocation/js/silo_allocation_grid.js",
                 "js/kernel_production_grid.js",
-                "js/kernel_production_batch_actions.js"
+                "js/kernel_production_batch_actions.js",
+                "js/kernel_production_shift_entry.js",
+                "js/kernel_production_cracking.js"
             ],
             "css": [
+                "../../css/mac-silo-view.css",
                 "css/kernel_production_grid.css"
             ]
         },
@@ -404,6 +412,9 @@
             "path": "kernel-dispatch",
             "html": "html/kernel_dispatch_grid.html",
             "js": [
+                "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
+                "js/kernel_sales_view.js",
                 "js/kernel_dispatch_grid.js"
             ],
             "css": [
@@ -684,9 +695,13 @@
             "path": "silo-allocation",
             "html": "html/silo_allocation_grid.html",
             "js": [
+                "../../js/mac-silo-view.js",
+                "../grower-intake/js/grower_intake_bags.js",
                 "js/silo_allocation_grid.js"
             ],
             "css": [
+                "../../css/mac-silo-view.css",
+                "../grower-intake/css/grower_intake_bags.css",
                 "css/silo_allocation_grid.css"
             ]
         },
@@ -702,6 +717,115 @@
             "css": [
                 "css/kernel_pipeline_settings_grid.css",
                 "../kernel-style-prices/css/kernel_style_prices.css"
+            ]
+        },
+        "suppliers": {
+            "description": "Suppliers",
+            "path": "suppliers",
+            "html": "html/suppliers.html",
+            "js": [
+                "../../js/map-outlines.js",
+                "../../js/outline-map.js",
+                "../../js/period-presets.js",
+                "js/suppliers.js"
+            ],
+            "css": [
+                "../../css/outline-map.css",
+                "css/suppliers.css"
+            ]
+        },
+        "customers": {
+            "description": "Customers",
+            "path": "customers",
+            "html": "html/customers.html",
+            "js": [
+                "../../js/map-outlines.js",
+                "../../js/outline-map.js",
+                "../../js/period-presets.js",
+                "js/customers.js"
+            ],
+            "css": [
+                "../../css/outline-map.css",
+                "css/customers.css"
+            ]
+        },
+        "budgets": {
+            "description": "Budgets",
+            "path": "budgets",
+            "html": "html/budgets.html",
+            "js": [
+                "js/budgets.js"
+            ],
+            "css": [
+                "css/budgets.css"
+            ]
+        },
+        "costs-settings": {
+            "description": "Costs settings",
+            "path": "costs-settings",
+            "html": "html/costs_settings.html",
+            "js": [
+                "js/costs_settings.js"
+            ],
+            "css": [
+                "css/costs_settings.css"
+            ]
+        },
+        "monthly-costs": {
+            "description": "Monthly costs",
+            "path": "monthly-costs",
+            "html": "html/monthly_costs.html",
+            "js": [
+                "js/monthly_costs.js"
+            ],
+            "css": [
+                "css/monthly_costs.css"
+            ]
+        },
+        "costs-margins": {
+            "description": "Costs & margins",
+            "path": "costs-margins",
+            "html": "html/costs_margins.html",
+            "js": [
+                "js/costs_margins.js"
+            ],
+            "css": [
+                "css/costs_margins.css"
+            ]
+        },
+        "shell": {
+            "description": "Shell",
+            "path": "shell",
+            "html": "html/shell.html",
+            "js": [
+                "../../js/period-presets.js",
+                "../../js/mac-period-bar.js",
+                "js/shell.js"
+            ],
+            "css": [
+                "css/shell.css"
+            ]
+        },
+        "company-calendar": {
+            "description": "Calendar",
+            "path": "company-calendar",
+            "html": "html/company_calendar.html",
+            "js": [
+                "js/company_calendar.js"
+            ],
+            "css": [
+                "css/company_calendar.css"
+            ]
+        },
+        "transporters": {
+            "description": "Transporters",
+            "path": "transporters",
+            "html": "html/transporters.html",
+            "js": [
+                "js/transporters.js"
+            ],
+            "css": [
+                "css/transporters.css"
             ]
         },
         "kernel-dashboard": {
@@ -805,7 +929,9 @@
             "path": "oil-production",
             "html": "html/oil_production_grid.html",
             "js": [
-                "js/oil_production_grid.js"
+                "js/oil_production_grid.js",
+                "../../js/period-presets.js",
+                "js/oil_pressing.js"
             ],
             "css": [
                 "css/oil_production_grid.css"
@@ -902,6 +1028,9 @@
             "js": [
                 "js/batch_journey_grid.js",
                 "js/batch_journey_detail.js",
+                "js/batch_stages.js",
+                "js/trace_any_code.js",
+                "../sales-reports/js/report-figures-pdf.js",
                 "../document-management/js/document_management_grid.js"
             ],
             "css": [

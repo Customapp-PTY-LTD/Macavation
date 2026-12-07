@@ -6,6 +6,9 @@
 var _oilDispatchGrid = function () {
     'use strict';
 
+    /** Oil sales edit right (oil.sales.edit): without it the page is look-only (no Dispatch). */
+    var canDispatch = function () { return typeof hasAction === 'function' && hasAction('oil.sales.edit'); };
+
     var formatDate = function (v) {
         if (!v) return '';
         if (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY) return _common.formatDateDDMMYYYY(v);
@@ -133,12 +136,13 @@ var _oilDispatchGrid = function () {
                     var lineCount = o.line_count != null ? o.line_count : 0;
                     var totalKg = o.total_kg != null ? Number(o.total_kg) : 0;
                     var statusBadge = typeof KanbanHelper !== 'undefined' ? KanbanHelper.statusBadge(o.status || 'confirmed', 'first') : '<span class="badge bg-secondary">' + (o.status || 'confirmed') + '</span>';
+                    var pendingItems = [
+                        { label: 'View sheet', className: 'js-view-oil-dispatch-order', icon: 'fas fa-clipboard-list', dataAttrs: { 'order-id': o.id || '' } }
+                    ];
+                    if (canDispatch()) pendingItems.push({ label: 'Dispatch', className: 'js-dispatch-oil-order', icon: 'fas fa-truck', dataAttrs: { 'order-id': o.id || '' } });
                     var actions = MacTableActions.render({
                         id: 'odPendingActions' + (o.id || ''),
-                        items: [
-                            { label: 'View sheet', className: 'js-view-oil-dispatch-order', icon: 'fas fa-clipboard-list', dataAttrs: { 'order-id': o.id || '' } },
-                            { label: 'Dispatch', className: 'js-dispatch-oil-order', icon: 'fas fa-truck', dataAttrs: { 'order-id': o.id || '' } }
-                        ]
+                        items: pendingItems
                     });
                     pendingTbody.append('<tr><td>' + buyer + '</td><td>' + deliveryStr + '</td><td>' + createdStr + '</td><td class="text-end">' + lineCount + '</td><td class="text-end">' + _common.formatKg(totalKg) + '</td><td class="mac-table-actions-col">' + statusBadge + ' ' + actions + '</td></tr>');
                 });
@@ -211,7 +215,7 @@ var _oilDispatchGrid = function () {
                 html += '</div>';
                 html += '<div class="kanban-card-actions">';
                 html += '<button type="button" class="btn btn-sm btn-outline-primary js-view-oil-dispatch-order" data-order-id="' + (o.id || '') + '" title="View dispatch sheet"><i class="fas fa-clipboard-list me-1"></i>View</button>';
-                if (!isDispatched) {
+                if (!isDispatched && canDispatch()) {
                     html += '<button type="button" class="btn btn-sm btn-primary js-dispatch-oil-order" data-order-id="' + (o.id || '') + '" title="Complete inspection and dispatch"><i class="fas fa-truck me-1"></i>Dispatch</button>';
                 }
                 html += '</div>';

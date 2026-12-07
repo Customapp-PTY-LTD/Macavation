@@ -83,6 +83,8 @@
                     <div class="tab-pane fade" id="pane-washing" role="tabpanel">
                         <div class="card mb-2"><div class="card-body"><label class="form-label fw-semibold">Washing</label>
                             <div class="row g-2 mb-2"><div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control form-control-sm flatpickr-date" id="ps_wash_date" data-input></div></div>
+                            <div class="form-check mb-2 ps-stage-finished"><input class="form-check-input" type="checkbox" id="ps_wash_finished"><label class="form-check-label" for="ps_wash_finished">Washing finished for this batch</label></div>
+                            <div class="mb-2"><label class="form-label" for="ps_wash_notes">Notes</label><input type="text" class="form-control form-control-sm" id="ps_wash_notes" maxlength="500" placeholder="Optional"></div>
                             <div class="row g-2 mb-2">
                                 <div class="col-md-3"><label class="form-label">Crates In</label><input type="number" class="form-control form-control-sm wash-crate-input" id="ps_wash_crates_in" step="0.01"></div><div class="col-md-3"><label class="form-label">Quantity In (kg)</label><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-wash-manual-kg" id="ps_wash_qty_in"></div>
                                 <div class="col-md-3"><label class="form-label">Floater Crates Out</label><input type="number" class="form-control form-control-sm wash-crate-input" id="ps_wash_floater_crates" step="0.01"></div><div class="col-md-3"><label class="form-label">Floater Quantity Out (kg)</label><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-wash-manual-kg" id="ps_wash_floater_qty"></div>
@@ -90,6 +92,7 @@
                                 <div class="col-md-3"><label class="form-label">Total Crates Out</label><input type="number" class="form-control form-control-sm ps-calc" id="ps_wash_total_crates" step="0.01" readonly tabindex="-1"></div><div class="col-md-3"><label class="form-label">Total Quantity Out (kg)</label><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-calc" id="ps_wash_total_qty" readonly tabindex="-1"></div>
                                 <div class="col-md-3"><label class="form-label">Crate Difference</label><input type="number" class="form-control form-control-sm ps-calc" id="ps_wash_crate_diff" step="0.01" readonly tabindex="-1"></div><div class="col-md-3"><label class="form-label">Quantity Difference (kg)</label><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-calc" id="ps_wash_qty_diff" readonly tabindex="-1"></div>
                             </div>
+                            <div class="ps-wash-balance" id="psWashBalanceNote" aria-live="polite"></div>
                             <p class="mb-1"><strong>Peracetic Acid Testing</strong></p>
                             <table class="table align-middle table-bordered mb-2" style="max-width:400px"><thead><tr><th>Test #</th><th>Time</th><th>Pass</th></tr></thead><tbody>
                                 <tr><td>1</td><td><div class="input-group input-group-sm"><input type="time" class="form-control form-control-sm" id="ps_wash_test1_time"><button type="button" class="btn btn-outline-secondary js-clear-time-input" data-target="#ps_wash_test1_time" title="Clear time" aria-label="Clear test 1 time">&times;</button></div></td><td><input type="checkbox" class="form-check-input" id="ps_wash_test1_pass"></td></tr>
@@ -104,6 +107,8 @@
                     <div class="tab-pane fade" id="pane-sorting" role="tabpanel">
                         <div class="card mb-2"><div class="card-body"><label class="form-label fw-semibold">Sorting</label>
                             <div class="row g-2 mb-2"><div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control form-control-sm flatpickr-date" id="ps_sort_date" data-input></div></div>
+                            <div class="form-check mb-2 ps-stage-finished"><input class="form-check-input" type="checkbox" id="ps_sort_finished"><label class="form-check-label" for="ps_sort_finished">Sorting finished for this batch</label></div>
+                            <div class="mb-2"><label class="form-label" for="ps_sort_notes">Notes</label><input type="text" class="form-control form-control-sm" id="ps_sort_notes" maxlength="500" placeholder="Optional"></div>
                             <div class="row g-2 mb-2"><div class="col-md-3"><label class="form-label">Floater Crates In</label><input type="number" class="form-control form-control-sm sort-crate-input" id="ps_sort_floater_crates_in" step="0.01"></div><div class="col-md-3"><label class="form-label">Floater Quantity In (kg)</label><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-sort-manual-kg" id="ps_sort_floater_qty_in"></div></div>
                             <table class="table align-middle table-bordered mb-2"><thead><tr><th>Style</th><th>Sound Kernel Crates Out</th><th>Sound Kernel Quantity Out (kg)</th></tr></thead><tbody>
                                 <tr><td>0</td><td><input type="number" class="form-control form-control-sm sort-crate-input" id="ps_sort_style0_crates" step="0.01" data-qty="ps_sort_style0_qty" data-group="sk"></td><td><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm ps-sort-manual-kg" id="ps_sort_style0_qty"></td></tr>
@@ -128,6 +133,8 @@
                     <div class="tab-pane fade" id="pane-packing" role="tabpanel">
                         <div class="card mb-2"><div class="card-body"><label class="form-label fw-semibold">Packing</label>
                             <div class="row g-2 mb-2"><div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control form-control-sm flatpickr-date" id="ps_pack_date" data-input></div></div>
+                            <div class="form-check mb-2 ps-stage-finished"><input class="form-check-input" type="checkbox" id="ps_pack_finished"><label class="form-check-label" for="ps_pack_finished">Packing finished for this batch</label></div>
+                            <div class="mb-2"><label class="form-label" for="ps_pack_notes">Notes</label><input type="text" class="form-control form-control-sm" id="ps_pack_notes" maxlength="500" placeholder="Optional"></div>
                             <table class="table align-middle table-bordered mb-2"><thead><tr><th>Style</th><th>Cartons</th><th>Quantity (kg)</th></tr></thead><tbody>
                                 <tr><td>SP</td><td><input type="number" class="form-control form-control-sm pack-carton-input" id="ps_pack_sk_sp_cartons" step="0.01" data-qty="ps_pack_sk_sp_qty" data-group="sk"></td><td><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm" id="ps_pack_sk_sp_qty" readonly tabindex="-1" style="background:var(--mac-bg-tertiary,#f0f0ee);"></td></tr>
                                 <tr><td>0</td><td><input type="number" class="form-control form-control-sm pack-carton-input" id="ps_pack_sk_0_cartons" step="0.01" data-qty="ps_pack_sk_0_qty" data-group="sk"></td><td><input type="text" inputmode="decimal" class="js-kg-input form-control form-control-sm" id="ps_pack_sk_0_qty" readonly tabindex="-1" style="background:var(--mac-bg-tertiary,#f0f0ee);"></td></tr>
@@ -148,7 +155,7 @@
                             <div class="row g-2 mb-2">
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">Packed by (signature)</label>
-                                    <div style="border:1px solid var(--mac-border,#ccc);border-radius:6px;background:#fff;position:relative;">
+                                    <div style="border:1px solid var(--mac-border,#ccc);border-radius:6px;background:var(--mac-bg-secondary);position:relative;">
                                         <canvas id="ps_pack_signature_canvas" width="400" height="150" style="width:100%;height:150px;display:block;"></canvas>
                                         <button type="button" class="btn btn-sm btn-outline-secondary" id="ps_pack_signature_clear" style="position:absolute;top:4px;right:4px;font-size:0.7rem;padding:2px 8px;">Clear</button>
                                     </div>

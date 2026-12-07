@@ -2047,6 +2047,243 @@ var _dataFunctions = function () {
         upsertTransportType: async function (name, id = null, isActive = true, token = null) {
             return this._kpUnwrap(await this.callFunction('upsert_transport_type', { p_name: name, p_id: id, p_is_active: isActive }, token, { useCache: false }));
         },
+        // ---- Transporters page: details, routes and the rate sheet (migration 20261127090000) ----
+        /** { transporters[], routes[], rates[], today }. null when the migration is not on this database. */
+        getTransportSheet: async function (token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_transport_sheet', {}, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        saveTransporter: async function (id, data, token = null) {
+            return this._kpUnwrap(await this.callFunction('save_transporter',
+                { p_id: id || null, p_data: data || {}, p_user_id: this.getCurrentUserId() || null },
+                token, { useCache: false, preserveNullParams: true }));
+        },
+        saveTransportRoute: async function (route, token = null) {
+            return this._kpUnwrap(await this.callFunction('save_transport_route', {
+                p_id: route.id || null, p_code: route.code, p_origin: route.origin, p_destination: route.destination || null,
+                p_km: route.km == null ? null : route.km, p_notes: route.notes || null,
+                p_is_active: route.is_active !== false, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** rate.is_active === false removes the rate. */
+        saveTransportRate: async function (rate, token = null) {
+            return this._kpUnwrap(await this.callFunction('save_transport_rate', {
+                p_id: rate.id || null, p_transporter_id: rate.transporter_id || null, p_route_id: rate.route_id || null,
+                p_rate_zar: rate.rate_zar == null ? null : rate.rate_zar,
+                p_valid_from: rate.valid_from || null, p_valid_to: rate.valid_to || null, p_notes: rate.notes || null,
+                p_is_active: rate.is_active !== false, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Every load in a period (in / out, kernel / oil) for Performance & spend (20261127150000); null if not available. */
+        getTransportPerformance: async function (from, to, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_transport_performance', { p_from: from, p_to: to }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Suppliers screen: deliveries (NIS ledger + live intake), oil raws and the supplier directory for a period. */
+        getSupplierPerformance: async function (from, to, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_supplier_performance', { p_from: from, p_to: to }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Customers screen: sales lines (kernel, oil, export register) for a period + customer directory. value is null for roles without prices. */
+        getCustomerPerformance: async function (from, to, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_customer_performance', { p_from: from, p_to: to }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Kernel stock value: latest price per style (list price, else customer average). Empty for roles without prices. */
+        getKernelStockPrices: async function (token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_kernel_stock_prices', {}, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Oil Production > Pressing: oil out by day, cake, raws received and the period's targets. */
+        getOilPressing: async function (from, to, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_oil_pressing', { p_from: from, p_to: to }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Certificates of analysis attached to one oil lot. */
+        getOilLotCoa: async function (lotId, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_oil_lot_coa', { p_lot_id: lotId }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Replace an oil lot's certificate list ([{ name, file_link, file_id }]). */
+        setOilLotCoa: async function (lotId, files, token = null) {
+            const r = this._kpUnwrap(await this.callFunction('set_oil_lot_coa', { p_lot_id: lotId, p_files: files || [] }, token, { useCache: false }));
+            this.clearCachePattern('oil_stock_lots');
+            return r;
+        },
+        /**
+         * Costs and margins (MacView round 5): one wrapper for the costs functions, each of which checks
+         * "See costs and margins" on the server. Only the names below may be called through it.
+         * Returns the function's own { success, error, ... } answer, or { success:false, error } on a network fault.
+         */
+        costsCall: async function (fn, params, token = null) {
+            const allowed = ['get_costs_settings', 'save_nut_price_sources', 'save_nut_price', 'remove_nut_price',
+                'save_transfer_price', 'remove_transfer_price', 'save_cost_category', 'save_margin_floor',
+                'set_delivery_nut_price', 'get_delivery_nut_cost', 'portal_actor_sees_margins',
+                'get_monthly_costs', 'save_monthly_costs',
+                'get_costs_margins', 'get_batch_margins'];
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown costs function.' };
+            // The save_* / set_* functions declare no DEFAULTs, so every argument must reach PostgREST -
+            // a stripped null (new row p_id, cleared margin floor, p_notes) makes it "Could not find the
+            // function". Send nulls as nulls; undefined becomes null too.
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
+            try {
+                const r = this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
+                return r == null ? { success: false, error: 'No answer from the server.' } : r;
+            } catch (e) {
+                return { success: false, error: (e && e.message) || 'Could not reach the server.' };
+            }
+        },
+        /** Budgets screen: one financial year, every budget line x month with actuals (rand lines empty without prices). */
+        getBudgetYear: async function (fy, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_budget_year', { p_fy: parseInt(fy, 10) }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Save one month's budget (the same monthly target row the Targets screen saves). */
+        setBudgetMonth: async function (metricKey, month, value, token = null) {
+            const r = this._kpUnwrap(await this.callFunction('set_budget_month', { p_metric_key: metricKey, p_month: month, p_value: Number(value) }, token, { useCache: false }));
+            this.clearCachePattern('report_targets_');
+            this.clearCachePattern('report_instance_');
+            return r;
+        },
+        /** Shell screen: bags by batch (from cracking sheets) and every shell sale. Prices empty for roles without them. */
+        getShellOverview: async function (token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_shell_overview', {}, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Add (sale.id null) or change a shell sale. Server refuses more bags than are on hand. */
+        saveShellSale: async function (sale, token = null) {
+            return this._kpUnwrap(await this.callFunction('save_shell_sale', {
+                p_id: sale.id || null, p_sale_date: sale.date, p_customer_id: sale.customerId || null, p_customer_name: sale.customerName,
+                p_invoice_number: sale.invoice || null, p_bags: sale.bags, p_price_per_bag: sale.price, p_notes: sale.notes || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Take a shell sale back (kept, marked void); its bags return to stock. */
+        voidShellSale: async function (id, reason, token = null) {
+            return this._kpUnwrap(await this.callFunction('void_shell_sale', { p_id: id, p_reason: reason || null }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Save (or clear, with nulls) a supplier's / customer's map pin. */
+        setContactLocation: async function (contactId, lat, lng, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_contact_location', {
+                p_contact_id: contactId, p_lat: lat, p_lng: lng
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** A delivery's rate with the route it came from; reason needed when it differs from the sheet. */
+        setTransportRateFromRoute: async function (kernelId, rateZar, routeId, reason, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_transport_rate_from_route', {
+                p_kernel_id: kernelId, p_rate_zar: rateZar, p_route_id: routeId || null, p_override_reason: reason || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        // ---- Batch stages (migration 20261127210000) ----
+        /** { stages: [{no,name,hint,count,kg}], batches: [...] }; completed batches only when asked. null on error. */
+        getBatchStages: async function (includeCompleted, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_batch_stages', { p_include_completed: !!includeCompleted }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** Trace any code (migration 20261128210000): the chains for every batch the code belongs to. null on error. */
+        traceAnyCode: async function (code, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('trace_any_code', { p_code: code }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        getKernelStageHistory: async function (kernelId, token = null) {
+            try {
+                return this._kpUnwrap(await this.callFunction('get_kernel_stage_history', { p_kernel_id: kernelId }, token, { useCache: false }));
+            } catch (e) {
+                return null;
+            }
+        },
+        requestKernelInvoice: async function (kernelId, note, token = null) {
+            return this._kpUnwrap(await this.callFunction('request_kernel_invoice', {
+                p_kernel_id: kernelId, p_note: note || null, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        markKernelInvoiced: async function (kernelId, invoiceRef, token = null) {
+            return this._kpUnwrap(await this.callFunction('mark_kernel_invoiced', {
+                p_kernel_id: kernelId, p_invoice_ref: invoiceRef || null, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        moveKernelStageBack: async function (kernelId, note, token = null) {
+            return this._kpUnwrap(await this.callFunction('move_kernel_stage_back', {
+                p_kernel_id: kernelId, p_note: note || null, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        // ---- Home "Needs attention" (migration 20261127170000) ----
+        /** { items: [{severity bad|warn|info, kind, kernel_id, batch_number, section, text}], recovery_target }; null on error. */
+        getNeedsAttention: async function (token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_needs_attention', {}, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        // ---- Intake lab results checked and reviewed (migration 20261127110000) ----
+        /** Bands, automatic Pass / Fail with reasons, and the review for one delivery; null if not available. */
+        getKernelIntakeLab: async function (kernelId, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_kernel_intake_lab', { p_kernel_id: kernelId }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
+        /** decision: 'pass' | 'hold' | 'reject' | 'reviewed'. A note is needed for hold and reject. */
+        reviewKernelIntakeResults: async function (kernelId, decision, note, token = null) {
+            return this._kpUnwrap(await this.callFunction('review_kernel_intake_results', {
+                p_kernel_id: kernelId, p_decision: decision, p_note: note || null, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Silo ideal fill levels (MacView round 4). */
+        getSiloIdeals: async function (token = null) {
+            try { return this._kpUnwrap(await this.callFunction('get_silo_ideals', {}, token, { useCache: false })); } catch (e) { return null; }
+        },
+        setSiloIdeal: async function (siloNumber, idealKg, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_silo_ideal', { p_silo_number: siloNumber, p_ideal_kg: idealKg }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** Weeks of NIS cover on the company calendar (get_nis_cover). */
+        getNisCover: async function (token = null) {
+            return this._kpUnwrap(await this.callFunction('get_nis_cover', {}, token, { useCache: false }));
+        },
         upsertSiloCapacity: async function (siloNumber, capacityKg, token = null) {
             return this._kpUnwrap(await this.callFunction('upsert_silo_capacity', { p_silo_number: siloNumber, p_capacity_kg: capacityKg }, token, { useCache: false }));
         },
@@ -2409,6 +2646,29 @@ var _dataFunctions = function () {
                 p_kg_override: (kgOverride === '' || kgOverride == null) ? null : Number(kgOverride),
                 p_note: note || null
             }, token);
+        },
+
+        /** Bags / transporter / collection date for the truck ids save_procurement_delivery returned (20261127130000). */
+        setProcurementTruckDetails: async function (ids, bags, transporterId, collectionDate, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('set_procurement_truck_details', {
+                    p_ids: ids || [], p_bags: bags == null ? null : bags, p_transporter_id: transporterId || null,
+                    p_collection_date: collectionDate || null, p_user_id: this.getCurrentUserId() || null
+                }, token, { useCache: false, preserveNullParams: true }));
+                return r && typeof r === 'object' ? r : { success: false, error: 'No reply from the server.' };
+            } catch (e) {
+                return { success: false, error: (e && e.message) || 'Could not save the truck details.' };
+            }
+        },
+
+        /** Company calendar: { today, days[{day, value, kind, label, day_type, note, holiday}], deliveries[] }; null if not available. */
+        getCompanyCalendar: async function (from, to, token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_company_calendar', { p_from: from, p_to: to }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
         },
 
         /** settings = { planned_kg_per_day?, opening_mode?: 'system'|'manual', opening_kg?, opening_as_of? } */
@@ -3720,6 +3980,22 @@ var _dataFunctions = function () {
             return this._kpUnwrap(await this.callFunction('update_silo_run_times', {
                 p_run_id: runId, p_opened_at: openedAt, p_closed_at: closedAt
             }, token, { useCache: false }));
+        },
+        // ---- Cracking downtime (migration 20261127190000) ----
+        /** Downtime minutes (0 / blank clears it) and an optional reason on one cracking (silo) run. */
+        setSiloRunDowntime: async function (runId, minutes, reason, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_silo_run_downtime', {
+                p_run_id: runId, p_minutes: minutes || 0, p_reason: reason || null, p_user_id: this.getCurrentUserId() || null
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
+        /** { today_minutes, week_minutes, today_runs, week_runs } for the home tiles; null on error. */
+        getCrackingDowntimeSummary: async function (token = null) {
+            try {
+                var r = this._kpUnwrap(await this.callFunction('get_cracking_downtime_summary', {}, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
         },
 
         /**
@@ -5080,7 +5356,7 @@ var _dataFunctions = function () {
             return {
                 total_production_kg: Number(row.total_production_kg) || 0,
                 active_batches: Number(row.active_batches) || 0,
-                total_sales: Number(row.total_sales) || 0,
+                total_sales: row.total_sales == null ? null : (Number(row.total_sales) || 0),   // null = role without "See costs and prices"
                 quality_pass_rate: Number(row.quality_pass_rate) || 0
             };
         },

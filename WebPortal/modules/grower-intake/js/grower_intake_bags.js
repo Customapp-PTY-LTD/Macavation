@@ -55,6 +55,25 @@ var _giBags = (function () {
     function mark(t) { return t.fa ? '<i class="fas ' + t.fa + '" aria-hidden="true"></i>' : esc(t.l); }
     function icon(t) { return '<span class="gib-ic ' + t.cls + '" aria-hidden="true">' + mark(t) + '</span>'; }
 
+    /** Bags in a silo count for what is left of them: share each batch's remaining kg in a silo over its bags there
+     *  (x.left). Without the silo figures (not loaded) every bag keeps its full weight. */
+    function applySiloLeft(batches, silos) {
+        if (!silos) return;
+        var left = {};
+        silos.forEach(function (s) {
+            (s.contents || []).forEach(function (c) { left[String(c.kernel_id) + '|silo:' + s.silo_number] = Number(c.kg) || 0; });
+        });
+        batches.forEach(function (b) {
+            var tot = {};
+            b.bags.forEach(function (x) { if (x.loc.indexOf('silo:') === 0) tot[x.loc] = (tot[x.loc] || 0) + x.kg; });
+            b.bags.forEach(function (x) {
+                if (x.loc.indexOf('silo:') !== 0) return;
+                var l = left[String(b.kernel_id) + '|' + x.loc];
+                x.left = (l == null || !(tot[x.loc] > 0)) ? x.kg : x.kg * (l / tot[x.loc]);
+            });
+        });
+    }
+
     function bagKg(b) { return b.bags.reduce(function (s, x) { return s + (Number(x.kg) || 0); }, 0); }
     function movableNos(b) { return b.bags.filter(function (x) { return tagOf(x.loc).movable; }).map(function (x) { return x.no; }); }
 
@@ -110,6 +129,8 @@ var _giBags = (function () {
     /** Redraw the batches but stay put: the board replaces every column, which would jump each one back to its top. */
     function rerenderGrid() {
         if (typeof _growerIntakeGrid === 'undefined' || !_growerIntakeGrid.filterIntakeBatches) return;
+        // Stockholding loads this file too: only redraw when the Receiving table or board is on screen.
+        if (!document.getElementById('intakeBatchesTableBody') && !document.getElementById('giKanbanBoard')) return;
         var cols = {}, x = window.scrollX, y = window.scrollY;
         $('#giKanbanBoard .kanban-column-body').each(function () { cols[$(this).data('column-key')] = this.scrollTop; });
         _growerIntakeGrid.filterIntakeBatches();
@@ -299,6 +320,32 @@ var _giBags = (function () {
         });
     }
 
+    /** Released batches whose bags are all cracked (or that have none): the table's "In production" rows. */
+    function productionBatches() {
+        if (!state.loaded) return [];
+        return state.batches.filter(function (b) {
+            return b.status === 'production' && !b.bags.some(function (x) { return x.loc !== 'cracked'; });
+        }).map(function (b) {
+            return {
+                id: b.kernel_id, batch_number: b.batch_number, grower_name: b.grower_name, received_date: b.received_date,
+                wet_nis_received_kg: b.wet_nis_received_kg, actual_wet_nis_kg: b.actual_wet_nis_kg, status: 'production',
+                _released: true, _inProduction: true
+            };
+        });
+    }
+
+    /** One batch's bags for the Receiving table: count, kg not cracked yet, bags with no place, and
+     *  where the rest are ('' when unknown). null until the bags have loaded or when none are recorded. */
+    function batchStats(kernelId) {
+        var b = state.loaded ? state.byId[kernelId] : null;
+        if (!b || !b.bags.length) return null;
+        var stockKg = 0, notPlaced = 0, places = [], codes = [];
+        b.bags.forEach(function (x) { if (x.loc !== 'cracked') stockKg += Number(x.left != null ? x.left : x.kg) || 0; if (!x.loc) notPlaced++; });
+        groups(b).forEach(function (g) { if (g.key && g.key !== 'cracked') { places.push(g.label); codes.push(g.key); } });
+        return { bags: b.bags.length, stockKg: stockKg, notPlaced: notPlaced, places: places, codes: codes,
+                 allCracked: !b.bags.some(function (x) { return x.loc !== 'cracked'; }) };
+    }
+
     // ------------------------------------------------------------------ moving bags
 
     function toastUndo(message, undo) {
@@ -354,7 +401,7 @@ var _giBags = (function () {
         });
     }
 
-    function areaMoveDialog(code) {
+    function areaMoveDialog(code, kernelId) {
         var list = state.batches.filter(function (b) { return b.bags.some(function (x) { return (x.loc || '') === code; }); });
         if (!list.length) { _common.showErrorToast('Nothing is stored here.'); return; }
         var here = function (b) { return b.bags.filter(function (x) { return (x.loc || '') === code; }).map(function (x) { return x.no; }); };
@@ -362,7 +409,7 @@ var _giBags = (function () {
         var html = '<div class="text-start gib-dialog">' +
             '<label class="form-label small mb-1" for="gibDlgBatch">Batch</label>' +
             '<select class="form-select mb-3" id="gibDlgBatch">' + list.map(function (b) {
-                return '<option value="' + esc(b.kernel_id) + '">' + esc(macBatchNo.format(b.batch_number)) + ' · ' + esc(b.grower_name || '') + ' · ' + plural(here(b).length, 'bag', 'bags') + ' here</option>';
+                return '<option value="' + esc(b.kernel_id) + '"' + (kernelId && String(kernelId) === String(b.kernel_id) ? ' selected' : '') + '>' + esc(macBatchNo.format(b.batch_number)) + ' · ' + esc(b.grower_name || '') + ' · ' + plural(here(b).length, 'bag', 'bags') + ' here</option>';
             }).join('') + '</select>' +
             '<div class="gib-dlg-range mb-3"><span>Bags</span><input type="text" inputmode="numeric" class="form-control gib-num" id="gibDlgFrom" aria-label="From bag">' +
             '<span>to</span><input type="text" inputmode="numeric" class="form-control gib-num" id="gibDlgTo" aria-label="To bag"></div>' +
@@ -404,7 +451,7 @@ var _giBags = (function () {
             var n = 0;
             b.bags.forEach(function (x) {
                 if (!match(x.loc || '')) return;
-                n++; kgSum += Number(x.kg) || 0;
+                n++; kgSum += Number(x.left != null ? x.left : x.kg) || 0;
                 if (x.est) estKg += Number(x.kg) || 0;
             });
             if (n) { bags += n; batches++; }
@@ -431,8 +478,49 @@ var _giBags = (function () {
             '<span class="gib-srow-act">' + (opts.action || '') + '</span></div>';
     }
 
+    /** Stockholding: each storage area drawn as a tank (MacView "stores"), with kg, batches and its
+     *  Move bags / Place them button. Tap a tank to see the bags in it (same detail as the list). */
+    function storageTank(code, t, label, p, opts) {
+        var cap = opts.cap || 0;
+        var pct = cap ? p.kg / cap * 100 : null;
+        var tier = pct == null ? 'none' : (pct >= 80 ? 'high' : pct >= 40 ? 'mid' : pct > 0 ? 'low' : 'empty');
+        var sub = [plural(p.batches, 'batch', 'batches'), plural(p.bags, 'bag', 'bags')];
+        if (cap) sub.push('holds ' + kg(cap) + ' kg');
+        if (p.estKg > 0.005) sub.push(tonnes(p.estKg) + ' estimated');
+        return '<div class="gib-store' + (opts.cls ? ' ' + opts.cls : '') + (state.card === code ? ' is-on' : '') + '">' +
+            '<button type="button" class="gib-store-main js-gib-card" data-code="' + esc(code) + '"' + (p.bags ? '' : ' disabled') + ' aria-expanded="' + (state.card === code) + '">' +
+            '<span class="gib-store-name">' + icon(t) + esc(label) + '</span>' +
+            '<span class="gib-tank" role="img" aria-label="' + esc(label) + (pct == null ? '' : ' ' + Math.round(pct) + ' percent full') + '">' +
+            '<i class="gib-tank-' + tier + '" style="height:' + (pct == null ? (p.bags ? 100 : 0) : Math.min(100, pct)).toFixed(1) + '%"></i>' +
+            '<b>' + (pct == null ? (p.bags ? esc(p.bags) : '–') : Math.round(pct) + '%') + '</b></span>' +
+            '<span class="gib-store-fig"><span class="gib-store-kg">' + esc(kg(p.kg)) + ' kg</span>' +
+            '<span class="gib-store-s">' + esc(sub.join(' · ')) + '</span>' +
+            (pct != null && pct > 90 ? '<b class="gib-full">Full soon</b>' : '') + '</span></button>' +
+            (opts.action ? '<span class="gib-store-act">' + opts.action + '</span>' : '') + '</div>';
+    }
+
+    function renderTanks($host) {
+        var mv = canMove(), html = '';
+        var un = placeTotals(function (l) { return l === ''; });
+        if (un.bags) {
+            html += storageTank('', tagOf(''), 'Not placed yet', un, {
+                cls: 'is-none',
+                action: mv ? '<button type="button" class="btn btn-sm btn-primary js-gib-area-move" data-code="">Place them</button>' : ''
+            });
+        }
+        state.areas.forEach(function (a) {
+            var p = placeTotals(function (l) { return l === a.code; });
+            html += storageTank(a.code, tagOf(a.code), a.label, p, {
+                cap: Number(a.capacity_kg) || 0,
+                action: mv && p.bags ? '<button type="button" class="btn btn-sm btn-outline-secondary js-gib-area-move" data-code="' + esc(a.code) + '">Move bags</button>' : ''
+            });
+        });
+        $host.html(html);
+    }
+
     function renderStorage() {
-        var $list = $('#giStorageCards');
+        var $tanks = $('#giStorageTanks');
+        var $list = $tanks.length ? $tanks : $('#giStorageCards');
         if (!$list.length) return;
         var $note = $('#giStorageNote');
         if (state.failed) {
@@ -442,6 +530,9 @@ var _giBags = (function () {
             return;
         }
         if (!state.loaded) return;
+        if ($tanks.length) {
+            renderTanks($tanks);
+        } else {
         var mv = canMove(), html = '';
 
         var un = placeTotals(function (l) { return l === ''; });
@@ -464,6 +555,7 @@ var _giBags = (function () {
             action: '<button type="button" class="btn btn-link btn-sm p-0 js-gib-silos">Silos screen →</button>'
         });
         $list.html(html);
+        }
 
         var bagless = state.batches.filter(function (b) { return !b.bags.length; });
         var baglessKg = bagless.reduce(function (s, b) { return s + (Number(b.actual_wet_nis_kg != null ? b.actual_wet_nis_kg : b.wet_nis_received_kg) || 0); }, 0);
@@ -671,8 +763,12 @@ var _giBags = (function () {
             if (!isUuid(id) || !state.byId[id]) return;
             state.open[id] = true;
             if (!state.sel[id]) initSel(state.byId[id]);
-            $('#searchIntakeBatchesInput').val('');
-            $('#filterIntakeBatchStatus').val('');
+            // Stockholding has no batch table: open the batch on Find a batch instead.
+            if (!document.getElementById('intakeBatchesTableBody') && !document.getElementById('giKanbanBoard')) {
+                if (typeof _appRouter !== 'undefined' && _appRouter.openWith) _appRouter.openWith('batch-journey', { openKernelId: id });
+                return;
+            }
+            if (typeof _growerIntakeGrid !== 'undefined' && _growerIntakeGrid.resetFilters) _growerIntakeGrid.resetFilters();
             rerenderGrid();
             var el = document.querySelector('#giKanbanBoard [data-batch-id="' + id + '"], #intakeBatchesTableBody [data-batch-id="' + id + '"]');
             if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -698,6 +794,13 @@ var _giBags = (function () {
         load: async function () {
             var res = (typeof dataFunctions !== 'undefined' && dataFunctions.getIntakeBagOverview)
                 ? await dataFunctions.getIntakeBagOverview(400) : null;
+            // What is left in each silo (silo_allocations.remaining_kg, the figure on the silo cards).
+            // A bag's own kg is its delivery weight; part of it may already be cracked.
+            var silos = null;
+            try {
+                var so = (res && typeof dataFunctions.getSiloOverview === 'function') ? await dataFunctions.getSiloOverview() : null;
+                if (so && so.success !== false && Array.isArray(so.silos)) { silos = so.silos; }
+            } catch (e) { silos = null; }
             if (!res) {
                 state.failed = true;
                 state.loaded = false;
@@ -709,11 +812,13 @@ var _giBags = (function () {
                 state.batches = (Array.isArray(res.batches) ? res.batches : []).map(function (b) {
                     return Object.assign({}, b, {
                         bags: (Array.isArray(b.bags) ? b.bags : []).map(function (x) {
-                            return { no: parseInt(x.no, 10), kg: Number(x.kg) || 0, loc: x.loc || '',
+                            var w = Number(x.kg) || 0;
+                            return { no: parseInt(x.no, 10), kg: w, left: w, loc: x.loc || '',
                                      est: !!x.est, at: x.at || null, estKg: x.est_kg != null ? Number(x.est_kg) : null };
                         }).filter(function (x) { return x.no > 0; })
                     });
                 });
+                applySiloLeft(state.batches, silos);
                 state.byId = {};
                 state.batches.forEach(function (b) { state.byId[b.kernel_id] = b; });
                 // keep picks only for bags that can still move
@@ -727,6 +832,7 @@ var _giBags = (function () {
             }
             renderStorage();
             rerenderGrid();
+            if (typeof state.onLoad === 'function') { try { state.onLoad(); } catch (e) { console.error('[giBags] onLoad', e); } }
             runHandoff();
         },
 
@@ -743,6 +849,29 @@ var _giBags = (function () {
         tableToggle: tableToggle,
         tableRow: tableRow,
         releasedBatches: releasedBatches,
+        productionBatches: productionBatches,
+        batchStats: batchStats,
+        isLoaded: function () { return state.loaded; },
+        /** True when the batch still has a bag that is not cracked (Receiving: "Ready to crack"). */
+        hasWaitingBags: function (id) { var b = state.loaded ? state.byId[id] : null; return !!b && b.bags.some(function (x) { return x.loc !== 'cracked'; }); },
+        /** Stockholding draws its own location cards: a read-only copy of the areas and batches with bags. */
+        snapshot: function () {
+            return {
+                loaded: state.loaded, failed: state.failed, areas: state.areas.slice(), moves: state.moves.slice(),
+                batches: state.batches.map(function (b) { return Object.assign({}, b, { bags: b.bags.map(function (x) { return Object.assign({}, x); }) }); })
+            };
+        },
+        /** Called after every load (first load, a move, an undo). */
+        setOnLoad: function (fn) { state.onLoad = fn; },
+        renderMoves: renderMoves,
+        canMove: canMove,
+        /** Place / move dialog for the bags in one place ('' = not placed yet), optionally on one batch. */
+        placeDialog: function (code, kernelId) { if (canMove()) areaMoveDialog(code == null ? '' : String(code), kernelId); },
+        areaLabel: function (code) { var a = areaOf(code); return a ? a.label : code; },
+        /** Batches with at least one bag not cracked yet (Stockholding "Total on hand" tile). */
+        stockBatchCount: function () {
+            return state.batches.filter(function (b) { return b.bags.some(function (x) { return x.loc !== 'cracked'; }); }).length;
+        },
         renderStorage: renderStorage,
         noDragSelector: '.gib-panel, .gib-toggle'
     };

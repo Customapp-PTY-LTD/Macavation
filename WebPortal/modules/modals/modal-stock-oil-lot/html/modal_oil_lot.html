@@ -100,6 +100,12 @@
                         <input type="text" class="form-control" id="oilLotCoaStatus" placeholder="e.g., Received">
                     </div>
                     <div class="col-12">
+                        <label for="oilLotCoaFiles" class="form-label">Certificates of analysis</label>
+                        <input type="file" class="form-control d-none" id="oilLotCoaFiles" multiple accept="image/*,application/pdf">
+                        <div class="form-text" id="oilLotCoaHint"></div>
+                        <div class="mt-2" id="oilLotCoaList"></div>
+                    </div>
+                    <div class="col-12">
                         <label for="oilLotNotes" class="form-label">Notes</label>
                         <textarea class="form-control" id="oilLotNotes" rows="3"></textarea>
                     </div>

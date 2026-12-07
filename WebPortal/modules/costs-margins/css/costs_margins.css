@@ -1,0 +1,15 @@
+/* Costs & margins (modules/costs-margins) — MacView round 5. Colours are design tokens only. */
+#cmgModule .cmg-scroll { overflow-x: auto; }
+#cmgModule .cmg-table { min-width: 1150px; }
+#cmgModule .cmg-table th, #cmgModule .cmg-table td { white-space: nowrap; }
+#cmgModule .cmg-table thead th { position: sticky; top: 0; background: var(--mac-panel); z-index: 1; }
+#cmgModule .cmg-line { position: sticky; left: 0; background: var(--mac-panel); z-index: 1; min-width: 210px; }
+#cmgModule .cmg-num { text-align: right; font-variant-numeric: tabular-nums; }
+#cmgModule .cmg-ytd { border-left: 2px solid var(--bs-border-color); font-weight: 600; }
+#cmgModule .cmg-strong td { font-weight: 600; border-top: 2px solid var(--bs-border-color); }
+#cmgModule .cmg-sub td { font-size: .85em; color: var(--bs-secondary-color); }
+#cmgModule .cmg-good { color: var(--bs-success); }
+#cmgModule .cmg-bad { color: var(--bs-danger); }
+#cmgModule .cmg-est { font-size: .72em; color: var(--bs-secondary-color); font-weight: 400; }
+#cmgModule .cmg-help { font-size: .85em; color: var(--bs-secondary-color); }
+#cmgModule .cmg-part { box-shadow: inset 0 -2px 0 var(--mac-accent, var(--bs-primary)); }

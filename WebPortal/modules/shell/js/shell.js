@@ -1,0 +1,192 @@
+/**
+ * Shell (route 'shell'; Mike's MacView round 3, 27 Nov 2026).
+ *
+ * Bags on hand, kg and average kg a bag; stock by batch and weigh day; shell sales per bag
+ * (customer, invoice, bags, price per bag), oldest bags first, with the period's sales and value.
+ *
+ * Data: get_shell_overview / save_shell_sale / void_shell_sale (migration 20261128150000). Bags come
+ * from the shell rows on the cracking sheet (kernel.cracking_data); a batch whose shell lot was
+ * dispatched or written off in the old Shell waste menu counts as gone. The server refuses a sale
+ * of more bags than are on hand, and only roles with shell.sales.edit AND "See costs and prices"
+ * may record one. Prices and values come back empty for roles without prices.
+ *
+ * Security: every DB-sourced or typed string goes into the DOM through esc() / .text() / .val().
+ */
+var _shell = (function () {
+    'use strict';
+
+    var NS = '.shl';
+    var CUSTOMER_TYPES = ['kernel_customer', 'customer', 'both', 'oil_protein_customer'];
+    var state = { data: null, range: null, bar: null, customers: [], editing: null };
+
+    function esc(v) { return (typeof _common !== 'undefined' && _common.escapeHtml) ? _common.escapeHtml(v) : String(v == null ? '' : v); }
+    function toast(msg, type) { if (typeof _common !== 'undefined' && _common.showToastMessage) _common.showToastMessage(msg, type || 'success'); }
+    function kgTxt(v) { return _common.formatKg(Number(v) || 0) + ' kg'; }
+    function money(v) { return v == null ? '—' : 'R ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function day(s) { return MacPeriods.day(s); }
+    function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : NaN; }
+    function prices() { return !!(state.data && state.data.sees_prices) && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee()); }
+    function canSell() { return !!(state.data && state.data.can_sell) && prices() && (typeof window.hasAction !== 'function' || window.hasAction('shell.sales.edit')); }
+
+    function onHand() {
+        var b = (state.data && state.data.batches) || [];
+        return b.reduce(function (a, x) { if (!x.gone) { a.bags += Number(x.left) || 0; a.kg += Number(x.left_kg) || 0; } return a; }, { bags: 0, kg: 0 });
+    }
+
+    async function load() {
+        state.range = state.bar ? state.bar.range() : MacPeriods.range('7d');
+        var d = await dataFunctions.getShellOverview();
+        if (!d) { $('#shlBody').html('<div class="alert alert-warning">The shell page is not set up on this database yet.</div>'); return; }
+        state.data = d;
+        $('#shlAdd').toggleClass('d-none', !canSell());
+        render();
+    }
+
+    /** MacView .crk-tile: label, big number, small line (sub is already-escaped HTML). */
+    function tile(label, value, sub) {
+        return '<div class="mac-tile"><span>' + esc(label) + '</span><b>' + value + '</b><small>' + sub + '</small></div>';
+    }
+
+    /** Same sections, order, titles and columns as MacView's viewShell (Mike's prototype). */
+    function render() {
+        var D = state.data, p = state.range, R = prices();
+        if (!D || !p) return;
+        var H = onHand();
+        var all = (D.batches || []).reduce(function (a, x) { a.bags += Number(x.bags) || 0; a.kg += Number(x.kg) || 0; return a; }, { bags: 0, kg: 0 });
+        var sales = (D.sales || []).filter(function (s) { return s.date >= p.from && s.date <= p.to; });
+        var pb = sales.reduce(function (a, s) { return a + (Number(s.bags) || 0); }, 0);
+        var pkg = sales.reduce(function (a, s) { return a + (Number(s.kg) || 0); }, 0);
+        var pv = sales.reduce(function (a, s) { return a + (Number(s.value) || 0); }, 0);
+
+        var h = '<div class="card mac-crkcard"><div class="mac-crk-h"><div><h2>Shell stock</h2><div class="text-muted small">Weighed on the cracking sheet</div></div></div>' +
+            '<div class="mac-tiles">' +
+            tile('Bags on hand', esc(H.bags), esc(kgTxt(H.kg)) + (H.bags ? ' · ≈ ' + esc(kgTxt(H.kg / H.bags)) + ' a bag' : '')) +
+            tile('Bags weighed in, all time', esc(all.bags), esc(kgTxt(all.kg)) + ' in total') +
+            tile('Sold in the period', esc(pb) + ' bags', R ? esc(money(pv)) + ' excl. VAT' + (pb ? ' · ' + esc(money(pv / pb)) + ' a bag' : '') : esc(kgTxt(pkg))) +
+            '</div>';
+
+        h += '<div class="mac-crk-sub"><h3>Stock by batch</h3><span class="text-muted">Oldest bags are sold first</span></div>' +
+            '<div class="mac-tablewrap" style="max-height:340px"><table class="table mac-crk-log mb-0"><thead><tr><th>Batch</th><th>Weighed</th>' +
+            '<th class="num">Bags</th><th class="num">kg</th><th class="num">Bags left</th><th class="num">kg left</th></tr></thead><tbody>' +
+            ((D.batches || []).map(function (b) {
+                return '<tr' + (b.gone ? ' class="text-muted"' : '') + '><td class="text-nowrap"><span class="mac-codelink">' + esc(typeof macBatchNo !== 'undefined' ? macBatchNo.format(b.batch) : b.batch) + '</span>' +
+                    (b.gone ? ' <span class="badge text-bg-secondary" title="Dispatched or written off in the Shell waste menu on Stock on Hand">dispatched earlier</span>' : '') + '</td>' +
+                    '<td>' + esc(day(b.day) || '—') + '</td><td class="num">' + esc(b.bags) + '</td><td class="num">' + esc(_common.formatKg(b.kg)) + '</td>' +
+                    '<td class="num"><b>' + esc(b.gone ? 0 : b.left) + '</b></td><td class="num">' + esc(_common.formatKg(b.gone ? 0 : b.left_kg)) + '</td></tr>';
+            }).join('') || '<tr><td colspan="6" class="text-muted mac-empty-cell">No shell weighed yet. Shell bags are entered on the cracking sheet (Production).</td></tr>') +
+            '</tbody></table></div>';
+
+        h += '<div class="mac-crk-sub"><h3>Shell sales</h3><span class="text-muted">' + (R ? 'VAT excluded · price per bag' : 'bags sold') + '</span></div>' +
+            '<div class="mac-tablewrap" style="max-height:340px"><table class="table mac-crk-log mb-0"><thead><tr><th>Date</th><th>Customer</th><th>Invoice</th>' +
+            '<th class="num">Bags</th>' + (R ? '<th class="num">R / bag</th><th class="num">Value</th>' : '') + '<th></th></tr></thead><tbody>' +
+            (sales.map(function (s) {
+                return '<tr><td>' + esc(day(s.date)) + '</td><td>' + esc(s.customer || '–') + (!s.customer_id ? ' <span class="badge text-bg-warning" title="Not on the customer list">not on the list</span>' : '') +
+                    '</td><td class="mac-mono">' + esc(s.invoice || '') + '</td><td class="num">' + esc(s.bags) + '</td>' +
+                    (R ? '<td class="num">' + esc(money(s.price)) + '</td><td class="num">' + esc(money(s.value)) + '</td>' : '') +
+                    '<td class="text-end">' + (canSell() ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-shledit="' + esc(s.id) + '">Edit</button>' : '') + '</td></tr>';
+            }).join('') || '<tr><td colspan="7" class="text-muted mac-empty-cell">No shell sales in this period.</td></tr>') +
+            '</tbody></table></div></div>';
+        $('#shlBody').html(h);
+    }
+
+    // ------------------------------------------------------------------ sale form
+
+    async function loadCustomers() {
+        if (state.customers.length) return;
+        try {
+            var list = await dataFunctions.getContacts();
+            state.customers = (list || []).filter(function (c) { return CUSTOMER_TYPES.indexOf(c.contact_type) !== -1 && !c.deleted_at; })
+                .map(function (c) { return { id: c.id, name: (c.trading_name || c.company_name || '').trim() }; })
+                .filter(function (c) { return c.name; })
+                .sort(function (a, b) { return a.name.localeCompare(b.name); });
+        } catch (e) { state.customers = []; }
+        var $dl = $('#shlCustomers').empty();
+        state.customers.forEach(function (c) { $dl.append($('<option>').attr('value', c.name)); });
+    }
+    function customerByName(n) {
+        var k = String(n || '').trim().toLowerCase();
+        return state.customers.filter(function (c) { return c.name.toLowerCase() === k; })[0] || null;
+    }
+
+    function available() { var H = onHand(); return H.bags + (state.editing ? Number(state.editing.bags) || 0 : 0); }
+
+    function calc() {
+        var b = Math.round(num($('#shlBags').val())), pr = num($('#shlPrice').val());
+        var c = customerByName($('#shlCustomer').val());
+        $('#shlCustomerHint').text($('#shlCustomer').val().trim() && !c ? 'Not on the customer list. It will be saved as typed and marked "not on the list"; add the customer in Contacts.' : '');
+        $('#shlSum').html(b > 0 && pr >= 0 && isFinite(pr) ? 'Value <strong>' + esc(money(b * pr)) + '</strong> excl. VAT · ' + esc(money(b * pr * 1.15)) + ' incl. 15% VAT' : '');
+    }
+
+    async function openForm(id) {
+        if (!canSell()) return;
+        await loadCustomers();
+        var s = id ? (state.data.sales || []).filter(function (x) { return x.id === id; })[0] : null;
+        state.editing = s || null;
+        $('#shlModalTitle').text(s ? 'Edit shell sale' : 'Shell sale');
+        $('#shlDate').val(s ? s.date : MacPeriods.today());
+        $('#shlInvoice').val(s ? s.invoice || '' : '');
+        $('#shlCustomer').val(s ? s.customer : '');
+        $('#shlBags').val(s ? s.bags : '');
+        $('#shlPrice').val(s && s.price != null ? Number(s.price).toFixed(2) : '');
+        $('#shlNotes').val(s ? s.notes || '' : '');
+        $('#shlAvail').text('(' + available() + ' available)');
+        $('#shlErr').text('');
+        $('#shlVoid').toggleClass('d-none', !s);
+        calc();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('shlModal')).show();
+    }
+
+    async function save() {
+        var b = Math.round(num($('#shlBags').val())), pr = num($('#shlPrice').val()), date = $('#shlDate').val(), name = $('#shlCustomer').val().trim();
+        if (!date || !name || !(b > 0) || !(pr >= 0)) { $('#shlErr').text('Fill in the date, customer, bags and price per bag.'); return; }
+        if (b > available()) { $('#shlErr').text('Only ' + available() + ' bags of shell are in stock.'); return; }
+        var c = customerByName(name);
+        $('#shlSave').prop('disabled', true);
+        try {
+            var r = await dataFunctions.saveShellSale({
+                id: state.editing ? state.editing.id : null, date: date, customerId: c ? c.id : null, customerName: c ? c.name : name,
+                invoice: $('#shlInvoice').val(), bags: b, price: pr, notes: $('#shlNotes').val()
+            });
+            if (!r || r.success === false) { $('#shlErr').text((r && r.error) || 'Could not save the sale.'); return; }
+            bootstrap.Modal.getInstance(document.getElementById('shlModal')).hide();
+            toast('Shell sale saved · ' + money(b * pr));
+            await load();
+        } catch (e) {
+            $('#shlErr').text((e && e.message) || 'Could not save the sale.');
+        } finally { $('#shlSave').prop('disabled', false); }
+    }
+
+    async function voidSale() {
+        var s = state.editing;
+        if (!s) return;
+        var go = typeof Swal !== 'undefined'
+            ? (await Swal.fire({ title: 'Take this sale back?', text: 'Its ' + s.bags + ' bags go back into stock.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Take it back' })).isConfirmed
+            : window.confirm('Take this sale back? Its bags go back into stock.');
+        if (!go) return;
+        var r;
+        try { r = await dataFunctions.voidShellSale(s.id, 'Taken back on the Shell page'); }
+        catch (e) { r = { success: false, error: (e && e.message) || 'Could not take the sale back.' }; }
+        if (!r || r.success === false) { $('#shlErr').text((r && r.error) || 'Could not take the sale back.'); return; }
+        bootstrap.Modal.getInstance(document.getElementById('shlModal')).hide();
+        toast('Sale taken back');
+        await load();
+    }
+
+    function init() {
+        var $m = $('#shlModule');
+        $m.off(NS);
+        // MacView period bar (js/mac-period-bar.js); opens on the last 7 days, as MacView does.
+        state.bar = MacPeriodBar.mount(document.getElementById('shlPeriodBar'), {
+            preset: '7d',
+            onChange: function (r) { state.range = r; render(); }
+        });
+        $m.on('click' + NS, '#shlAdd', function () { openForm(null); });
+        $m.on('click' + NS, '[data-shledit]', function () { openForm($(this).attr('data-shledit')); });
+        $m.on('input' + NS, '#shlBags, #shlPrice, #shlCustomer', calc);
+        $m.on('click' + NS, '#shlSave', save);
+        $m.on('click' + NS, '#shlVoid', voidSale);
+        load();
+    }
+
+    return { init: init };
+})();

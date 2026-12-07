@@ -16,10 +16,14 @@
     <div role="tablist" aria-label="Sections" class="op-tabs">
         <button type="button" role="tab" class="op-tab" id="opTabMain" aria-selected="true" aria-controls="opPaneMain" data-op-tab="main">Production</button>
         <button type="button" role="tab" class="op-tab" id="opTabCake" aria-selected="false" aria-controls="opPaneCake" data-op-tab="cake">Oil cake</button>
+        <button type="button" role="tab" class="op-tab" id="opTabPressing" aria-selected="false" aria-controls="opPanePressing" data-op-tab="pressing">Against target</button>
     </div>
 
     <!-- Oil cake produced and sold (rendered by oil_production_grid.js, _oilProductionCake) -->
     <div id="opPaneCake" role="tabpanel" aria-labelledby="opTabCake" class="d-none"></div>
+
+    <!-- Pressing: oil out against the monthly targets, yield, kg per day, oil vs cake (js/oil_pressing.js, MacView round 4) -->
+    <div id="opPanePressing" role="tabpanel" aria-labelledby="opTabPressing" class="d-none"></div>
 
     <div id="opPaneMain" role="tabpanel" aria-labelledby="opTabMain">
 
@@ -169,7 +173,7 @@
         <div class="card-body">
             <p class="text-muted small mb-3">Start a protein powder batch: you will enter the <strong>batch number</strong> (not auto-generated). Then link the same raw ingredient batches as oil production, then send to stock. <strong>Send to stock</strong> asks for <strong>batch weight (kg)</strong> and creates a finished-good line in <strong>Stock Management</strong> (location 801).</p>
             <div class="mt-2 mb-3">
-                <button type="button" class="btn btn-outline-primary" id="opStartProteinBinBtn">
+                <button type="button" class="btn btn-outline-primary" id="opStartProteinBinBtn" data-action-perm="oil.edit">
                     <i class="fas fa-play me-1"></i>Start protein batch
                 </button>
             </div>

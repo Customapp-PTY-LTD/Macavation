@@ -35,6 +35,7 @@
                     <div class="card-body text-center">
                         <h6 class="text-muted text-uppercase small mb-1">Kg cracked today</h6>
                         <h3 class="mb-0" id="statKgCrackedToday">—</h3>
+                        <small class="text-muted d-none" id="statCrackDowntimeToday"></small>
                     </div>
                 </div>
             </div>
@@ -43,6 +44,7 @@
                     <div class="card-body text-center">
                         <h6 class="text-muted text-uppercase small mb-1">Kg cracked this week</h6>
                         <h3 class="mb-0" id="statKgCrackedWeek">—</h3>
+                        <small class="text-muted d-none" id="statCrackDowntimeWeek"></small>
                     </div>
                 </div>
             </div>
@@ -213,6 +215,20 @@
             </div>
         </div>
 
+        <!-- "Needs attention" (MacView): no data-dashboard-widget on purpose (see CLAUDE.md); shown by
+             hasAction('dashboard.needs_attention') in _executiveDashboard.loadNeedsAttention. -->
+        <div class="card mb-4 mac-section-collapse-card exec-hidden" id="execNeedsAttentionCard">
+            <div class="card-header">
+                <button type="button" class="btn btn-link text-decoration-none p-0 mac-section-collapse-toggle" data-bs-toggle="collapse" data-bs-target="#execNeedsAttentionCollapse" aria-expanded="true" aria-controls="execNeedsAttentionCollapse">
+                    <h5 class="mb-0"><i class="fas fa-triangle-exclamation me-2"></i>Needs attention <span class="badge text-bg-secondary ms-1" id="execNeedsAttentionCount">0</span> <i class="fas fa-chevron-up ms-2 mac-section-collapse-icon"></i></h5>
+                </button>
+                <div class="small text-muted mt-1">Lab failures and holds, missing results, truck checks, stock not released or near best-before, low recovery</div>
+            </div>
+            <div class="collapse show" id="execNeedsAttentionCollapse">
+                <div class="card-body" id="execNeedsAttentionList"><p class="text-muted small mb-0">Loading…</p></div>
+            </div>
+        </div>
+
         <div class="card mb-4 mac-section-collapse-card" data-dashboard-widget="execStockAlerts">
             <div class="card-header bg-warning text-dark">
                 <button type="button" class="btn btn-link text-decoration-none p-0 mac-section-collapse-toggle text-dark" data-bs-toggle="collapse" data-bs-target="#execAlertsCollapse" aria-expanded="true" aria-controls="execAlertsCollapse">
@@ -281,7 +297,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 mb-3">
+            <div class="col-md-3 mb-3 d-none" id="totalSalesTile">
                 <div class="card border-primary">
                     <div class="card-body">
                         <h6 class="text-muted">Total Sales (ZAR excl VAT)</h6>
@@ -366,6 +382,7 @@
                         <span class="exec-tile-spark" id="execStatKgCrackedTodaySpark" aria-hidden="true"></span>
                     </span>
                     <span class="exec-tile-note" id="execStatKgCrackedTodayNote"></span>
+                    <span class="exec-tile-note exec-hidden" id="execStatCrackDowntime"></span>
                 </button>
             </div>
             <div class="exec-tile-wrap">

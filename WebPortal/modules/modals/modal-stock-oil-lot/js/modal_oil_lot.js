@@ -13,6 +13,77 @@ var _modal_stock_oil_lot = (function () {
         return el ? el.value : '';
     }
 
+    // ---- Certificates of analysis (MacView round 4, migration 20261129090000) -------------------
+    // Saved straight away on upload/remove (set_oil_lot_coa), so they need a saved lot.
+    var coa = { lotId: null, files: [], busy: 0 };
+
+    function drawCoa() {
+        var $el = $('#oilLotCoaList');
+        if (!$el.length) return;
+        var onRemove = coa.lotId ? function (i) {
+            var keep = coa.files.slice(); keep.splice(i, 1);
+            saveCoa(keep);
+        } : null;
+        if (typeof FilePreview !== 'undefined') { FilePreview.render($el, coa.files, { onRemove: onRemove, removeLabel: 'Remove' }); return; }
+        $el.empty();
+        coa.files.forEach(function (f) {
+            var $r = $('<div class="small mb-1"></div>');
+            if (typeof f.file_link === 'string' && f.file_link.indexOf('https://') === 0) $r.append($('<a target="_blank" rel="noopener"></a>').attr('href', f.file_link).text(f.name || 'certificate'));
+            else $r.text(f.name || 'certificate');
+            $el.append($r);
+        });
+    }
+
+    async function saveCoa(files) {
+        var r = await dataFunctions.setOilLotCoa(coa.lotId, files);
+        if (!r || r.success === false) {
+            $('#oilLotCoaHint').text((r && r.error) || 'Could not save the certificates.');
+            return;
+        }
+        coa.files = r.files || files;
+        if (coa.files.length && !$('#oilLotCoaStatus').val()) $('#oilLotCoaStatus').val('Received');
+        $('#oilLotCoaHint').text('Saved. Photos and PDFs, up to 10 per lot.');
+        drawCoa();
+    }
+
+    async function loadCoa(lot) {
+        coa.lotId = lot && lot.id ? lot.id : null;
+        coa.files = [];
+        $('#oilLotCoaFiles').val('').toggleClass('d-none', !coa.lotId);
+        $('#oilLotCoaHint').text(coa.lotId ? 'Attach the certificate (photo or PDF). It saves straight away.' : 'Save the lot first, then open it again to attach its certificate.');
+        drawCoa();
+        if (!coa.lotId || !dataFunctions.getOilLotCoa) return;
+        var r = await dataFunctions.getOilLotCoa(coa.lotId);
+        if (r && r.success !== false && Array.isArray(r.files)) { coa.files = r.files; drawCoa(); }
+    }
+
+    async function uploadCoa(fileList) {
+        var added = [];
+        for (var i = 0; i < fileList.length; i++) {
+            var file = fileList[i], t = (file.type || '').toLowerCase();
+            if (!(t.indexOf('image/') === 0 || t === 'application/pdf' || (!t && /\.pdf$/i.test(file.name || '')))) {
+                $('#oilLotCoaHint').text(file.name + ' is not a photo or PDF.');
+                continue;
+            }
+            try {
+                var safeName = (file.name || 'file').replace(/[^\w.-]/g, '_');
+                var fileId = 'oil_coa_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + safeName;
+                var res = await _common.uploadFile({ file: file, resourceFolder: 'oil-coa', fileId: fileId });
+                if (!res || !res.Success) throw new Error((res && res.LastErrorDescription) || 'Upload failed');
+                var data = res.Data;
+                added.push({
+                    file_id: (data && data[0] && (data[0].fileId || data[0].key)) || (data && data.fileId) || fileId,
+                    file_link: (data && data[0] && data[0].fileLink) || (data && data.fileLink) || null,
+                    name: file.name || safeName
+                });
+            } catch (e) {
+                $('#oilLotCoaHint').text('Could not upload ' + file.name + ': ' + (e.message || e));
+            }
+        }
+        if (added.length) await saveCoa(coa.files.concat(added));
+        $('#oilLotCoaFiles').val('');
+    }
+
     return {
         init: () => {
             const scope = _modal_stock_oil_lot;
@@ -21,6 +92,9 @@ var _modal_stock_oil_lot = (function () {
 
         initHandlers: () => {
             const scope = _modal_stock_oil_lot;
+            $('#oilLotCoaFiles').off('change').on('change', function () {
+                if (this.files && this.files.length) uploadCoa(Array.prototype.slice.call(this.files));
+            });
             $('#saveOilLotBtn').off('click').on('click', function (e) {
                 e.preventDefault();
                 scope.saveOilLot();
@@ -48,6 +122,8 @@ var _modal_stock_oil_lot = (function () {
             setVal('oilLotBbDate', lot ? (lot.bb_date || '') : '');
             setVal('oilLotCoaStatus', lot ? (lot.coa_status || '') : '');
             setVal('oilLotNotes', lot ? (lot.notes || '') : '');
+
+            loadCoa(lot);
 
             var title = document.getElementById('oilLotModalLabel');
             if (title) title.textContent = lot ? 'Edit Oil Stock Lot' : 'Add Oil Stock Lot';

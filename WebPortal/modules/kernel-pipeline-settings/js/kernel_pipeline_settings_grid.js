@@ -279,7 +279,7 @@ var _kernelPipelineSettingsGrid = (function () {
             '<input type="number" step="1" min="1" max="60" class="form-control kps-num" id="kpsLabDays" value="' + numAttr(v.days) + '"' + dis() + '>' +
             '<div class="kps-hint">How long a batch should take at the lab after its End sample is sent. Past this it shows as late on Production and Stock on Hand. Changing it applies to every batch still at the lab.</div></div>' +
             '<fieldset><legend class="form-label fw-semibold fs-6">Count the days as</legend>' +
-            opt('working', 'Working days', 'Monday to Friday. Public holidays are not taken out.') +
+            opt('working', 'Working days', 'Working days on the company Calendar: public holidays and shutdowns are taken out.') +
             opt('calendar', 'Calendar days', 'Every day, weekends included.') +
             '</fieldset>';
         return card('Positive release (lab)', body, saveBtn('kpsSaveLabDays'));
@@ -314,7 +314,9 @@ var _kernelPipelineSettingsGrid = (function () {
     }
 
     function transportCard(cfg) {
-        var body = '<div class="row g-4"><div class="col-md-6"><h6>Transport companies</h6><div id="kpsTransporters">' +
+        var body = '<div class="row g-4"><div class="col-md-6"><h6>Transport companies</h6>' +
+            '<p class="kps-hint mb-2">Contacts, documents, routes and rates per load are on the <strong>Transporters</strong> page (Kernel menu).</p>' +
+            '<div id="kpsTransporters">' +
             listHtml('transporter', cfg.transporters) + '</div></div>' +
             '<div class="col-md-6"><h6>Transport types</h6><div id="kpsTransportTypes">' +
             listHtml('type', cfg.transport_types) + '</div></div></div>';
@@ -322,14 +324,17 @@ var _kernelPipelineSettingsGrid = (function () {
     }
 
     function siloCard(cfg) {
-        var cap = {};
-        (cfg.silos || []).forEach(function (s) { cap[s.silo_number] = s.capacity_kg; });
+        var cap = {}, ideal = {};
+        (cfg.silos || []).forEach(function (s) { cap[s.silo_number] = s.capacity_kg; ideal[s.silo_number] = s.ideal_kg; });
         var cells = '';
         for (var n = 1; n <= SILO_COUNT; n++) {
             cells += '<div class="col-6 col-md-3"><label class="form-label" for="kpsSilo' + n + '">Silo ' + n + ' (kg)</label>' +
-                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo js-kg-input" id="kpsSilo' + n + '" data-silo="' + n + '" value="' + kgAttr(cap[n]) + '"' + dis() + '></div>';
+                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo js-kg-input" id="kpsSilo' + n + '" data-silo="' + n + '" value="' + kgAttr(cap[n]) + '"' + dis() + '>' +
+                '<label class="form-label small text-muted mt-1 mb-0" for="kpsSiloIdeal' + n + '">Ideal fill (kg)</label>' +
+                '<input type="text" inputmode="decimal" class="form-control form-control-sm kps-num kps-silo-ideal js-kg-input" id="kpsSiloIdeal' + n + '" data-silo="' + n + '" placeholder="No ideal" value="' + (ideal[n] != null ? kgAttr(ideal[n]) : '') + '"' + dis() + '></div>';
         }
-        return card('Silo capacity', '<div class="row g-3 kps-silo-grid">' + cells + '</div>', saveBtn('kpsSaveSilos'));
+        return card('Silo capacity', '<p class="small text-muted mb-2">Ideal fill is the level a silo should reach before it is ready to crack. The Silos page shows <strong>Ready</strong> between the ideal and the capacity, and how many kg are still needed below it. Leave it blank for no ideal.</p>' +
+            '<div class="row g-3 kps-silo-grid">' + cells + '</div>', saveBtn('kpsSaveSilos'));
     }
 
     // Nut-in-shell storage areas (Grower Intake fill bars). Blank = no capacity, no bar.
@@ -405,6 +410,16 @@ var _kernelPipelineSettingsGrid = (function () {
         }
     }
 
+    // Silo ideal fill (get_silo_ideals, 20261129130000) merged onto cfg.silos; absent on an older DB.
+    async function attachIdeals(cfg) {
+        if (!dataFunctions.getSiloIdeals) return;
+        var r = await dataFunctions.getSiloIdeals();
+        if (!r || r.success === false || !Array.isArray(r.silos)) return;
+        var map = {};
+        r.silos.forEach(function (x) { map[x.silo_number] = x.ideal_kg; });
+        (cfg.silos || []).forEach(function (s) { s.ideal_kg = map[s.silo_number] != null ? Number(map[s.silo_number]) : null; });
+    }
+
     async function load() {
         var res;
         try { res = await dataFunctions.getKernelPipelineConfig(); } catch (e) { res = { success: false, error: e && e.message }; }
@@ -413,13 +428,14 @@ var _kernelPipelineSettingsGrid = (function () {
             return;
         }
         state.cfg = res;
+        await attachIdeals(state.cfg);
         await loadRoleAccess();
         render();
     }
 
     async function reloadConfig() {
         var res = await dataFunctions.getKernelPipelineConfig();
-        if (res && res.success !== false) { state.cfg = res; render(); }
+        if (res && res.success !== false) { state.cfg = res; await attachIdeals(state.cfg); render(); }
     }
 
     // ------------------------------------------------------------------
@@ -521,6 +537,17 @@ var _kernelPipelineSettingsGrid = (function () {
             calls.push(function () { return dataFunctions.upsertSiloCapacity(n, kg); });
         });
         if (bad) { toast('Silo capacity must be more than 0.', 'error'); return; }
+        // Ideal fill (MacView round 4). Blank clears it.
+        $('#kpsModule .kps-silo-ideal').each(function () {
+            var n = Number($(this).attr('data-silo')), raw = String($(this).val() || '').trim();
+            var v = raw === '' ? null : kgOrNull(raw);
+            var old = (state.cfg.silos || []).filter(function (s) { return Number(s.silo_number) === n; })[0] || {};
+            if (v != null && (isNaN(v) || v <= 0)) { bad = true; return false; }
+            if (same(old.ideal_kg == null ? null : old.ideal_kg, v)) return;
+            if (old.silo_number == null) return;   // the silo row is created by saving its capacity first
+            calls.push(function () { return dataFunctions.setSiloIdeal(n, v); });
+        });
+        if (bad) { toast('Ideal fill must be more than 0, or blank.', 'error'); return; }
         runAll(btn, calls, 'Silo capacity saved.');
     }
 

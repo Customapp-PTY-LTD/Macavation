@@ -619,7 +619,12 @@ var _workflowViews = function () {
             oil_ffa_decision: 'Oil raw FFA out of spec',
             dispatch_return_decide: 'Decide on returned stock', dispatch_return_credit: 'Credit note for a return',
             oil_daily_recipe: 'Oil recipe for today', oil_stock_count: 'Oil month-end count',
-            kernel_transfer_check: 'Count a batch into stock'
+            kernel_transfer_check: 'Count a batch into stock',
+            transport_rate_expiring: 'Transport rates expired or expiring',
+            transporter_docs_expiring: 'Transporter documents expired or expiring',
+            intake_results_missing: 'Moisture, PV & FFA results to capture',
+            intake_results_overspec: 'PV / FFA overspec, needs review',
+            invoice_request: 'Raise a batch invoice'
         },
 
         _kindAction: function (task) {
@@ -627,7 +632,7 @@ var _workflowViews = function () {
             switch (task.kind) {
                 case 'dispatch_pick': return { label: 'Confirm picking', route: 'kernel-dispatch-grid', params: { openOrderId: sid } };
                 case 'truck_due': return { label: 'Book in', route: 'grower-intake-grid', params: { bookInProcurementId: sid } };
-                case 'nis_unplaced': return { label: 'Place them', route: 'grower-intake-grid', params: { placeBags: true, storage: true } };
+                case 'nis_unplaced': return { label: 'Place them', route: 'silo-allocation-grid', params: { placeBags: true, storage: true } };
                 case 'truck_late':
                 case 'truck_unconfirmed': return { label: 'Open in plan', route: 'procurement-plan', params: { focusProcurementId: sid } };
                 case 'nis_runway_low': return { label: 'Open the plan', route: 'procurement-plan', params: { section: 'runway' } };
@@ -640,6 +645,14 @@ var _workflowViews = function () {
                 case 'oil_stock_count': return { label: 'Enter the count', route: 'oil-raw-materials', params: { tab: 'count' } };
                 case 'customer_prices_expiring': return { label: 'Update prices', route: 'kernel-pipeline-settings', params: { tab: 'prices', customerId: sid } };
                 case 'kernel_transfer_check': return { label: 'Count the boxes', route: 'kernel-production-grid', params: { transferKernelId: sid } };
+                // Rate sheet (20261127090000): subject_id is the transporter.
+                case 'transport_rate_expiring': return { label: 'Update rates', route: 'transporters', params: { tab: 'rates', transporterId: sid } };
+                case 'transporter_docs_expiring': return { label: 'Update documents', route: 'transporters', params: { tab: 'transporters', editTransporterId: sid } };
+                // Intake lab results (20261127110000): subject_id is the delivery (kernel row).
+                case 'intake_results_missing': return { label: 'Enter results', route: 'batch-journey', params: { openKernelId: sid, section: 'samples' } };
+                case 'intake_results_overspec': return { label: 'Open results', route: 'batch-journey', params: { openKernelId: sid, section: 'samples' } };
+                // Batch stages (20261127210000): title is "Raise the invoice · <batch> · <supplier>".
+                case 'invoice_request': return { label: 'Open batch stages', route: 'batch-journey', params: { tab: 'stages', search: String(task.title || '').split(' · ')[1] || '' } };
             }
             return null;
         },
@@ -670,6 +683,10 @@ var _workflowViews = function () {
             if (task.kind === 'oil_daily_recipe') {
                 btns += '<button type="button" class="btn btn-outline-primary" onclick="workflowViews.oilRecipeUnchanged(\'' + id + '\')">Recipe unchanged</button>';
             }
+            // PV / FFA overspec (migration 20261127110000): sign it off here; a changed result reopens it.
+            if (task.kind === 'intake_results_overspec' && typeof window.hasAction === 'function' && window.hasAction('intake_results.review')) {
+                btns += '<button type="button" class="btn btn-outline-primary" onclick="workflowViews.markLabReviewed(\'' + id + '\')">Mark reviewed</button>';
+            }
             if (act) {
                 btns += '<button type="button" class="btn btn-primary" id="wvActBtn-' + id + '" onclick="workflowViews.' +
                     (usePanel ? 'toggleApprovePanel' : 'runTaskAction') + '(\'' + id + '\')"' + (usePanel ? ' aria-expanded="false"' : '') + '>' + esc(act.label) + '</button>';
@@ -685,6 +702,28 @@ var _workflowViews = function () {
         },
 
         /** "Recipe unchanged" on the daily oil recipe task: copies the last recipe to today. */
+        /** "Mark reviewed" on a PV / FFA overspec task: records who and for which values; the task closes. */
+        markLabReviewed: async function (taskId) {
+            var task = this._findTask(taskId);
+            if (!task || !task.subject_id || typeof Swal === 'undefined' || !dataFunctions.reviewKernelIntakeResults) return;
+            var ask = await Swal.fire({
+                title: 'Mark these results reviewed?',
+                text: (task.title || '') + (task.description ? ' · ' + task.description : ''),
+                input: 'textarea',
+                inputLabel: 'Note (optional)',
+                showCancelButton: true,
+                confirmButtonText: 'Mark reviewed'
+            });
+            if (!ask.isConfirmed) return;
+            var r = await dataFunctions.reviewKernelIntakeResults(task.subject_id, 'reviewed', ask.value || null);
+            if (!r || r.success === false) {
+                Swal.fire({ icon: 'warning', text: (r && r.error) || 'Could not save.' });
+                return;
+            }
+            this._wvToast('Marked reviewed');
+            await this.refreshMyDay();
+        },
+
         oilRecipeUnchanged: async function (taskId) {
             var task = this._findTask(taskId);
             if (!task || typeof dataFunctions === 'undefined' || !dataFunctions.saveOilDailyRecipe) return;
@@ -906,7 +945,30 @@ var _workflowViews = function () {
             var task = (this._lastTasks || []).filter(function (t) { return String(t.id) === String(taskId); })[0];
             if (!task || typeof Swal === 'undefined') return;
             var pallets = Number(task.pallets) || 0, kg = Number(task.weighed_kg) || 0;
+            // Rate sheet (20261127090000): pick the route and the rate fills in. null = not on this DB yet.
+            var sheet = null, picker = null;
+            if (typeof TransportRateSheet !== 'undefined') {
+                try { sheet = await TransportRateSheet.load(); } catch (e) { sheet = null; }
+            }
+            var trRow = sheet && task.transporter ? (sheet.transporters || []).filter(function (t) {
+                return String(t.name || '').trim().toLowerCase() === String(task.transporter).trim().toLowerCase();
+            })[0] : null;
+            var pickerHtml = sheet ? TransportRateSheet.pickerHtml('wvTrs', sheet, null, '') : '';
             var row = function (k, v) { return '<dt class="col-5 text-muted fw-normal">' + k + '</dt><dd class="col-7 mb-1">' + esc(v || '—') + '</dd>'; };
+            // Shared truck load (MacView round 4, migration 20261129110000): the other deliveries still
+            // waiting for a rate can ride on this truck; the whole-truck rate is split by kg.
+            var others = (this._lastTasks || []).filter(function (t) {
+                return t.kind === 'transport_rate' && String(t.id) !== String(taskId) && t.kernel_id && Number(t.weighed_kg) > 0;
+            });
+            var sharedHtml = '<div class="form-check text-start mt-2"><input class="form-check-input" type="checkbox" id="wvShared"' + (others.length && kg > 0 ? '' : ' disabled') + '>' +
+                '<label class="form-check-label" for="wvShared">Shared load: this truck also brought other deliveries' +
+                (others.length && kg > 0 ? '' : ' <span class="text-muted">(no other deliveries are waiting for a rate)</span>') + '</label></div>' +
+                '<div class="text-start small d-none mt-1 border rounded p-2" id="wvSharedBox">' +
+                '<div class="text-muted mb-1">Tick the deliveries on the same truck. Type the rate for the whole truck above; it is split by kg.</div>' +
+                others.map(function (t, i) {
+                    return '<div class="form-check"><input class="form-check-input wv-shared-pick" type="checkbox" id="wvSh' + i + '" data-kernel="' + esc(t.kernel_id) + '" data-kg="' + esc(Number(t.weighed_kg)) + '" data-batch="' + esc(t.batch_number || '') + '">' +
+                        '<label class="form-check-label" for="wvSh' + i + '">' + esc((t.batch_number || '') + ' · ' + (t.supplier || '') + ' · ' + _common.formatKg(Number(t.weighed_kg)) + ' kg' + (t.transporter ? ' · ' + t.transporter : '')) + '</label></div>';
+                }).join('') + '<div class="mt-2" id="wvSharedSplit"></div></div>';
             var result = await Swal.fire({
                 title: 'Transport rate · ' + (task.batch_number || ''),
                 html: '<dl class="row small text-start bg-light rounded p-2 mx-0 mb-3">' +
@@ -914,11 +976,13 @@ var _workflowViews = function () {
                     row('Transporter', task.transporter ? task.transporter + (task.transport_type ? ' (' + task.transport_type + ')' : '') : '') +
                     row('Delivery note', task.delivery_note) +
                     row('Pallets · weighed', (pallets || '—') + ' · ' + (kg ? _common.formatKg(kg) + ' kg' : '—')) + '</dl>' +
+                    (pickerHtml ? '<div class="mb-3">' + pickerHtml + '</div>' : '') +
                     '<div class="text-start"><label for="wvRateZar" class="form-label fw-semibold">Transport Rate (R, whole trip)</label>' +
                     '<input type="number" id="wvRateZar" class="form-control" min="0" step="0.01" placeholder="e.g. 4500"></div>' +
                     // Tickbox (Henry, 18 Nov 2026): the grower/supplier paid, so no rate is needed and it is not our cost.
                     '<div class="form-check text-start mt-2"><input class="form-check-input" type="checkbox" id="wvSupplierPays">' +
                     '<label class="form-check-label" for="wvSupplierPays">Supplier pays transport (no cost to us)</label></div>' +
+                    sharedHtml +
                     '<div class="row text-start mt-3 g-2"><div class="col-6"><div class="small text-muted">Rate per ton</div><strong id="wvRateTon">—</strong></div>' +
                     '<div class="col-6"><div class="small text-muted">Rate per kg</div><strong id="wvRateKg">—</strong></div></div>',
                 showCancelButton: true,
@@ -936,11 +1000,40 @@ var _workflowViews = function () {
                         document.getElementById('wvRateTon').textContent = ok && kg > 0 ? 'R ' + self._fmtNum(r / (kg / 1000), 2) : '—';
                         document.getElementById('wvRateKg').textContent = ok && kg > 0 ? 'R ' + self._fmtNum(r / kg, 2) : '—';
                     };
+                    var sharedTick = document.getElementById('wvShared');
+                    var showSplit = function () {
+                        var box = document.getElementById('wvSharedSplit');
+                        if (!box) return;
+                        var picks = Array.prototype.slice.call(document.querySelectorAll('.wv-shared-pick:checked'));
+                        var r = parseFloat(input.value);
+                        if (!sharedTick.checked || !picks.length || !(r >= 0)) { box.textContent = ''; return; }
+                        var parts = [{ b: task.batch_number || 'This delivery', kg: kg }].concat(picks.map(function (p) { return { b: p.getAttribute('data-batch'), kg: Number(p.getAttribute('data-kg')) }; }));
+                        var tot = parts.reduce(function (a, p) { return a + p.kg; }, 0);
+                        box.textContent = 'Split: ' + parts.map(function (p) { return p.b + ' R ' + self._fmtNum(r * p.kg / tot, 2); }).join(' · ') +
+                            ' (' + _common.formatKg(tot) + ' kg on the truck, R ' + self._fmtNum(r / tot * 1000, 2) + ' a ton)';
+                    };
+                    sharedTick.addEventListener('change', function () {
+                        document.getElementById('wvSharedBox').classList.toggle('d-none', !sharedTick.checked);
+                        var tickSup = document.getElementById('wvSupplierPays');
+                        if (sharedTick.checked) { tickSup.checked = false; tickSup.disabled = true; input.disabled = false; } else { tickSup.disabled = false; }
+                        showSplit();
+                    });
+                    document.querySelectorAll('.wv-shared-pick').forEach(function (p) { p.addEventListener('change', showSplit); });
+                    input.addEventListener('input', showSplit);
                     input.addEventListener('input', showRates);
+                    if (pickerHtml) {
+                        picker = TransportRateSheet.wire({
+                            prefix: 'wvTrs', sheet: sheet, rateInput: input,
+                            transporterId: function () { return trRow ? trRow.id : null; },
+                            transporterName: function () { return task.transporter || ''; },
+                            date: function () { return task.captured_at; }
+                        });
+                    }
                     tick.addEventListener('change', function () {
                         if (tick.checked) input.value = '';
                         input.disabled = tick.checked;
                         showRates();
+                        if (picker) picker.refresh();
                     });
                 },
                 preConfirm: async function () {
@@ -951,10 +1044,27 @@ var _workflowViews = function () {
                         Swal.showValidationMessage('Enter the rate for the whole trip, or tick "Supplier pays transport".');
                         return false;
                     }
+                    var why = picker && !supplierPays ? picker.validate() : null;
+                    if (why) { Swal.showValidationMessage(why); return false; }
                     try {
+                        var shared = document.getElementById('wvShared') && document.getElementById('wvShared').checked;
+                        if (shared) {
+                            var ids = Array.prototype.slice.call(document.querySelectorAll('.wv-shared-pick:checked')).map(function (p) { return p.getAttribute('data-kernel'); });
+                            if (!ids.length) { Swal.showValidationMessage('Tick the other deliveries on this truck, or untick "Shared load".'); return false; }
+                            var sres = await dataFunctions.callFunction('set_shared_load_rate', {
+                                p_kernel_ids: [task.kernel_id].concat(ids), p_total_zar: r,
+                                p_route_id: picker ? picker.routeId() : null, p_override_reason: picker ? picker.reason() : null
+                            }, null, { useCache: false, preserveNullParams: true });
+                            var sbody = sres && sres.data !== undefined ? sres.data : sres;
+                            if (Array.isArray(sbody)) sbody = sbody[0];
+                            if (!sbody || sbody.success === false) throw new Error((sbody && sbody.error) || 'Could not save the shared load.');
+                            return { supplierPays: false, rate: r, shared: ids.length + 1 };
+                        }
                         var res = supplierPays
                             ? await dataFunctions.callFunction('set_transport_paid_by_supplier', { p_kernel_id: task.kernel_id }, null, { useCache: false })
-                            : await dataFunctions.callFunction('set_transport_rate', { p_kernel_id: task.kernel_id, p_rate_zar: r }, null, { useCache: false });
+                            : picker
+                                ? await dataFunctions.setTransportRateFromRoute(task.kernel_id, r, picker.routeId(), picker.reason())
+                                : await dataFunctions.callFunction('set_transport_rate', { p_kernel_id: task.kernel_id, p_rate_zar: r }, null, { useCache: false });
                         var body = res && res.data !== undefined ? res.data : res;
                         if (!body || body.success === false) throw new Error((body && body.error) || 'Could not save.');
                         return { supplierPays: supplierPays, rate: r };
@@ -966,7 +1076,8 @@ var _workflowViews = function () {
             });
             if (!result.isConfirmed) return;
             if (dataFunctions.clearCachePattern) { dataFunctions.clearCachePattern('kernel_batch'); }
-            var what = result.value.supplierPays ? 'Supplier pays transport' : 'R ' + this._fmtNum(result.value.rate, 2);
+            var what = result.value.supplierPays ? 'Supplier pays transport'
+                : 'R ' + this._fmtNum(result.value.rate, 2) + (result.value.shared ? ' for the whole truck, split over ' + result.value.shared + ' deliveries,' : '');
             Swal.fire({ icon: 'success', title: 'Saved', text: what + ' saved for ' + (task.batch_number || 'this delivery') + '.',
                 timer: 2500, showConfirmButton: false, toast: true, position: 'top-end' });
             await this.refreshMyDay();

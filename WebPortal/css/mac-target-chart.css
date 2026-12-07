@@ -1,0 +1,42 @@
+/* MacTargetChart (js/mac-target-chart.js): MacView's against-target tiles and bar chart with a target line.
+   Used by Silos (cracking) and the Kernel dashboard (packing). Design tokens only. */
+.mtc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .65rem; margin: .75rem 0; }
+.mtc-tile { border: 1px solid var(--mac-border); border-top: 3px solid var(--mac-accent); border-radius: var(--mac-radius-md); padding: .6rem .75rem; background: var(--mac-panel); min-width: 0; }
+.mtc-tile > span { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--mac-text-secondary); }
+.mtc-tile > b { display: block; font-family: var(--mac-font-serif); font-weight: 400; font-size: 1.45rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.mtc-tile > small { display: block; font-size: .74rem; color: var(--mac-text-secondary); }
+.mtc-tile > small b.up { color: var(--mac-success); }
+.mtc-tile > small b.mid { color: var(--mac-warning-text, var(--mac-warning)); }
+.mtc-tile > small b.low { color: var(--mac-danger); }
+.mtc-meter { height: 6px; background: var(--mac-border); border-radius: 3px; overflow: hidden; margin: .35rem 0 .25rem; }
+.mtc-meter i { display: block; height: 100%; }
+.mtc-meter i.up { background: var(--mac-success); }
+.mtc-meter i.mid { background: var(--mac-warning); }
+.mtc-meter i.low { background: var(--mac-danger); }
+
+.mtc-chart { border: 1px solid var(--mac-border); border-radius: var(--mac-radius-md); padding: .5rem .75rem .4rem; margin-bottom: .75rem; background: var(--mac-panel); }
+.mtc-ct { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--mac-text-secondary); }
+.mtc-lg { display: inline-block; width: 14px; height: 0; border-top: 2px dashed var(--mac-text); vertical-align: middle; margin-right: .35rem; }
+.mtc-bars { display: flex; gap: 6px; align-items: flex-end; height: 160px; margin-top: .4rem; }
+.mtc-bars.many { gap: 3px; }
+.mtc-b { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+button.mtc-b { cursor: pointer; }
+button.mtc-b:hover .mtc-col { border-color: var(--mac-accent); }
+.mtc-col { flex: 1; width: 84%; max-width: 84px; position: relative; display: flex; align-items: flex-end; justify-content: center; border: 1.5px solid var(--mac-border-strong, var(--mac-border)); border-radius: 12px 12px 4px 4px; background: var(--mac-surface-soft, transparent); }
+.mtc-b.off .mtc-col { border-style: dashed; opacity: .6; }
+.mtc-b.today .mtc-col { border-color: var(--mac-accent); }
+.mtc-col i { display: block; width: 100%; position: relative; border-radius: 10px 10px 3px 3px; font-style: normal; }
+.mtc-col i.up { background: var(--mac-success); }
+.mtc-col i.mid { background: var(--mac-warning); }
+.mtc-col i.low { background: var(--mac-danger); }
+.mtc-col i.pk { background: var(--mac-accent); }
+.mtc-col i.z { background: transparent; }
+.mtc-v { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font-size: .66rem; font-weight: 700; color: var(--mac-on-accent); font-variant-numeric: tabular-nums; }
+.mtc-v.above { top: auto; bottom: 100%; color: var(--mac-text); margin-bottom: 2px; }
+.mtc-col em { position: absolute; left: -3px; right: -3px; height: 0; border-top: 2px dashed var(--mac-text); pointer-events: none; }
+.mtc-lab { font-size: .66rem; color: var(--mac-text-secondary); margin-top: .2rem; white-space: nowrap; }
+.mtc-b.today .mtc-lab { color: var(--mac-accent); font-weight: 700; }
+@media (max-width: 575.98px) {
+    .mtc-bars { height: 130px; gap: 2px; }
+    .mtc-v { display: none; }
+}

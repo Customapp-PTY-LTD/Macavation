@@ -106,7 +106,7 @@
   <section id="batch-journey-grid" class="guide-section" data-guide-id="batch-journey-grid">
     <h2>Find a batch (module)</h2>
 <p class="guide-lead">Find any kernel or oil batch by number or grower, see its status, and open it or the screen that owns its next step. Also archive a batch or fix its details. Press a kernel batch to open its own page.</p>
-    <p class="guide-how">Open <strong>Find a batch</strong> from the sidebar. There are tabs for <strong>Kernel</strong>, <strong>Oil &amp; Protein</strong> and <strong>Documents</strong> (only if your role can see documents). Use it when you know the batch number or grower but not which screen holds the batch.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Batch overview</strong> from the sidebar (it used to be called Find a batch). It opens on <strong>Overview</strong>, laid out like MacView: the nine stage cards and every batch with its storage, sample analysis, stage and next step. The other tabs are <strong>All kernel batches</strong> (the full searchable list), <strong>Trace a code</strong>, <strong>Oil &amp; Protein</strong> and <strong>Documents</strong> (only if your role can see documents). Use it when you know the batch number or grower but not which screen holds the batch.</p>
 
     <h3 class="guide-subhead">Find a kernel batch</h3>
     <ol class="guide-page-steps">
@@ -129,6 +129,18 @@
     <ul class="guide-page-steps">
       <li>The <strong>Oil &amp; Protein</strong> tab lists oil production batches with Search, <strong>Status</strong> (Awaiting tests, Ready for Oil Production, In oil production, In stock, Dispatched) and Sort by. Columns: Batch #, Supplier, Status, Production date, Total oil (L). The supplier link <strong>View ingredients</strong> shows the raw material batches used. The <strong>Actions</strong> menu has the next-step screen, <strong>Edit batch details</strong> and <strong>History</strong>.</li>
       <li>The <strong>Documents</strong> tab is the document list, moved here from the Support menu.</li>
+    </ul>
+
+    <h3 class="guide-subhead">Trace a code</h3>
+    <p>The <strong>Trace a code</strong> tab follows any code through the plant from one box. Type a batch number (BN 32.26.03, with or without spaces and dots), a delivery note, a consignment number, a silo run, a shell lot, a dispatch order, a PO number or an invoice number, then press <strong>Trace</strong>. You see the chain for every batch the code belongs to: the supplier delivery, the silos, the cracking days, the packing (sound and butter kernel by style, waste and mass balance), shell lots, each dispatch with the customer, delivery note, PO and invoice numbers, and the invoice status. Press <strong>Download trace pack</strong> for a PDF of the same chain to send to an auditor or a customer. Press <strong>Open batch page</strong> to open that batch. The trace pack shows no prices. Kernel lot and pallet codes are not recorded anywhere yet, so they cannot be traced, and oil batches are not traced here.</p>
+
+    <h3 class="guide-subhead">Overview (batch stages)</h3>
+    <p>The <strong>Overview</strong> tab shows every kernel batch in one of nine stages: Storage, Drying Silo, Cracking, Production, Awaiting Lab Results, Cleared for Transfer, Request Invoice, Invoice Requested and Completed. Each stage card shows its kg of nut in shell and number of batches; press a card to list only those batches. <strong>Not completed</strong> and <strong>All batches</strong> switch between open batches and everything; the totals show how many batches and kg are listed. Each row shows the NIS kg (<strong>act</strong> when every bag is weighed, <strong>est</strong> while some bags are still estimates), where the bags are (silo or storage area), the 5 kg sample SKR, the stage and the next step. Press the batch number to open the batch.</p>
+    <ul class="guide-page-steps">
+      <li>The stage moves <strong>by itself</strong> as work is captured (samples, silo, cracking, production, lab results, transfer to stock). You can't skip a step: when a batch can't move on, the reason shows under <strong>Next step</strong>, for example "Capture the 5 kg sample analysis first" or "Approve the job card first". The Next step button opens the screen where that step is done.</li>
+      <li>A batch that QA put <strong>on hold</strong> or <strong>rejected</strong> after its intake lab results can't be released to production until someone records Pass on its Samples tab.</li>
+      <li>Once a batch is in stock, press <strong>Request invoice</strong>. The people who raise invoices get a My Day task and a WhatsApp reminder. When the invoice is done, press <strong>Mark invoiced</strong> (an invoice number is optional) and the batch moves to Completed.</li>
+      <li><strong>History</strong> on each row lists every stage the batch went through, with when and who. Admins can <strong>Move back</strong> the two invoice stages to correct a mistake. Earlier stages are corrected by undoing that step on its own screen.</li>
     </ul>
 
     <h3 class="guide-subhead">Fix a mistake</h3>
@@ -171,6 +183,19 @@
       <li>In <strong>Edit</strong> on <strong>Delivery</strong>, press <strong>Remove</strong> beside a bag, choose why (<strong>Spilled</strong>, <strong>Wet</strong>, <strong>Damaged</strong>, <strong>Booked by mistake</strong> or <strong>Other</strong>, which needs a note) and press <strong>Remove bag</strong>. The weighed total drops by that bag. This saves straight away and is listed under <strong>Bag changes</strong>.</li>
       <li>Press <strong>Add a bag</strong>, choose the reason (<strong>Found an extra bag</strong>, <strong>Missed at book-in</strong> or <strong>Other</strong>), type its weight in kg and press <strong>Add bag</strong>. It gets the next number and starts as Not placed yet: place it on Receiving.</li>
       <li>A bag already cracked cannot be removed. A bag in a silo must first be undone on the Silos screen. Bags can only be changed while the batch is still in intake or production.</li>
+    </ul>
+  </section>
+
+  <section id="intake-lab-results" class="guide-section" data-guide-id="intake-lab-results">
+    <h2>Intake lab results: checked and reviewed</h2>
+<p class="guide-lead">A delivery's moisture, PV and FFA (the ziplock sample) are checked against the spec limits in <strong>Kernel Pipeline Settings &gt; Sample spec limits</strong>: green is within spec, amber is marginal, red is overspec.</p>
+    <p class="guide-how">Open the batch from <strong>Find a batch</strong> and go to <strong>Intake samples</strong>, or press the button on the My Day task.</p>
+    <ul class="guide-page-steps">
+      <li>Each result shows <strong>Within spec</strong>, <strong>Marginal</strong> or <strong>Overspec</strong>. Hold the mouse over it to see the limits.</li>
+      <li><strong>Result</strong> is worked out for you: <strong>Pass</strong>, or <strong>Fail</strong> with the reasons, e.g. "PV 5.80 overspec (above 5.00)". Marginal results are listed too.</li>
+      <li>People who may review results can press <strong>Pass</strong>, <strong>Hold</strong> or <strong>Reject</strong> to decide by hand (Hold and Reject need a reason), or <strong>Mark reviewed</strong> on an overspec result. It records who, when and the results it was given for. If the results change later, the review no longer counts and the task comes back.</li>
+      <li>This records the decision only. Releasing a held batch to production is still done on Grower Intake (<strong>Needs a decision</strong>).</li>
+      <li>My Day: <strong>Moisture, PV &amp; FFA results to capture</strong> lists deliveries still at intake with a result missing and says which (<strong>Enter results</strong>). <strong>PV / FFA overspec, needs review</strong> lists red PV or FFA results not yet reviewed (<strong>Open results</strong> or <strong>Mark reviewed</strong>). Only deliveries from the last 90 days are checked. Which roles get them is set in Role Features.</li>
     </ul>
   </section>
 
@@ -446,7 +471,7 @@
     <h3 class="guide-subhead">If the figures look old</h3>
     <ul class="guide-page-steps">
       <li>Each part says <strong>Data up to</strong> a date. If it is more than 14 days old a warning link says how many days behind it is. Press it to open <strong>Support &rsaquo; Reports &rsaquo; Sales &amp; Production Data</strong> and see what is missing.</li>
-      <li>Procurement follows oil Receiving, Production follows oil Production, and Sales follows Oil &amp; Protein sales and the Oil Export Register. Stock comes from the stock history, so it moves when stock is added, dispatched or adjusted on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong>.</li>
+      <li>Procurement follows oil Receiving, Production follows oil Production, and Sales follows Oil &amp; Protein sales and the Oil Export Register. Stock comes from the stock history, so it moves when stock is added, dispatched or adjusted on <strong>Oil processing &rsaquo; Finished goods</strong>.</li>
       <li>A message <strong>Not available yet</strong> means that part's figures are not available on this system yet.</li>
     </ul>
   </section>
@@ -505,7 +530,7 @@
   <section id="modal-end-sample" class="guide-section" data-guide-id="modal-end-sample">
     <h2>End Sample (dialog)</h2>
 <p class="guide-lead">Record the end sample of a packed kernel batch: moisture, peroxide, FFA, internal micro and external lab testing, the lab PDF and who signed. Use it to send the sample to the lab, enter the lab pass or fail, and release the batch to stock (positive release).</p>
-    <p class="guide-how">It opens from <strong>Kernel pipeline &rsaquo; 3. Production</strong>. On a batch in the <strong>Awaiting lab results</strong> column press <strong>End sample</strong>. A batch whose End sample is already saved opens a read-only view first (see the End sample view help); press <strong>Edit</strong> there to change it. When a batch is at the lab, press <strong>Enter lab results</strong> on its card. Dragging a card from <strong>In production</strong> to <strong>Awaiting lab results</strong> also opens it. Take the sample as shown at the top: 1 x kernel sample in a ziplock bag, 1 x sterile bag and 1 x 1kg vacuum bag.</p>
+    <p class="guide-how">It opens from <strong>Kernel processing &rsaquo; Production</strong>. On a batch in the <strong>Awaiting lab results</strong> column press <strong>End sample</strong>. A batch whose End sample is already saved opens a read-only view first (see the End sample view help); press <strong>Edit</strong> there to change it. When a batch is at the lab, press <strong>Enter lab results</strong> on its card. Dragging a card from <strong>In production</strong> to <strong>Awaiting lab results</strong> also opens it. Take the sample as shown at the top: 1 x kernel sample in a ziplock bag, 1 x sterile bag and 1 x 1kg vacuum bag.</p>
 
     <h3 class="guide-subhead">Fill in the End sample and send it to the lab</h3>
     <ol class="guide-page-steps">
@@ -550,7 +575,7 @@
   <section id="modal-end-sample-view" class="guide-section" data-guide-id="modal-end-sample-view">
     <h2>End Sample View (dialog)</h2>
 <p class="guide-lead">Look at a saved End sample without changing it: the tests ticked, the results, the lab Waiting, Passed or Failed tags, the date sent to the lab, who signed and the lab report. Press Edit to open it for changes.</p>
-    <p class="guide-how">On <strong>Kernel pipeline &rsaquo; 3. Production</strong>, open a batch that already has its End sample (its actions menu shows a tick next to <strong>End sample</strong>). The dialog is titled <strong>PACKING (view)</strong>. If the End sample has not been done yet, the entry form opens instead.</p>
+    <p class="guide-how">On <strong>Kernel processing &rsaquo; Production</strong>, open a batch that already has its End sample (its actions menu shows a tick next to <strong>End sample</strong>). The dialog is titled <strong>PACKING (view)</strong>. If the End sample has not been done yet, the entry form opens instead.</p>
 
     <h3 class="guide-subhead">What you see</h3>
     <ul class="guide-page-steps">
@@ -583,6 +608,17 @@
       <li>Use <strong>Generate report</strong> or export controls when you need a PDF or file for meetings.</li>
       <li>Treat numbers as summaries—open Kernel or Oil &amp; protein modules for line-level detail when something needs investigation.</li>
     </ol>
+
+    <h3 class="guide-subhead">Needs attention</h3>
+    <p>The <strong>Needs attention</strong> card at the top lists batches that need someone to act, worst first (red, then amber, then blue). Press <strong>Open batch</strong> on any line to go straight to that batch.</p>
+    <ul class="guide-page-steps">
+      <li><strong>Overspec or marginal</strong> moisture, PV or FFA on a delivery, and deliveries put on hold or rejected after their results.</li>
+      <li><strong>No lab results</strong> on a delivery received two or more days ago.</li>
+      <li><strong>Vehicle check problems</strong> from the receiving checklist in the last 30 days.</li>
+      <li><strong>Finished batches not yet released</strong> to stock: at the lab (red when late), failed, rejected, or passed and waiting.</li>
+      <li><strong>Finished stock</strong> within 60 days of its best-before date, or past it.</li>
+      <li><strong>Low recovery</strong>: 5 points or more below the sound kernel recovery target set in Targets. With no target set, this check is skipped.</li>
+    </ul>
     <figure class="guide-shot">
       <img src="./assets/screenshots/executive-dashboard.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -677,7 +713,7 @@
   <section id="grower-intake-grid" class="guide-section" data-guide-id="grower-intake-grid">
     <h2>Receiving (module)</h2>
 <p class="guide-lead">Book in a delivery truck, do its receiving checklist and its two samples, and send it on to be cracked. Also shows the trucks expected from the procurement plan, and how to fix a mistake: edit the checklist or a sample, release by hand, or archive a batch.</p>
-    <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 1. Receiving</strong> from the sidebar. At the top are <strong>Procurement plan</strong>, the intake calendar, <strong>+ Book in a truck</strong> and an export button. Below are the search bar, the <strong>Expected trucks</strong> line and the batches, as a <strong>Board</strong> or a <strong>Table</strong>. The bags and the <strong>Storage areas</strong> list are in the next part of this guide.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Receiving</strong> from the sidebar. At the top are <strong>Procurement plan</strong>, the intake calendar, <strong>+ Book in a truck</strong> and an export button. Below are the search bar, the <strong>Expected trucks</strong> line and the batches, as a <strong>Board</strong> or a <strong>Table</strong>. The bags and the <strong>Storage areas</strong> list are in the next part of this guide.</p>
     <figure class="guide-flow">
       <object data="./assets/kernel-batch-lifecycle.svg" type="image/svg+xml" width="880" height="200" aria-label="Kernel batch lifecycle"></object>
     </figure>
@@ -875,7 +911,7 @@
   <section id="modal-import-oil-lots" class="guide-section" data-guide-id="modal-import-oil-lots">
     <h2>Import Oil Stock from Excel (dialog)</h2>
 <p class="guide-lead">Load oil and protein stock lots from an Excel file: pick the file and sheet, check the preview of the first 10 rows, set default location and category if the file has none, and import.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong>: in the <strong>Oil &amp; protein stock</strong> card press <strong>More</strong>, then <strong>Import from Excel</strong>.</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Finished goods</strong>: in the <strong>Oil &amp; protein stock</strong> card press <strong>More</strong>, then <strong>Import from Excel</strong>.</p>
 
     <h3 class="guide-subhead">Import a file</h3>
     <ol class="guide-page-steps">
@@ -903,7 +939,7 @@
   <section id="modal-job-card-view" class="guide-section" data-guide-id="modal-job-card-view">
     <h2>Job Card View (dialog)</h2>
 <p class="guide-lead">This read-only job card view is no longer used. To see or change a job card, use the Job card dialog on the Production screen.</p>
-    <p class="guide-how">I searched the whole portal for anything that opens this dialog. The Production screen still has an empty place for it, but no button or menu calls it. The same details are now in the <strong>Job card</strong> dialog, opened from <strong>More</strong> (Board) or the row's <strong>Actions</strong> menu (Table) on <strong>Kernel pipeline &rsaquo; 3. Production</strong>. The Batch Journey screen also shows a job card view of its own.</p>
+    <p class="guide-how">I searched the whole portal for anything that opens this dialog. The Production screen still has an empty place for it, but no button or menu calls it. The same details are now in the <strong>Job card</strong> dialog, opened from <strong>More</strong> (Board) or the row's <strong>Actions</strong> menu (Table) on <strong>Kernel processing &rsaquo; Production</strong>. The Batch Journey screen also shows a job card view of its own.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-job-card-view.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -912,7 +948,7 @@
   <section id="modal-kernel-dispatch" class="guide-section" data-guide-id="modal-kernel-dispatch">
     <h2>Dispatch and Sales (dialog)</h2>
 <p class="guide-lead">This old read-only dispatch order box is no longer used. To see a dispatch use View sheet on the Dispatch and Sales screen, and for its pricing use the step boxes.</p>
-    <p class="guide-how">I searched the whole portal for anything that opens this dialog. Its function for showing an order is never called, and the Dispatch and Sales screen now shows <strong>View sheet</strong> instead, which opens the truck sheet (see Truck loaded dialog). Pricing and picking are in the dispatch dialog opened from the amber step box. Both are on <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong>.</p>
+    <p class="guide-how">I searched the whole portal for anything that opens this dialog. Its function for showing an order is never called, and the Dispatch and Sales screen now shows <strong>View sheet</strong> instead, which opens the truck sheet (see Truck loaded dialog). Pricing and picking are in the dispatch dialog opened from the amber step box. Both are on <strong>Kernel processing &rsaquo; Sales</strong>.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-kernel-dispatch.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -925,6 +961,7 @@
 
     <h3 class="guide-subhead">Today</h3>
     <ul class="guide-page-steps">
+      <li><strong>Against budget</strong> (roles with <strong>See costs and prices</strong>): kernel and oil &amp; protein sales this month and this financial year so far, against the budgets on <strong>Finance &gt; Budgets</strong>. This month is compared with its budget to date. Click a tile to open Budgets.</li>
       <li><strong>Tiles:</strong> orders <strong>Waiting for your pricing</strong>, <strong>Orders on the go</strong>, <strong>Sales this month</strong> and sales for the financial year (April to March), in rand excluding VAT with the kg under it. Press a tile to jump to the list behind it.</li>
       <li><strong>To do</strong> lists what needs you: confirm the pricing on an order, send an invoice, an order waiting for the truck, styles with no standard price, and standard prices older than 30 days. Each has a button that does it.</li>
       <li><strong>Latest sales</strong> shows the newest kernel sales lines.</li>
@@ -959,9 +996,9 @@
   </section>
 
   <section id="kernel-dispatch-grid" class="guide-section" data-guide-id="kernel-dispatch-grid">
-    <h2>Dispatch and Sales (module)</h2>
+    <h2>Kernel Sales &ndash; dispatch (module, was Dispatch and Sales)</h2>
 <p class="guide-lead">Follow every kernel dispatch through five steps: dispatch created, stock picked, pricing confirmed, truck loaded and invoice sent. Start a dispatch, see who it is waiting on, and fix a mistake by editing it or undoing a step.</p>
-    <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong>. <strong>Open dispatches</strong> lists every dispatch until its invoice is sent; <strong>Dispatched and invoiced</strong> below it lists the finished ones. Each row has five boxes: a green tick is done, an amber box is the step it is on now, and a grey box is still to come. <strong>Waiting on</strong> says who has to act next. <strong>Board</strong> and <strong>Table</strong> switch the layout; <strong>Refresh</strong> reloads.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Sales</strong>. <strong>Open dispatches</strong> lists every dispatch until its invoice is sent; <strong>Dispatched and invoiced</strong> below it lists the finished ones. Each row has five boxes: a green tick is done, an amber box is the step it is on now, and a grey box is still to come. <strong>Waiting on</strong> says who has to act next. <strong>Board</strong> and <strong>Table</strong> switch the layout; <strong>Refresh</strong> reloads.</p>
 
     <h3 class="guide-subhead">The five steps</h3>
     <ol class="guide-page-steps">
@@ -1006,7 +1043,7 @@
   <section id="modal-kernel-dispatch-edit" class="guide-section" data-guide-id="modal-kernel-dispatch-edit">
     <h2>Dispatch and Sales Edit (dialog)</h2>
 <p class="guide-lead">Change a dispatch before the truck is loaded: the buyer, the collection date, the best before date and the cartons on each line. Send a line back to stock, or cancel the whole dispatch by sending back its last line.</p>
-    <p class="guide-how">Open it on <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong>: press <strong>Edit</strong> in the row's <strong>Actions</strong> menu (or the <strong>Edit</strong> button on a Board card). The dialog is titled <strong>Edit dispatch order</strong>. It is only for dispatches that have not gone out.</p>
+    <p class="guide-how">Open it on <strong>Kernel processing &rsaquo; Sales</strong>: press <strong>Edit</strong> in the row's <strong>Actions</strong> menu (or the <strong>Edit</strong> button on a Board card). The dialog is titled <strong>Edit dispatch order</strong>. It is only for dispatches that have not gone out.</p>
 
     <h3 class="guide-subhead">Change a dispatch</h3>
     <ol class="guide-page-steps">
@@ -1031,7 +1068,7 @@
   <section id="modal-kernel-dispatch-form" class="guide-section" data-guide-id="modal-kernel-dispatch-form">
     <h2>Dispatch and Sales Form (dialog)</h2>
 <p class="guide-lead">The truck sheet, step 4 of a dispatch: check the vehicle, record the driver, transport company, delivery note and signature, and save "truck loaded". Once saved it is read-only, with an Edit button if it was recorded by mistake.</p>
-    <p class="guide-how">Open it on <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong> with <strong>Truck loaded</strong> in the row's <strong>Actions</strong> menu, the amber step 4 box, or <strong>View sheet</strong>. The title is <strong>Truck loaded: Inspection of Vehicle &amp; Dispatch</strong>. The top shows the basket (Batch, Style, Quantity).</p>
+    <p class="guide-how">Open it on <strong>Kernel processing &rsaquo; Sales</strong> with <strong>Truck loaded</strong> in the row's <strong>Actions</strong> menu, the amber step 4 box, or <strong>View sheet</strong>. The title is <strong>Truck loaded: Inspection of Vehicle &amp; Dispatch</strong>. The top shows the basket (Batch, Style, Quantity).</p>
 
     <h3 class="guide-subhead">Complete the truck sheet</h3>
     <ol class="guide-page-steps">
@@ -1059,7 +1096,7 @@
   <section id="modal-kernel-dispatch-approve" class="guide-section" data-guide-id="modal-kernel-dispatch-approve">
     <h2>Dispatch Approve (dialog)</h2>
 <p class="guide-lead">Picking, pricing and invoicing for one dispatch. Confirm the cartons picked and add substitutes, confirm the prices and transport cost, or enter the PO and invoice numbers and mark the invoice as sent. Also how to send it back for another look.</p>
-    <p class="guide-how">Open it on <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong> with <strong>Confirm picking</strong>, <strong>Confirm pricing</strong>, <strong>View pricing</strong>, <strong>Invoice sent</strong> or <strong>Progress</strong> in the row, or the amber step box. The title is "Dispatch to" and the customer; below it are the five steps and the collection date. What you can do depends on the step and on your role: without permission the dialog is read-only.</p>
+    <p class="guide-how">Open it on <strong>Kernel processing &rsaquo; Sales</strong> with <strong>Confirm picking</strong>, <strong>Confirm pricing</strong>, <strong>View pricing</strong>, <strong>Invoice sent</strong> or <strong>Progress</strong> in the row, or the amber step box. The title is "Dispatch to" and the customer; below it are the five steps and the collection date. What you can do depends on the step and on your role: without permission the dialog is read-only.</p>
 
     <h3 class="guide-subhead">Step 2: confirm picking</h3>
     <ol class="guide-page-steps">
@@ -1093,7 +1130,7 @@
   <section id="modal-kernel-job-card" class="guide-section" data-guide-id="modal-kernel-job-card">
     <h2>Kernel Job Card (dialog)</h2>
 <p class="guide-lead">The job card for one batch: what came in, moisture, packing dates, cartons and kg per style, waste and the mass balance. Check it, press Save job card to keep a draft, and press Jobcard approved to put the cartons into stock on hand.</p>
-    <p class="guide-how">Open it from <strong>Kernel pipeline &rsaquo; 3. Production</strong>: press <strong>Approve job card</strong> on a Ready for stock card, or choose <strong>Job card</strong> in the <strong>More</strong> menu (Board) or the row's <strong>Actions</strong> menu (Table). When you press <strong>Finish batch production</strong>, empty style lines are prefilled from the production days. The dialog is titled <strong>Production Job Card</strong>.</p>
+    <p class="guide-how">Open it from <strong>Kernel processing &rsaquo; Production</strong>: press <strong>Approve job card</strong> on a Ready for stock card, or choose <strong>Job card</strong> in the <strong>More</strong> menu (Board) or the row's <strong>Actions</strong> menu (Table). When you press <strong>Finish batch production</strong>, empty style lines are prefilled from the production days. The dialog is titled <strong>Production Job Card</strong>.</p>
 
     <h3 class="guide-subhead">Check and approve a job card</h3>
     <ol class="guide-page-steps">
@@ -1127,7 +1164,7 @@
   <section id="kernel-production-grid" class="guide-section" data-guide-id="kernel-production-grid">
     <h2>Production (module)</h2>
 <p class="guide-lead">Start production on a received batch, record each day's cracking, washing, sorting and packing, enter the lab result, approve the job card and release the batch to stock. Also how to fix a mistake: archive a batch, send it for a retest, reprocess it, or correct its details.</p>
-    <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 3. Production</strong> from the sidebar. A batch appears here once its delivery is released to production on Receiving. The <strong>Board</strong> has four columns, left to right: <strong>Ready to crack</strong>, <strong>In production</strong>, <strong>Awaiting lab results</strong> and <strong>Ready for stock</strong>. Press <strong>Table</strong> for a list instead.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Production</strong> from the sidebar. A batch appears here once its delivery is released to production on Receiving. The <strong>Board</strong> has four columns, left to right: <strong>Ready to crack</strong>, <strong>In production</strong>, <strong>Awaiting lab results</strong> and <strong>Ready for stock</strong>. Press <strong>Table</strong> for a list instead.</p>
     <figure class="guide-flow">
       <object data="./assets/kernel-batch-lifecycle.svg" type="image/svg+xml" width="880" height="200" aria-label="Kernel batch lifecycle"></object>
     </figure>
@@ -1266,7 +1303,7 @@
   <section id="modal-oil-bulk-add-stock" class="guide-section" data-guide-id="modal-oil-bulk-add-stock">
     <h2>Add stock &mdash; multiple batches (oil dialog)</h2>
 <p class="guide-lead">Add many on-hand oil or protein powder lots at once. Each row needs a batch number and kilograms. The lots are saved as finished stock, on hand, at location 850.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong> with <strong>Add stock</strong> in the <strong>Oil &amp; protein stock</strong> card.</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Finished goods</strong> with <strong>Add stock</strong> in the <strong>Oil &amp; protein stock</strong> card.</p>
 
     <h3 class="guide-subhead">Add the lots</h3>
     <ol class="guide-page-steps">
@@ -1292,7 +1329,7 @@
   <section id="modal-oil-dispatch" class="guide-section" data-guide-id="modal-oil-dispatch">
     <h2>Oil Dispatch Basket (dialog)</h2>
 <p class="guide-lead">This dialog is no longer used. It was a view of a dispatch order's basket. Nothing on the Oil &amp; Protein Dispatch screen opens it now.</p>
-    <p class="guide-how">To see an order's lines, press <strong>View</strong> on its card, or <strong>View sheet</strong> in the row's <strong>Actions</strong> menu, on <strong>Oil &amp; Protein pipeline &rsaquo; 5. Dispatch and Sales</strong>. The sheet that opens lists the batch, product and quantity of every line, above the vehicle inspection and dispatch details.</p>
+    <p class="guide-how">To see an order's lines, press <strong>View</strong> on its card, or <strong>View sheet</strong> in the row's <strong>Actions</strong> menu, on <strong>Oil processing &rsaquo; Sales</strong>. The sheet that opens lists the batch, product and quantity of every line, above the vehicle inspection and dispatch details.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-oil-dispatch.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -1301,7 +1338,7 @@
   <section id="oil-dispatch-grid" class="guide-section" data-guide-id="oil-dispatch-grid">
     <h2>Oil &amp; Protein Dispatch (module)</h2>
 <p class="guide-lead">See the oil and protein dispatch orders sent from Stock on Hand, open an order's truck sheet, and complete the vehicle inspection and dispatch details to mark it dispatched. Also how to find an order and what can and cannot be changed afterwards.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 5. Dispatch and Sales</strong> from the sidebar (the page is titled <strong>Oil &amp; Protein Dispatch</strong>). Orders are created on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong> with <strong>Send to Dispatch</strong>, not here. Show them as a <strong>Board</strong> (the default) or a <strong>Table</strong>. <strong>Refresh</strong> reloads the orders.</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Sales</strong> from the sidebar (the page is titled <strong>Oil &amp; Protein Dispatch</strong>). Orders are created on <strong>Oil processing &rsaquo; Finished goods</strong> with <strong>Send to Dispatch</strong>, not here. Show them as a <strong>Board</strong> (the default) or a <strong>Table</strong>. <strong>Refresh</strong> reloads the orders.</p>
 
     <h3 class="guide-subhead">Dispatch an order</h3>
     <ol class="guide-page-steps">
@@ -1337,7 +1374,7 @@
   <section id="modal-oil-dispatch-form" class="guide-section" data-guide-id="modal-oil-dispatch-form">
     <h2>Oil Dispatch Form (dialog)</h2>
 <p class="guide-lead">The truck sheet for an oil or protein dispatch: check the order lines, answer the six vehicle checks, record the driver, transport company, delivery note and signature, and save to mark the order dispatched. Once saved it is read-only.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 5. Dispatch and Sales</strong> with <strong>Dispatch</strong> or <strong>View</strong> (<strong>View sheet</strong> in the Table). The title is <strong>Inspection of Vehicle &amp; Dispatch</strong>, with the buyer and the collect and deliver dates beside it. <strong>Order Lines</strong> at the top lists batch, product and quantity (litres for oil, with the kg equal, or kg for protein).</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Sales</strong> with <strong>Dispatch</strong> or <strong>View</strong> (<strong>View sheet</strong> in the Table). The title is <strong>Inspection of Vehicle &amp; Dispatch</strong>, with the buyer and the collect and deliver dates beside it. <strong>Order Lines</strong> at the top lists batch, product and quantity (litres for oil, with the kg equal, or kg for protein).</p>
 
     <h3 class="guide-subhead">Complete the sheet</h3>
     <ol class="guide-page-steps">
@@ -1363,7 +1400,7 @@
   <section id="modal-oil-lot" class="guide-section" data-guide-id="modal-oil-lot">
     <h2>Oil Stock Lot (dialog)</h2>
 <p class="guide-lead">Add one oil or protein stock lot by hand, or edit an existing lot: location, category, status, supplier or customer, batch number, product, grade, FFA, kilograms, litres and dates. For correcting stock on hand one lot at a time.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong>. To add a lot press <strong>More</strong> in the <strong>Oil &amp; protein stock</strong> card and choose <strong>Add lot (single)</strong>. The title is <strong>Add Oil Stock Lot</strong>. To change a lot press <strong>Edit</strong> in its row's <strong>Actions</strong> menu. The title is then <strong>Edit Oil Stock Lot</strong>.</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Finished goods</strong>. To add a lot press <strong>More</strong> in the <strong>Oil &amp; protein stock</strong> card and choose <strong>Add lot (single)</strong>. The title is <strong>Add Oil Stock Lot</strong>. To change a lot press <strong>Edit</strong> in its row's <strong>Actions</strong> menu. The title is then <strong>Edit Oil Stock Lot</strong>.</p>
 
     <h3 class="guide-subhead">Add or edit a lot</h3>
     <ol class="guide-page-steps">
@@ -1387,9 +1424,9 @@
   </section>
 
   <section id="oil-raw-materials" class="guide-section" data-guide-id="oil-raw-materials">
-    <h2>Raw Materials (oil &amp; protein module)</h2>
+    <h2>Oil Stockholding (module, was Raw Materials)</h2>
 <p class="guide-lead">See how much of each oil raw material is on hand and how long it will last, move ready bags to Production, look back at stock on an earlier day, do the month-end count, and set the daily recipe. Tabs: Stock levels, Weekly overview, Month-end count, Daily recipe, Supplier recon.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 2. Raw Materials</strong> from the sidebar (step 2 of 5). Bags arrive in Receiving, wait here until their FFA passes, and move to Production once weighed. The tabs are <strong>Stock levels</strong>, <strong>Weekly overview</strong>, <strong>Month-end count</strong>, <strong>Daily recipe</strong> and <strong>Supplier recon</strong> (next part of this guide).</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Stockholding</strong> from the sidebar (step 2 of 5). Bags arrive in Receiving, wait here until their FFA passes, and move to Production once weighed. The tabs are <strong>Stock levels</strong>, <strong>Weekly overview</strong>, <strong>Month-end count</strong>, <strong>Daily recipe</strong> and <strong>Supplier recon</strong> (next part of this guide).</p>
 
     <h3 class="guide-subhead">Stock levels</h3>
     <ul class="guide-page-steps">
@@ -1438,7 +1475,7 @@
   <section id="oil-raw-materials-recon" class="guide-section" data-guide-id="oil-raw-materials-recon">
     <h2>Raw Materials: Supplier recon</h2>
 <p class="guide-lead">Check how many kg each supplier delivered per month, by material, so deliveries can be matched against the suppliers' invoices. Pick a date range and supplier, see totals by supplier and by month, spot loads that need a look, and export the loads.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 2. Raw Materials</strong> and press the <strong>Supplier recon</strong> tab. It was on the Receiving screen before 12 Nov 2026. It only reads data: nothing here can be edited.</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Stockholding</strong> and press the <strong>Supplier recon</strong> tab. It was on the Receiving screen before 12 Nov 2026. It only reads data: nothing here can be edited.</p>
 
     <h3 class="guide-subhead">Check a supplier</h3>
     <ol class="guide-page-steps">
@@ -1464,12 +1501,20 @@
   </section>
 
   <section id="oil-production-grid" class="guide-section" data-guide-id="oil-production-grid">
-    <h2>Oil Production (module)</h2>
+    <h2>Oil Pressing (module, was Oil Production)</h2>
 <p class="guide-lead">Run oil and protein production: see the raw bags in production and mark them empty, start an oil bin or protein batch, link the raw bags used, record an FFA test, send the finished batch to stock, and log oil cake produced and sold. Also how to fix a mistake.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 3. Production</strong> from the sidebar. Two tabs: <strong>Production</strong> and <strong>Oil cake</strong>. Top right are <strong>View data</strong> (a read-only summary) and <strong>Refresh</strong>. On the Production tab the sections fold away: press a heading to open it.</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Pressing</strong> from the sidebar. Three tabs: <strong>Production</strong>, <strong>Oil cake</strong> and <strong>Against target</strong>. Top right are <strong>View data</strong> (a read-only summary) and <strong>Refresh</strong>. On the Production tab the sections fold away: press a heading to open it.</p>
     <figure class="guide-flow">
       <object data="./assets/oil-batch-lifecycle.svg" type="image/svg+xml" width="760" height="200" aria-label="Oil and protein batch lifecycle"></object>
     </figure>
+
+    <h3 class="guide-subhead">Against target tab</h3>
+    <ul class="guide-page-steps">
+      <li>The <strong>Against target</strong> tab shows the crude (cosmetic) oil, food grade oil and protein made in the chosen period, each against its target with a progress bar (green at or over target, amber from 80%, red below).</li>
+      <li>The targets are the monthly ones on <strong>Finance &gt; Budgets</strong> (the same numbers as <strong>Targets</strong>). Part of a month counts at the monthly target divided by 4 for every 7 days.</li>
+      <li>It also shows oil per production day, oil cake produced and a chart of oil against oil cake per day, week or month.</li>
+      <li><strong>Oil yield</strong> is the oil made divided by the oil raws received in the period (cracker dust counted at half). We don't record the raws pressed each day, so treat it as a guide.</li>
+    </ul>
 
     <h3 class="guide-subhead">Raw ingredients in production</h3>
     <ul class="guide-page-steps">
@@ -1548,7 +1593,7 @@
   <section id="modal-oil-production-sheet" class="guide-section" data-guide-id="modal-oil-production-sheet">
     <h2>Oil Production Sheet (dialog)</h2>
 <p class="guide-lead">This dialog is no longer used. No button on any screen opens the Oil Production Sheet any more, and the Production sheet form on the Oil Production screen has no button either.</p>
-    <p class="guide-how">Oil production is now recorded on <strong>Oil &amp; Protein pipeline &rsaquo; 3. Production</strong>: start an oil bin or protein batch, link the raw bags used, record an FFA test and send the batch to stock. Oil cake produced and sold is logged on the <strong>Oil cake</strong> tab of the same screen.</p>
+    <p class="guide-how">Oil production is now recorded on <strong>Oil processing &rsaquo; Pressing</strong>: start an oil bin or protein batch, link the raw bags used, record an FFA test and send the batch to stock. Oil cake produced and sold is logged on the <strong>Oil cake</strong> tab of the same screen.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-oil-production-sheet.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -1575,7 +1620,7 @@
   <section id="modal-production-stages" class="guide-section" data-guide-id="modal-production-stages">
     <h2>Production Stages (dialog)</h2>
 <p class="guide-lead">Enter one production day for a batch: cracking runs and shell waste, washing, sorting and packing. Add a cracking run, fix its times, and open the Batch summary to finish the batch's production.</p>
-    <p class="guide-how">Open it on <strong>Kernel pipeline &rsaquo; 3. Production</strong> with <strong>Start production</strong> or <strong>Production</strong> on a batch card, or <strong>Production stages</strong> in the <strong>More</strong> menu. Dragging a card from Ready to crack to In production also opens it. It has four tabs: <strong>Cracking</strong>, <strong>Washing</strong>, <strong>Sorting</strong> and <strong>Packing</strong>. Each day has its own <strong>Date</strong>. Changes save by themselves; the status at the bottom shows "Saved".</p>
+    <p class="guide-how">Open it on <strong>Kernel processing &rsaquo; Production</strong> with <strong>Start production</strong> or <strong>Production</strong> on a batch card, or <strong>Production stages</strong> in the <strong>More</strong> menu. Dragging a card from Ready to crack to In production also opens it. It has four tabs: <strong>Cracking</strong>, <strong>Washing</strong>, <strong>Sorting</strong> and <strong>Packing</strong>. Each day has its own <strong>Date</strong>. Changes save by themselves; the status at the bottom shows "Saved".</p>
 
     <h3 class="guide-subhead">Enter a day</h3>
     <ol class="guide-page-steps">
@@ -1602,7 +1647,7 @@
   <section id="modal-production-stages-view" class="guide-section" data-guide-id="modal-production-stages-view">
     <h2>Production Stages View (dialog)</h2>
 <p class="guide-lead">This read-only view of production days is no longer used. To see or change a day's cracking, washing, sorting or packing, use the Production dialog.</p>
-    <p class="guide-how">I searched the whole portal for anything that opens this dialog. The Production screen has an empty place for it, and the Production dialog has a function that would fill it, but no button, menu or other code ever calls that function. Use the <strong>Production</strong> dialog (<strong>Start production</strong> or <strong>Production</strong> on a batch card) to see every day, or the <strong>Production Calendar</strong> button on <strong>Kernel pipeline &rsaquo; 3. Production</strong> to see which stages were done on each day.</p>
+    <p class="guide-how">I searched the whole portal for anything that opens this dialog. The Production screen has an empty place for it, and the Production dialog has a function that would fill it, but no button, menu or other code ever calls that function. Use the <strong>Production</strong> dialog (<strong>Start production</strong> or <strong>Production</strong> on a batch card) to see every day, or the <strong>Production Calendar</strong> button on <strong>Kernel processing &rsaquo; Production</strong> to see which stages were done on each day.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-production-stages-view.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -1614,10 +1659,10 @@
 
     <h3 class="guide-subhead">Where each quality job is done now</h3>
     <ul class="guide-page-steps">
-      <li><strong>Samples on a kernel delivery:</strong> <strong>Kernel pipeline &rsaquo; 1. Receiving</strong>. Press <strong>Take sample</strong> and save the ziplock and the 5kg sample. A batch with out-of-spec results waits for a person to decide.</li>
-      <li><strong>End sample on packed kernel:</strong> <strong>Kernel pipeline &rsaquo; 3. Production</strong>. Press <strong>End sample</strong> to record moisture, peroxide, FFA, internal micro and external lab testing. See the End sample help.</li>
+      <li><strong>Samples on a kernel delivery:</strong> <strong>Kernel processing &rsaquo; Receiving</strong>. Press <strong>Take sample</strong> and save the ziplock and the 5kg sample. A batch with out-of-spec results waits for a person to decide.</li>
+      <li><strong>End sample on packed kernel:</strong> <strong>Kernel processing &rsaquo; Production</strong>. Press <strong>End sample</strong> to record moisture, peroxide, FFA, internal micro and external lab testing. See the End sample help.</li>
       <li><strong>Lab results and positive release:</strong> also on <strong>3. Production</strong>. A batch that is at the lab cannot be released to stock until every required lab test is <strong>Passed</strong>. A failed test is sent for a retest; if the retest fails you reprocess or reject the batch. Kernel still at the lab shows on <strong>4. Stock on Hand</strong>.</li>
-      <li><strong>Oil raw material sample:</strong> <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong>. Press <strong>Sample test</strong> on a bag to record its official FFA, once.</li>
+      <li><strong>Oil raw material sample:</strong> <strong>Oil processing &rsaquo; Receiving</strong>. Press <strong>Sample test</strong> on a bag to record its official FFA, once.</li>
       <li><strong>Spec limits (for example FFA) and the days a batch should spend at the lab:</strong> <strong>Kernel pipeline &rsaquo; Kernel Pipeline Settings</strong>.</li>
       <li><strong>History of a batch:</strong> <strong>Home &rsaquo; Find a batch</strong> shows a batch's journey and its documents.</li>
     </ul>
@@ -1625,11 +1670,11 @@
 
   <section id="modal-quality-test" class="guide-section" data-guide-id="modal-quality-test">
     <h2>Quality Test (dialog)</h2>
-<p class="guide-lead">Record the official FFA of an oil raw material bag in the Sample test dialog. It opens from <strong>Sample test</strong> on Oil &amp; Protein pipeline &rsaquo; 1. Receiving. The old full Quality Test form (with its tabs) can no longer be reached, because the Quality Assurance page that opened it is gone from the menu.</p>
+<p class="guide-lead">Record the official FFA of an oil raw material bag in the Sample test dialog. It opens from <strong>Sample test</strong> on Oil processing &rsaquo; Receiving. The old full Quality Test form (with its tabs) can no longer be reached, because the Quality Assurance page that opened it is gone from the menu.</p>
 
     <h3 class="guide-subhead">Record the sample test</h3>
     <ol class="guide-page-steps">
-      <li>Open <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong>. On a bag that has no official FFA yet, press <strong>Sample test</strong> (on the card, or in the row's actions menu).</li>
+      <li>Open <strong>Oil processing &rsaquo; Receiving</strong>. On a bag that has no official FFA yet, press <strong>Sample test</strong> (on the card, or in the row's actions menu).</li>
       <li>The <strong>Sample test</strong> dialog opens with one box, <strong>Official FFA (%)</strong>. Enter the FFA and press <strong>Save</strong>. Without a number you get "FFA (%) is required".</li>
       <li>If the FFA is within spec the bag is ready for Oil Production, and you release it when you are ready.</li>
       <li>If it is not in spec, the bag stays in Awaiting tests. The message says Mark, Pete or Mike must accept or reject it, and each has a task in My Day.</li>
@@ -1652,8 +1697,8 @@
 
     <h3 class="guide-subhead">Where raw materials are handled now</h3>
     <ul class="guide-page-steps">
-      <li>Oil raw materials are kept on <strong>Oil &amp; Protein pipeline &rsaquo; 2. Raw Materials</strong>.</li>
-      <li>To correct finished oil or protein stock, use <strong>Adjust stock</strong> on a lot on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong>.</li>
+      <li>Oil raw materials are kept on <strong>Oil processing &rsaquo; Stockholding</strong>.</li>
+      <li>To correct finished oil or protein stock, use <strong>Adjust stock</strong> on a lot on <strong>Oil processing &rsaquo; Finished goods</strong>.</li>
     </ul>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-raw-material-issued.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
@@ -1725,7 +1770,14 @@
     <figure class="guide-shot">
       <img src="./assets/screenshots/role-features-grid.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
-  </section>
+      <h3 class="guide-subhead">Who sees costs and prices</h3>
+    <ul class="guide-page-steps">
+      <li><strong>See costs and prices</strong> is a switch, not a screen. A role with it ticked sees rand values: sales values, prices, stock value, shell prices and transport costs. A role without it sees kg only, and the server sends that role no rand values at all.</li>
+      <li>super_user and admin always see them. Change the switch, then the people in that role must sign out and back in.</li>
+      <li>Transport rates you type on a delivery, the rate sheet and dispatch prices still show to the roles that capture them.</li>
+      <li><strong>View as a role</strong> (super_user and admin, in the menu under your name): see the portal exactly as a role sees it. A yellow bar shows you are previewing. Nothing is saved while it is on. Press <strong>Back to my own view</strong> to stop.</li>
+    </ul>
+</section>
 
   <section id="modal-role-permission" class="guide-section" data-guide-id="modal-role-permission">
     <h2>Role Permission (dialog)</h2>
@@ -1801,7 +1853,7 @@
   <section id="modal-send-to-dispatch" class="guide-section" data-guide-id="modal-send-to-dispatch">
     <h2>Send To Dispatch (dialog)</h2>
 <p class="guide-lead">Start a kernel dispatch in two steps: choose the customer and collection date, then type how many cartons of each style from each batch. Add a new customer or fix a customer's details on the way.</p>
-    <p class="guide-how">Open it with <strong>Send to Dispatch</strong> at the top of <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong>. You only see that button if your role may create dispatches. The dialog title shows <strong>Step 1 of 2</strong>, then <strong>Step 2 of 2</strong>.</p>
+    <p class="guide-how">Open it with <strong>Send to Dispatch</strong> at the top of <strong>Kernel processing &rsaquo; Sales</strong>. You only see that button if your role may create dispatches. The dialog title shows <strong>Step 1 of 2</strong>, then <strong>Step 2 of 2</strong>.</p>
 
     <h3 class="guide-subhead">Send stock to dispatch</h3>
     <ol class="guide-page-steps">
@@ -1833,7 +1885,7 @@
   <section id="modal-send-to-dispatch-oil" class="guide-section" data-guide-id="modal-send-to-dispatch-oil">
     <h2>Send to Dispatch (Oil &amp; Protein dialog)</h2>
 <p class="guide-lead">Create an oil and protein dispatch order: choose the buyer and delivery date, then add stock lots to a basket (oil in litres, protein powder in kg) and send it. The lots come off Stock on Hand and the order appears on Oil &amp; Protein Dispatch.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong> with <strong>Send to Dispatch</strong> in the <strong>Oil &amp; protein stock</strong> card. It has two steps.</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Finished goods</strong> with <strong>Send to Dispatch</strong> in the <strong>Oil &amp; protein stock</strong> card. It has two steps.</p>
 
     <h3 class="guide-subhead">Create the order</h3>
     <ol class="guide-page-steps">
@@ -1862,9 +1914,16 @@
   </section>
 
   <section id="silo-allocation-grid" class="guide-section" data-guide-id="silo-allocation-grid">
-    <h2>Silo Holding (module)</h2>
+    <h2>Kernel Stockholding (module, was Silo Holding)</h2>
 <p class="guide-lead">Put received bags into silos, open a silo to start cracking, and stop it to log the run. Also how to fix a mistake: undo a bag put in the wrong silo, cancel a silo opened by mistake, undo a cracking run, or correct its times.</p>
-    <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 2. Silo Holding</strong> from the sidebar. The screen has three parts: <strong>Allocate bags</strong> (folds away to one line), <strong>Silos</strong> (one card per silo) and the <strong>Cracking log</strong>. Since 26 Oct 2026 the cracking log is the record of kg cracked: each finished run fills in the batch cracking sheet automatically.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Stockholding</strong> from the sidebar. The screen has three parts: <strong>Allocate bags</strong> (folds away to one line), <strong>Silos</strong> (one card per silo) and the <strong>Cracking log</strong>. Since 26 Oct 2026 the cracking log is the record of kg cracked: each finished run fills in the batch cracking sheet automatically.</p>
+
+    <h3 class="guide-subhead">Ideal level and weeks of cover</h3>
+    <ul class="guide-page-steps">
+      <li>Above the silos is the <strong>NIS on hand</strong> and about how many <strong>weeks of cracking</strong> it covers, with the date it would run out. It counts only working days on the <strong>Calendar</strong>: weekends, public holidays and shutdowns don't count, and half days count half.</li>
+      <li>The rate is the <strong>daily cracking target</strong> on Kernel Pipeline Settings. Without one, it uses this month's cracking budget (Finance &gt; Budgets) divided by the month's working days. A warning shows when cover is under 4 weeks.</li>
+      <li>When a silo has an <strong>ideal fill</strong> (set on Kernel Pipeline Settings), its tank shows a dashed line at that level and its label says <strong>Ready</strong>, how many <strong>kg to ideal</strong> are still needed, <strong>Over by</strong> when past capacity, or <strong>Empty</strong>.</li>
+    </ul>
 
     <h3 class="guide-subhead">Put bags into a silo</h3>
     <ol class="guide-page-steps">
@@ -1879,6 +1938,7 @@
     <ol class="guide-page-steps">
       <li>On the silo card press <strong>Open silo ▶</strong>. The start time fills in with the time now; change it if the silo was opened earlier. The card turns green, shows <strong>Cracking</strong> and a running timer.</li>
       <li>When cracking stops, press <strong>Stop cracking ■</strong>. Check the start and stop date and time, then enter the <strong>kg left in the silo</strong> (an estimate is fine) and press <strong>Save</strong>, or press <strong>Silo is empty</strong>.</li>
+      <li>If the cracker stood still during the run, enter the <strong>Downtime (minutes)</strong> and, if you like, a <strong>Reason</strong> (for example a blocked chute or a power cut). Leave it blank when there was none. You can add or change it later with <strong>Edit times</strong> in the Cracking log. The Cracking log shows downtime per run and in total, and the home page shows today&rsquo;s downtime under kg cracked.</li>
       <li>The run appears in the <strong>Cracking log</strong> with the kg cracked, kg left, time and kg per hour. A run longer than 16 hours is flagged <strong>Check times</strong>, because it usually means the stop date was left on the next day.</li>
     </ol>
 
@@ -1919,7 +1979,7 @@
       <li><strong>Daily production target:</strong> kg of nut in shell cracked per working day (1 to 100,000). The 17:30 WhatsApp production report compares the day to it. Blank means no target.</li>
       <li><strong>Positive release (lab):</strong> <strong>Expected days at the lab</strong> (1 to 60), counted as <strong>Working days</strong> (Monday to Friday) or <strong>Calendar days</strong>. Past this a batch shows as late.</li>
       <li><strong>Transport:</strong> the lists of transport companies and transport types used when booking in a truck. Type a name and press <strong>Add</strong>. <strong>Rename</strong>, <strong>Deactivate</strong> or <strong>Reactivate</strong> an existing one.</li>
-      <li><strong>Silo capacity:</strong> kg for Silo 1 to Silo 12. <strong>Storage area capacity:</strong> kg per area, used for the fill bars on Receiving. Blank means no limit.</li>
+      <li><strong>Silo capacity:</strong> kg for Silo 1 to Silo 12. Under each one, <strong>Ideal fill (kg)</strong> is the level the silo should reach before it is ready to crack (blank = no ideal). <strong>Storage area capacity:</strong> kg per area, used for the fill bars on Receiving. Blank means no limit.</li>
     </ul>
 
     <h3 class="guide-subhead">Prices and Stock alerts tabs</h3>
@@ -1933,6 +1993,109 @@
       <li>Change the value and press that card's <strong>Save</strong> again. The message says what is wrong, for example "Limits must be numbers of 0 or more" or "Silo capacity must be more than 0".</li>
       <li>Changes to shelf life and bag weighing apply to new deliveries and batches only. Old batches keep what they had.</li>
       <li>A transport company or type cannot be deleted here. <strong>Deactivate</strong> it, and <strong>Reactivate</strong> it if you need it back.</li>
+    </ul>
+  </section>
+
+  <section id="company-calendar" class="guide-section" data-guide-id="company-calendar">
+    <h2>Calendar</h2>
+<p class="guide-lead">One company calendar: South African public holidays (worked out for every year), shutdowns, working Saturdays, half days, extra holidays, company dates, and the trucks we expect.</p>
+    <p class="guide-how">Open <strong>Calendar</strong> (near the top of the menu). Everyone can look. Adding or removing days needs the <strong>Add and remove calendar days</strong> permission.</p>
+    <ul class="guide-page-steps">
+      <li>The month starts on Monday. Today is marked. Use the arrows to change month, <strong>Today</strong> to come back.</li>
+      <li>Colours: red is a public or extra holiday, grey is a shutdown or closed day, green is a working day that would normally be off, amber is a half day or a no-cracking day. A truck and a number show the expected deliveries.</li>
+      <li>Click a day to see it on the right: what kind of day it is, whether it counts as a working day (1, half or none), and each expected delivery with its kg, bags, transporter and collection date. A received truck shows the batch it became; press it to open the batch.</li>
+      <li><strong>Next 60 days</strong> lists every special day and every day with trucks coming.</li>
+      <li><strong>Add a day</strong>: choose From and To, what it is (<strong>Shutdown / closed</strong>, <strong>Working day</strong>, <strong>Half day</strong>, <strong>Extra holiday / closed</strong> or <strong>Company date / event</strong>) and a title. <strong>Remove what is set on this day</strong> puts a day back to normal.</li>
+      <li>These are the same days as on the <strong>Procurement plan</strong>, so a change on one shows on the other and changes the forecast. Public holidays are taken out of the plan's cracking days on their own.</li>
+      <li>Expected deliveries are the trucks planned on the Procurement plan. Bags, transporter and collection date are set there, on the truck.</li>
+      <li>The lab days in Kernel Pipeline Settings (<strong>Working days</strong>) now skip public holidays and shutdowns from this calendar.</li>
+    </ul>
+  </section>
+
+  <section id="transporters" class="guide-section" data-guide-id="transporters">
+    <h2>Transporters</h2>
+<p class="guide-lead">The transport companies we use, the routes we collect from, and what each transporter charges per load on each route. A delivery picks its route and the rate fills in for you.</p>
+    <p class="guide-how">Open <strong>Kernel &gt; Transporters</strong>. There are three tabs. Everyone with the page can look; changing anything needs the <strong>Edit transporters, routes and rates</strong> permission.</p>
+
+    <h3 class="guide-subhead">Transporters</h3>
+    <ul class="guide-page-steps">
+      <li>Each company with its status (<strong>Active</strong>, <strong>Approved, not used</strong>, <strong>On hold</strong> or <strong>Inactive</strong>), main contact, goods-in-transit (GIT) insurance and B-BBEE certificate.</li>
+      <li>An expiry date turns <strong>amber</strong> when it ends in the next 30 days and <strong>red</strong> once it has expired.</li>
+      <li><strong>Edit</strong> opens the details: base, truck types, VAT number, two contacts, GIT insurer, cover per load and expiry, B-BBEE level and expiry, notes, and the certificates themselves (photo or PDF). An Inactive transporter no longer shows in the delivery lists.</li>
+      <li>The number under <strong>Current rates</strong> jumps to that transporter's rates.</li>
+    </ul>
+
+    <h3 class="guide-subhead">Performance &amp; spend</h3>
+    <ul class="guide-page-steps">
+      <li>Pick the <strong>Period</strong> (this month, last month, last 3 months, this or last financial year, or your own dates) and <strong>Coming in</strong> (deliveries) or <strong>Going out</strong> (dispatches). Arrows compare with the period before; a cost going up is red.</li>
+      <li>Tiles: loads, kg moved, transport spend (excl. VAT), cost per kg, failed vehicle checks, and <strong>Could have saved</strong>. Loads the supplier or customer paid for are counted but not added to spend.</li>
+      <li><strong>By transporter</strong>: loads, kg, spend, per load and per kg, failed vehicle checks with the most common problem, what could have been saved, and the last load.</li>
+      <li><strong>Spend by route</strong> (nut in shell): what each route cost, the average paid per load and per km, who carried it, and the cheapest rate now.</li>
+      <li><strong>Could have saved</strong> compares what was paid for a load with the cheapest rate on its route that was current on that day. A failed vehicle check is a vehicle not clean or not enclosed, hazardous substances, pests, or raw materials in poor condition, from the receiving checklist.</li>
+    </ul>
+
+    <h3 class="guide-subhead">Compare rates</h3>
+    <ul class="guide-page-steps">
+      <li>Every route against every transporter with a current rate, today. The cheapest on each route is green; the others show how much more they cost, with the rate per km under it.</li>
+    </ul>
+
+    <h3 class="guide-subhead">Routes</h3>
+    <ul class="guide-page-steps">
+      <li>Each route has its own short code, e.g. <strong>HAZ-HOW</strong> (capitals are added for you), where it collects from, where it delivers (Howick unless you change it) and the distance in km.</li>
+      <li>The list shows the cheapest current rate on each route and which transporter offers it.</li>
+    </ul>
+
+    <h3 class="guide-subhead">Rates</h3>
+    <ul class="guide-page-steps">
+      <li>One rate per transporter and route: rand per load, excluding VAT, with <strong>Valid from</strong> and an optional <strong>Valid to</strong>. Rate per km is worked out from the route's distance.</li>
+      <li>A rate is <strong>Current</strong> between its dates. Two rates for the same transporter, route and start date are not allowed.</li>
+      <li>A rate ending within 14 days shows <strong>Ends in ... days</strong>. Press <strong>Renew</strong> to add the next rate, starting the day after the old one ends.</li>
+      <li>Expired rates that a newer rate has replaced are hidden; tick <strong>Show expired rates</strong> to see them. <strong>Edit &gt; Remove rate</strong> takes a rate off the sheet; deliveries already priced keep their cost.</li>
+    </ul>
+
+    <h3 class="guide-subhead">On a delivery</h3>
+    <ul class="guide-page-steps">
+      <li>In the My Day <strong>Enter transport rate</strong> task, and when editing a delivery on Find a batch, pick the <strong>Route</strong>. The transporter's rate for that route fills in, with its Valid to date (or <strong>expired</strong>), and the cheapest current rate on the route as a hint.</li>
+      <li><strong>Shared load:</strong> when one truck brought several deliveries, tick <strong>Shared load</strong> in the My Day <strong>Enter transport rate</strong> task and tick the other deliveries on that truck. Type the rate for the <strong>whole truck</strong>: it is split by kg, the split shows as you type, and every delivery's rate task closes. Find a batch &gt; Delivery shows the load, with <strong>Take all of them off this load</strong> to undo it (their rates are cleared).</li>
+      <li>If you change the cost from the rate sheet, say why. <strong>Back to the rate</strong> puts the sheet rate back. A once-off trip can still be saved with no route.</li>
+    </ul>
+
+    <h3 class="guide-subhead">My Day reminders</h3>
+    <ul class="guide-page-steps">
+      <li><strong>Transport rates expired or expiring</strong>: one task per transporter when its rates end within 14 days (a rate already replaced by a newer one does not count). <strong>Update rates</strong> opens the Rates tab.</li>
+      <li><strong>Transporter documents expired or expiring</strong>: GIT insurance or B-BBEE certificate ending within 30 days. <strong>Update documents</strong> opens the transporter.</li>
+      <li>Both close on their own once the new rate or date is saved. Which roles get them is set in Role Features (<strong>Tasks: transport rates expiring</strong> and <strong>Tasks: transporter documents expiring</strong>).</li>
+    </ul>
+  </section>
+
+  <section id="suppliers" class="guide-section" data-guide-id="suppliers">
+    <h2>Suppliers</h2>
+<p class="guide-lead">How each supplier did: how much nut-in-shell they delivered, how many deliveries, and the quality (SKR, USKR and moisture). It also shows the oil raw materials received and a map of where suppliers farm.</p>
+    <p class="guide-how">Open <strong>Commercial &gt; Suppliers</strong>. Everyone can look. There are no rand values on this page. The supplier list itself (names, numbers, contacts) is kept in <strong>Contacts</strong>.</p>
+    <ul class="guide-page-steps">
+      <li>Pick a <strong>Period</strong>. The tiles show this period, and the arrows compare it with the period before.</li>
+      <li>SKR, USKR and moisture are averages weighted by kg, so a big delivery counts more than a small one. SKR and USKR come from the procurement sheet on the Data page. Moisture also comes from the receiving sample.</li>
+      <li>Click a column heading to sort the ranking. Filter by what a supplier supplies, show active or all suppliers, or search by name, number or area.</li>
+      <li>A name marked <strong>not on the list</strong> is on deliveries but not in Contacts. Add it there, or correct the name, so its deliveries count under one supplier.</li>
+      <li>Click a supplier to see its details, totals per financial year (April to March), and every delivery.</li>
+      <li><strong>Map</strong>: each circle is a supplier, sized by the kg in the period. A solid circle is an exact GPS pin. A faint circle is placed at the supplier's town until a pin is added. Click a dashed region box to zoom in, and use + and &minus; to zoom.</li>
+      <li>To add a pin, open the supplier, paste the coordinates or a google.com/maps link, and press <strong>Save pin</strong>. This needs the <strong>Set supplier and customer map pins</strong> permission.</li>
+      <li><strong>Download CSV</strong> saves the ranking for the period.</li>
+    </ul>
+  </section>
+
+  <section id="customers" class="guide-section" data-guide-id="customers">
+    <h2>Customers</h2>
+<p class="guide-lead">Who buys from Macavation and what: sales per customer, when they last bought, this financial year so far, local or export, and a map. Nothing is typed in here. It all comes from the sales already recorded.</p>
+    <p class="guide-how">Open <strong>Commercial &gt; Customers</strong>. Rand values (sales value, average price) show only for roles with <strong>See costs and prices</strong> switched on in Role Features. Everyone else sees kg. The customer list itself is kept in <strong>Contacts</strong>.</p>
+    <ul class="guide-page-steps">
+      <li>Pick a <strong>Period</strong>. The tiles and the <strong>vs before</strong> column compare it with the period before. <strong>Last invoice</strong> and <strong>This year</strong> (April to now) cover all time, not just the period.</li>
+      <li>Sales come from the kernel sales, the oil sales and the export register on the Data page. An oil sale that is already on the export register is counted once, as in Pete's reports. Kernel returns are taken off.</li>
+      <li>Filter by product (kernel, oil, protein, oil cake, shell), local or export, and whether the customer is on the list. Click a column heading to sort.</li>
+      <li><strong>not on the list</strong> marks a name that is on invoices but is not a customer in Contacts. Add it there, or correct the name, so its sales count under one customer.</li>
+      <li>A customer is <strong>Export</strong> when it has sales on the export register, or its country in Contacts is not South Africa.</li>
+      <li><strong>Map</strong>: switch between <strong>Local · South Africa</strong> and <strong>Export · world</strong>. A circle is sized by sales in the period. A faint circle sits at the town (or the middle of the country) until a GPS pin is added from the customer's record.</li>
+      <li>Click a customer for its details, totals per financial year and every invoice line.</li>
     </ul>
   </section>
 
@@ -1970,9 +2133,9 @@
   </section>
 
   <section id="stock-management-grid" class="guide-section" data-guide-id="stock-management-grid">
-    <h2>Stock on Hand &ndash; Kernel (module)</h2>
+    <h2>Kernel Finished goods (module, was Stock on Hand)</h2>
 <p class="guide-lead">See the finished kernel on hand, batch by batch and style by style, and see what is still at the lab waiting for release. Correct a count, add a batch, archive or send a batch back to production, and look after shell waste lots.</p>
-    <p class="guide-how">Open <strong>Kernel pipeline &rsaquo; 4. Stock on Hand</strong> from the sidebar. (The Dashboard's <strong>Stock Movement</strong> button opens the same screen.) The oil and protein side has its own screen, <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong>. The grid shows cartons: where a batch only has kg on record, it shows the kg divided by 11.34. Only batches with stock in at least one style are listed. Sending kernel to a buyer is done on <strong>Kernel pipeline &rsaquo; 5. Dispatch and Sales</strong>, not here.</p>
+    <p class="guide-how">Open <strong>Kernel processing &rsaquo; Finished goods</strong> from the sidebar. (The Dashboard's <strong>Stock Movement</strong> button opens the same screen.) The oil and protein side has its own screen, <strong>Oil processing &rsaquo; Finished goods</strong>. The grid shows cartons: where a batch only has kg on record, it shows the kg divided by 11.34. Only batches with stock in at least one style are listed. Sending kernel to a buyer is done on <strong>Kernel processing &rsaquo; Sales</strong>, not here.</p>
 
     <h3 class="guide-subhead">Read the grid</h3>
     <ul class="guide-page-steps">
@@ -1982,13 +2145,19 @@
       <li><strong>Count needed:</strong> a yellow tag under a batch number means a picker found less on the shelf than was asked for at dispatch. Once it has been counted, press <strong>Counted</strong> (shown to people who may clear it).</li>
     </ul>
 
+    <h3 class="guide-subhead">Stock value and shelf life</h3>
+    <ul class="guide-page-steps">
+      <li>Above the grid: kernel on hand, <strong>Expiring within 12 months</strong> and <strong>Expired</strong> (the months follow the best-before bands in Kernel Pipeline Settings), and a coloured shelf-life bar per style.</li>
+      <li><strong>Stock value</strong> (roles that see prices only) is the kg on hand times the latest list price per style on <strong>Kernel style prices</strong>, excl. VAT. The price and its date show per style. With no list price, the average of the customers&#39; own prices is used; a style with no price says <strong>no price</strong>.</li>
+    </ul>
+
     <h3 class="guide-subhead">Kernel still at the lab (positive release)</h3>
     <ol class="guide-page-steps">
       <li>When packed batches are at the lab or waiting for release, three tiles appear above the grid: <strong>On hand now</strong>, <strong>Positive release</strong> (with the number of batches and how many are late, in red) and <strong>Total available</strong>.</li>
       <li>Under the grid, grey rows under <strong>Positive release: at the lab or waiting for release</strong> list those batches with their cartons per style. They are counted from the packing sheet and can't be sent to dispatch yet.</li>
       <li>The status on each row reads, for example, <strong>Day 3 of 10 · due Fri 20 Nov</strong> (a second test starts with <strong>Test 2</strong>), <strong>N days late</strong> in red, <strong>Lab passed · waiting for release</strong>, <strong>Failed a lab test · retest due</strong> or <strong>Failed the retest · needs a decision</strong>.</li>
       <li>Two rows add it up: <strong>Positive release total</strong> and <strong>Total available</strong> (on hand plus positive release).</li>
-      <li>A batch moves into the normal grid once it is released to stock on <strong>Kernel pipeline &rsaquo; 3. Production</strong>. The lab results are entered there (see the End sample help).</li>
+      <li>A batch moves into the normal grid once it is released to stock on <strong>Kernel processing &rsaquo; Production</strong>. The lab results are entered there (see the End sample help).</li>
     </ol>
 
     <h3 class="guide-subhead">Correct a count</h3>
@@ -2012,7 +2181,7 @@
     <ul class="guide-page-steps">
       <li><strong>Shell waste:</strong> press the recycle button at the top of the grid. The lots show <strong>Lot</strong>, <strong>Source batch</strong>, <strong>Kg</strong> and <strong>Status</strong>. Press <strong>Add lot</strong> to add one (leave the lot number blank to have one made). Each lot's actions are <strong>Movement history</strong>, <strong>Dispatch</strong> (asks for the customer or reference), <strong>Edit</strong> (status: In stock, Dispatched or Written off) and <strong>Delete</strong> (asks you to confirm). These need shell waste permission.</li>
       <li><strong>History:</strong> who changed stock on hand, and when. Filter by stock type, kind of change (Stock in, Dispatched out, Adjusted), dates, or search. A negative figure means stock left.</li>
-      <li><strong>Calendar:</strong> days shaded green had stock changes; press a day to see which batches went in, went out or were adjusted.</li>
+      <li><strong>Calendar:</strong> days showing a count had stock changes; press a day to see which batches went in, went out or were adjusted.</li>
       <li><strong>Export</strong> downloads the stock list.</li>
       <li>Each time this screen loads it also checks the stock alert rules (see the Stock alerts help).</li>
     </ul>
@@ -2021,10 +2190,81 @@
     </figure>
   </section>
 
+  <section id="costs-margins" class="guide-section" data-guide-id="costs-margins">
+    <h2>Costs &amp; margins</h2>
+<p class="guide-lead">What each kg costs and what we make on it: the monthly P&amp;L against budget, the margin per product, per batch and per customer, and alerts when a margin falls below its floor.</p>
+    <p class="guide-how">Open <strong>Finance &gt; Costs &amp; margins</strong>. Needs <strong>See costs and margins</strong>. It works with nothing entered, but real margins need the nut prices (Costs settings) and each month's costs (Monthly costs).</p>
+    <ul class="guide-page-steps">
+      <li><strong>Monthly P&amp;L</strong>: sales, the nut cost of what was cracked that month, plant costs, by-product credits, margin and margin %, with the budget below. <strong>Estimated</strong> under a month means something is missing; hover it to see what.</li>
+      <li><strong>Margin on what was sold</strong> uses the running average cost per kg, so cracking, packing and selling in different months even out. The alerts use it.</li>
+      <li><strong>By-products</strong>: sound kernel carries the kernel plant's cost; shell and material sent to the oil plant are taken off it at their value. Crude and food grade oil carry the oil plant's cost; protein, cake and filter fines are taken off at what they sold for.</li>
+      <li><strong>Products</strong> shows the year so far per product and the cost per kg now, with the kg it rests on. Packing is saved when a job card is approved, so unapproved job cards make the kernel cost per kg look too high.</li>
+      <li><strong>Batches</strong> builds up each batch's cost and an estimated value of what it packed. <strong>Customers</strong> takes sales value minus kg sold times the product's cost per kg.</li>
+      <li>A month or batch below its floor (Costs settings &gt; Margin alerts) shows at the top and in <strong>Needs attention</strong> on the home page.</li>
+    </ul>
+  </section>
+
+  <section id="budgets" class="guide-section" data-guide-id="budgets">
+    <h2>Budgets</h2>
+<p class="guide-lead">The budget for each month of the financial year (April to March) next to what actually happened, with the difference per month and for the year so far. A budget here is the same number as the monthly target on <strong>Targets</strong>, so you only ever type it once.</p>
+    <p class="guide-how">Open <strong>Finance &gt; Budgets</strong>. Rand lines (sales value, price per kg and costs) show only for roles with <strong>See costs and prices</strong>. Changing a budget needs the <strong>Edit Report Targets</strong> permission.</p>
+    <ul class="guide-page-steps">
+      <li>Each month shows the actual, the budget, and the actual as a % of the budget: <strong>green</strong> when on or ahead of budget, <strong>red</strong> when behind. For costs, green means on or under budget.</li>
+      <li>Actuals come in by themselves: NIS intake from Grower Intake, kg cracked and sound kernel packed from production, oil-plant products from finished oil lots, and sales kg and value from the sales lines.</li>
+      <li>This month is compared with its <strong>budget to date</strong>: a whole month counts in full, and other days count at the monthly budget divided by 4 for every 7 days.</li>
+      <li><strong>Year to date</strong> adds up the months so far. If some months have no budget, it says how many months were budgeted.</li>
+      <li>Click <strong>Edit budgets</strong>, type the budget into each month and click away to save. Click <strong>Done</strong> to see the actuals again.</li>
+      <li>Cost lines are the cost categories from <strong>Costs settings</strong>. Their actuals come from <strong>Monthly costs</strong> (raw material from the nut prices) and show only for roles with <strong>See costs and margins</strong>.</li>
+    </ul>
+  </section>
+
+  <section id="costs-settings" class="guide-section" data-guide-id="costs-settings">
+    <h2>Costs settings</h2>
+<p class="guide-lead">Where the price paid for nut-in-shell comes from, the cost categories for the monthly costs, how shared costs reach each kg, the transfer price for material sent to the oil plant, and the lowest margin you accept.</p>
+    <p class="guide-how">Open <strong>Finance &gt; Costs settings</strong>. Only roles with <strong>See costs and margins</strong> can open it or save anything; the server checks it, not just the menu.</p>
+    <ul class="guide-page-steps">
+      <li><strong>Nut prices</strong>: a delivery's price comes from the first source in the list that has one: the price on the delivery, the supplier contract price, the supplier price list, then the season default. Move sources up or down, or switch one off.</li>
+      <li>Add a contract, price list or season default price per kg with the dates it is valid. The current one on the delivery day is used.</li>
+      <li>A price only known when the supplier is paid: type it on the delivery later and tick <strong>paid / confirmed</strong>. Until then the delivery's cost is <strong>estimated</strong>.</li>
+      <li><strong>Cost categories</strong> are the rows of Monthly costs and the cost lines on Budgets. Tick the plants each is entered for and choose how each plant's share is split: by kg cracked, kg packed, to the oil plant, or by sales value.</li>
+      <li><strong>Transfer prices</strong>: the value per kg of oil kernel, cracker dust and kernel dust sent to the oil plant. The kernel plant is credited with it and the oil plant pays it.</li>
+      <li><strong>Margin alerts</strong>: the lowest margin % per product. A month below it shows in Needs attention.</li>
+    </ul>
+  </section>
+
+  <section id="monthly-costs" class="guide-section" data-guide-id="monthly-costs">
+    <h2>Monthly costs</h2>
+<p class="guide-lead">Labour, electricity, packaging, maintenance, overheads and the other cost categories, per month of the financial year, entered like a spreadsheet. These feed the margins and the actual costs on Budgets.</p>
+    <p class="guide-how">Open <strong>Finance &gt; Monthly costs</strong>. Needs <strong>See costs and margins</strong>. Amounts are rand, excluding VAT.</p>
+    <ul class="guide-page-steps">
+      <li>Each cost category has a row for each plant it is entered for (kernel plant, oil plant or shared). Change the rows on <strong>Costs settings</strong>.</li>
+      <li>Type an amount in a cell and click away: it saves. Clear a cell to take the amount off.</li>
+      <li>Copy a block of cells in Excel, click the first cell here and paste: it fills right and down and saves.</li>
+      <li><strong>Download as Excel</strong> gives the grid in the right layout. Fill it in and use <strong>Upload a file</strong>: you see every change before it is saved.</li>
+      <li>A blue edge means the amount came from an uploaded file; hover a cell to see who entered it and when.</li>
+      <li>Nut prices and nut collection transport are not entered here: they come from each delivery.</li>
+    </ul>
+  </section>
+
+  <section id="shell" class="guide-section" data-guide-id="shell">
+    <h2>Shell</h2>
+<p class="guide-lead">How much shell is on hand, by batch, and every shell sale. Shell is weighed bag by bag on the cracking sheet and sold per bag, oldest bags first.</p>
+    <p class="guide-how">Open <strong>Kernel processing &gt; Shell</strong>. Everyone can see the bags and kg. Prices and values show only for roles with <strong>See costs and prices</strong>. Recording a sale needs the <strong>Record shell sales</strong> permission as well.</p>
+    <ul class="guide-page-steps">
+      <li>The tiles show the bags on hand (with kg and the average kg a bag), every bag weighed so far, and what was sold in the chosen period.</li>
+      <li><strong>Stock by batch</strong> lists each batch and weigh day from the cracking sheet: bags and kg weighed, and how many are left. A batch marked <strong>dispatched earlier</strong> was sent out from the old Shell waste menu on Stock on Hand, so its bags are not counted.</li>
+      <li><strong>Shell sale</strong>: enter the invoice date, invoice number, customer, bags and the price per bag (excl. VAT). The value with and without VAT shows as you type. You can't sell more bags than are on hand.</li>
+      <li>The bags sold are taken from the oldest bags first, and their kg is worked out from those bags.</li>
+      <li>Pick a customer from the list where you can. A name that isn't on the customer list is saved as typed and marked <strong>not on the list</strong>.</li>
+      <li><strong>Edit</strong> changes a sale. <strong>Take this sale back</strong> cancels it and puts its bags back into stock.</li>
+      <li>Shell sales also show on the <strong>Customers</strong> page, under the product <strong>Shell</strong>.</li>
+    </ul>
+  </section>
+
   <section id="stock-management-oil-tab" class="guide-section" data-guide-id="stock-management-oil-tab">
-    <h2>Stock on Hand &ndash; Oil &amp; Protein (module)</h2>
+    <h2>Oil Finished goods (module, was Stock on Hand &ndash; Oil &amp; Protein)</h2>
 <p class="guide-lead">See the finished oil and protein powder on hand, lot by lot. Add stock one lot at a time, many at once or from Excel, adjust a lot's kilograms, delete a lot, and see how many days of shelf life each lot has left.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong> from the sidebar. The screen is called <strong>Stock (Oil &amp; Protein)</strong>. Oil is listed on top and protein powder below. Only lots with the status On Hand or Hold are listed. The kernel side has its own screen, <strong>Kernel pipeline &rsaquo; 4. Stock on Hand</strong>.</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Finished goods</strong> from the sidebar. The screen is called <strong>Stock (Oil &amp; Protein)</strong>. Oil is listed on top and protein powder below. Only lots with the status On Hand or Hold are listed. The kernel side has its own screen, <strong>Kernel processing &rsaquo; Finished goods</strong>.</p>
 
     <h3 class="guide-subhead">Read the tables</h3>
     <ul class="guide-page-steps">
@@ -2032,6 +2272,7 @@
       <li><strong>Days left</strong> is counted from the best before date. It turns amber and bold under 30 days and red and bold once the date has passed.</li>
       <li><strong>Search:</strong> type a batch, grade or supplier above the tables. <strong>Refresh</strong> reloads the stock.</li>
       <li><strong>History</strong> (who changed stock, and when), the <strong>Calendar</strong> and <strong>Export</strong> are at the top right, the same as on the kernel screen. History can be filtered to Oil &amp; protein.</li>
+      <li><strong>Certificates of analysis:</strong> open a lot with <strong>Edit</strong> and attach its certificate (photo or PDF) under <strong>Certificates of analysis</strong>. It saves straight away and shows as a preview; an empty COA status becomes <strong>Received</strong>. A new lot must be saved first.</li>
     </ul>
 
     <h3 class="guide-subhead">Add stock</h3>
@@ -2050,7 +2291,7 @@
     </ul>
 
     <h3 class="guide-subhead">Send to dispatch</h3>
-    <p class="guide-how">Press <strong>Send to Dispatch</strong> to create an Oil &amp; Protein dispatch order. Dispatch orders are looked after on <strong>Oil &amp; Protein pipeline &rsaquo; 5. Dispatch and Sales</strong>. Only send what is physically on the shelf.</p>
+    <p class="guide-how">Press <strong>Send to Dispatch</strong> to create an Oil &amp; Protein dispatch order. Dispatch orders are looked after on <strong>Oil processing &rsaquo; Sales</strong>. Only send what is physically on the shelf.</p>
     <p class="guide-how">Each time this screen loads it also checks the stock alert rules for oil and protein (see the Stock alerts help).</p>
   </section>
 
@@ -2099,8 +2340,8 @@
 
     <h3 class="guide-subhead">What to do instead</h3>
     <ul class="guide-page-steps">
-      <li><strong>Kernel:</strong> on <strong>Kernel pipeline &rsaquo; 4. Stock on Hand</strong> press <strong>Correct stock</strong>, press the batch and style cell that is wrong, and enter a plus or minus in boxes or kg.</li>
-      <li><strong>Oil and protein:</strong> on <strong>Oil &amp; Protein pipeline &rsaquo; 4. Stock on Hand</strong> open the lot's actions menu and choose <strong>Adjust stock</strong>.</li>
+      <li><strong>Kernel:</strong> on <strong>Kernel processing &rsaquo; Finished goods</strong> press <strong>Correct stock</strong>, press the batch and style cell that is wrong, and enter a plus or minus in boxes or kg.</li>
+      <li><strong>Oil and protein:</strong> on <strong>Oil processing &rsaquo; Finished goods</strong> open the lot's actions menu and choose <strong>Adjust stock</strong>.</li>
       <li>Every correction is recorded with who made it and when. Press <strong>History</strong> on Stock on Hand to see them.</li>
     </ul>
     <figure class="guide-shot">
@@ -2111,7 +2352,7 @@
   <section id="supplier-intake-grid" class="guide-section" data-guide-id="supplier-intake-grid">
     <h2>Supplier Intake (module)</h2>
 <p class="guide-lead">Oil &amp; protein receiving: log a delivery with New delivery (truck checks, documents and one line per bag), add stock without truck checks with Quick stock entry, find a delivery, and fix or remove a bag. FFA results and release to production are in the next part of this guide.</p>
-    <p class="guide-how">Open <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong> from the sidebar. At the top are <strong>Quick stock entry</strong>, <strong>New delivery</strong> and <strong>Export</strong>, then the <strong>Raw Materials</strong> button, the search bar and the bags. The bags show as a <strong>Table</strong> (the default) or a <strong>Board</strong>. Every bag is its own line, grouped under its supplier, delivery note and date.</p>
+    <p class="guide-how">Open <strong>Oil processing &rsaquo; Receiving</strong> from the sidebar. At the top are <strong>Quick stock entry</strong>, <strong>New delivery</strong> and <strong>Export</strong>, then the <strong>Raw Materials</strong> button, the search bar and the bags. The bags show as a <strong>Table</strong> (the default) or a <strong>Board</strong>. Every bag is its own line, grouped under its supplier, delivery note and date.</p>
     <figure class="guide-flow">
       <object data="./assets/oil-batch-lifecycle.svg" type="image/svg+xml" width="760" height="200" aria-label="Oil and protein batch lifecycle"></object>
     </figure>
@@ -2151,7 +2392,7 @@
   <section id="supplier-intake-bags" class="guide-section" data-guide-id="supplier-intake-bags">
     <h2>Receiving (oil): FFA results and release</h2>
 <p class="guide-lead">Record the FFA result of each oil or protein bag, deal with out-of-spec bags, and release a bag to Oil Production after weighing it. Covers typing FFA in the table, FFA for a whole delivery, the exec decision, Sample test and the weight before production.</p>
-    <p class="guide-how">On <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong>, a bag stays in <strong>Awaiting tests</strong> until its FFA is recorded. The limit is the FFA setting on <strong>Kernel Pipeline Settings</strong>. If no limit is set, every FFA result counts as in spec.</p>
+    <p class="guide-how">On <strong>Oil processing &rsaquo; Receiving</strong>, a bag stays in <strong>Awaiting tests</strong> until its FFA is recorded. The limit is the FFA setting on <strong>Kernel Pipeline Settings</strong>. If no limit is set, every FFA result counts as in spec.</p>
 
     <h3 class="guide-subhead">Type FFA in the table</h3>
     <ol class="guide-page-steps">
@@ -2187,14 +2428,14 @@
       <li>The <strong>Weight before production</strong> dialog opens with the intake weight filled in. Weigh the bag and change the figure only if the scale shows something different. That weight comes off raw material stock.</li>
       <li>If it is more than 50 kg below the intake weight, a note says a warning will go to the dashboard so someone can check for spillage or a short delivery.</li>
       <li>Press <strong>Release to Oil Production</strong>. The bag leaves this list and a dialog offers to open Oil Production.</li>
-      <li>You can also tick several ready bags on <strong>Oil &amp; Protein pipeline &rsaquo; 2. Raw Materials</strong> and move them together with a move date.</li>
+      <li>You can also tick several ready bags on <strong>Oil processing &rsaquo; Stockholding</strong> and move them together with a move date.</li>
     </ol>
   </section>
 
   <section id="modal-supplier-intake-adjust-stock" class="guide-section" data-guide-id="modal-supplier-intake-adjust-stock">
     <h2>Quick stock entry (oil &amp; protein dialog)</h2>
 <p class="guide-lead">Add oil or protein bags to Receiving without a truck or receiving checklist, for stock counts and corrections. Type the supplier, one line per bag with batch number, weight and manufactured date, and save. A bag with an FFA result is saved as ready for production.</p>
-    <p class="guide-how">On <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong> press <strong>Quick stock entry</strong> and choose <strong>Adding</strong>, then <strong>Continue</strong>. The dialog is titled <strong>Adjust stock &mdash; add bags</strong>. Choosing <strong>Editing</strong> instead asks <strong>Edit which batch?</strong> and opens the full New delivery form for that bag.</p>
+    <p class="guide-how">On <strong>Oil processing &rsaquo; Receiving</strong> press <strong>Quick stock entry</strong> and choose <strong>Adding</strong>, then <strong>Continue</strong>. The dialog is titled <strong>Adjust stock &mdash; add bags</strong>. Choosing <strong>Editing</strong> instead asks <strong>Edit which batch?</strong> and opens the full New delivery form for that bag.</p>
 
     <h3 class="guide-subhead">Add bags</h3>
     <ol class="guide-page-steps">
@@ -2220,7 +2461,7 @@
   <section id="modal-supplier-oil-batch" class="guide-section" data-guide-id="modal-supplier-oil-batch">
     <h2>Supplier Oil Batch (dialog)</h2>
 <p class="guide-lead">This dialog is no longer used. No button on any screen opens it, and its Save button only says it is not used.</p>
-    <p class="guide-how">To log an oil or protein delivery use <strong>New delivery</strong> on <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong>. To change a bag that is already saved, press <strong>Edit</strong> in its <strong>Actions</strong> menu. To add stock without a truck use <strong>Quick stock entry</strong>.</p>
+    <p class="guide-how">To log an oil or protein delivery use <strong>New delivery</strong> on <strong>Oil processing &rsaquo; Receiving</strong>. To change a bag that is already saved, press <strong>Edit</strong> in its <strong>Actions</strong> menu. To add stock without a truck use <strong>Quick stock entry</strong>.</p>
     <figure class="guide-shot">
       <img src="./assets/screenshots/modal-supplier-oil-batch.png" width="1200" height="675" alt="Screen capture of this module" loading="lazy" />
     </figure>
@@ -2229,7 +2470,7 @@
   <section id="modal-supplier-receiver-checklist" class="guide-section" data-guide-id="modal-supplier-receiver-checklist">
     <h2>New delivery (oil &amp; protein dialog)</h2>
 <p class="guide-lead">Log one oil or protein delivery: supplier, delivery note, supporting documents, one line per bag with weight, batch number and manufactured date, an optional FFA result, and the six truck checks. Each bag becomes its own batch. The same dialog edits one bag as <strong>Edit batch</strong>.</p>
-    <p class="guide-how">Open it on <strong>Oil &amp; Protein pipeline &rsaquo; 1. Receiving</strong> with <strong>New delivery</strong>. To change one bag, press <strong>Edit</strong> in the bag's <strong>Actions</strong> menu, or choose <strong>Editing</strong> under <strong>Quick stock entry</strong>.</p>
+    <p class="guide-how">Open it on <strong>Oil processing &rsaquo; Receiving</strong> with <strong>New delivery</strong>. To change one bag, press <strong>Edit</strong> in the bag's <strong>Actions</strong> menu, or choose <strong>Editing</strong> under <strong>Quick stock entry</strong>.</p>
 
     <h3 class="guide-subhead">Log a delivery</h3>
     <ol class="guide-page-steps">

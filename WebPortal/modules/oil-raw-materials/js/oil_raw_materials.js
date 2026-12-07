@@ -19,6 +19,16 @@
 var _oilRawMaterials = (function () {
     'use strict';
 
+    /** Oil edit right (oil.edit). Without it (Sales Exec, Shareholder) Stockholding is look-only. */
+    function canEdit() { return typeof hasAction === 'function' && hasAction('oil.edit'); }
+
+    /** Look-only pane: inputs shown but not changeable, save buttons removed. */
+    function lockPane($p, saveIds) {
+        if (canEdit()) { return; }
+        $p.find('.or-count-in, #orCountDate, #orCountNotes, .or-recipe-in, #orRecipeDate, input[name="orUnit"], #orBins, #orReminderDays').prop('disabled', true);
+        $p.find(saveIds).remove();
+    }
+
     var MATS = [
         { key: 'crude_kernel', name: 'Crude Grade Oil Kernel' },
         { key: 'food_grade_kernel', name: 'Food Grade Oil Kernel' },
@@ -240,7 +250,7 @@ var _oilRawMaterials = (function () {
         var allTicked = ready.length > 0 && ready.every(function (b) { return state.selected[String(b.id)]; });
         var h = '<div class="or-bags-scroll"><table class="table table-sm align-middle mb-0"><thead><tr>' +
             '<th class="or-col-tick"><input type="checkbox" class="form-check-input or-bag-all" data-mat="' + esc(key) + '"' +
-            (ready.length ? '' : ' disabled') + (allTicked ? ' checked' : '') + ' aria-label="Select all bags shown"></th>' +
+            (ready.length && canEdit() ? '' : ' disabled') + (allTicked ? ' checked' : '') + ' aria-label="Select all bags shown"></th>' +
             sortTh(key, 'batch', 'Batch #') + sortTh(key, 'supplier', 'Supplier') + sortTh(key, 'received', 'Received') +
             sortTh(key, 'weight', 'Weight (kg)', 'text-end') + '</tr></thead><tbody>';
         bags.forEach(function (b) {
@@ -248,7 +258,7 @@ var _oilRawMaterials = (function () {
             var id = String(b.id);
             h += '<tr class="' + (ok ? '' : 'or-bag-waiting') + '">' +
                 '<td><input type="checkbox" class="form-check-input or-bag-tick" data-mat="' + esc(key) + '" data-id="' + esc(id) + '"' +
-                (ok ? '' : ' disabled') + (state.selected[id] ? ' checked' : '') + ' aria-label="Select batch ' + esc(b.batch_number || '') + '"></td>' +
+                (ok && canEdit() ? '' : ' disabled') + (state.selected[id] ? ' checked' : '') + ' aria-label="Select batch ' + esc(b.batch_number || '') + '"></td>' +
                 '<td class="text-nowrap">' + esc(b.batch_number || '') + (ok ? '' : '<div class="small or-waiting-text">' + esc(waitingText(b)) + '</div>') + '</td>' +
                 '<td>' + (esc(b.supplier_details || '') || '&mdash;') + '</td>' +
                 '<td class="text-nowrap">' + esc(fmtDate(b.date_received)) + '</td>' +
@@ -257,12 +267,46 @@ var _oilRawMaterials = (function () {
         return h + '</tbody></table></div>';
     }
 
+    // The card's on-hand figure is the last count plus what came in and went out since. The bag list is every
+    // bag not yet moved to production, whenever it was received. Where the two differ, show the gap as its own
+    // lines so the bag list plus the lines adds up to the on-hand figure on screen.
+    function reconHtml(key, bags, total) {
+        var r = state.mats;
+        var m = r && (r.materials || []).filter(function (x) { return x.material === key; })[0];
+        if (!m || m.on_hand_kg == null) { return ''; }
+        var onHand = Number(m.on_hand_kg) || 0;
+        var gap = onHand - total;                       // what must be added to the bag list to reach on hand
+        if (Math.abs(gap) < 0.005) { return ''; }
+        var cd = String(r.count_date || '').split('T')[0];
+        var line = [];
+        var rest = gap;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(cd) && m.count_kg != null) {
+            var pre = bags.reduce(function (s, b) {
+                var d = String(b.date_received || '').split('T')[0];
+                return d && d <= cd ? s + (Number(b.quantity_kg) || 0) : s;
+            }, 0);
+            var cg = (Number(m.count_kg) || 0) - pre;   // the count held this much more (+) or less (-) than the old bags listed
+            if (Math.abs(cg) >= 0.005) {
+                line.push([cg < 0 ? 'Counted out at the ' + fmtDayMonth(cd) + ' count (bags still listed above)' : 'Counted in at the ' + fmtDayMonth(cd) + ' count (not in the bag list)', cg]);
+                rest = gap - cg;
+            }
+        }
+        if (Math.abs(rest) >= 0.005) { line.push(['Other difference (weighed in production, receipts from the sheet)', rest]); }
+        var h = '<div class="or-recon small mb-2">';
+        line.forEach(function (l) {
+            h += '<div class="d-flex justify-content-between gap-2"><span>' + esc(l[0]) + '</span><span class="text-nowrap">' +
+                (l[1] < 0 ? '&minus;' : '+') + esc(kg(Math.abs(l[1]))) + ' kg</span></div>';
+        });
+        return h + '<div class="d-flex justify-content-between gap-2 fw-semibold"><span>On hand (as on the card)</span><span class="text-nowrap">' +
+            esc(kg(onHand)) + ' kg</span></div></div>';
+    }
+
     function bagsHtml(key) {
         if (state.bags === null) { return '<div class="small text-muted">The bags in stock could not be loaded.</div>'; }
         var all = bagsFor(key);
         var total = all.reduce(function (s, b) { return s + (Number(b.quantity_kg) || 0); }, 0);
         var h = '<div class="or-bags"><div class="or-bags-head"><span class="fw-semibold">Bags in stock (' + esc(all.length) + ')</span>' +
-            '<span class="small text-muted">' + esc(kg(total)) + ' kg</span></div>';
+            '<span class="small text-muted">' + esc(kg(total)) + ' kg</span></div>' + reconHtml(key, all, total);
         if (all.length) {
             h += '<input type="search" class="form-control form-control-sm or-bag-filter mb-2" data-mat="' + esc(key) + '" value="' + esc(viewFor(key).q) + '" ' +
                 'placeholder="Filter by batch #, supplier or date" aria-label="Filter the ' + esc(matName(key)) + ' bags" autocomplete="off">';
@@ -341,6 +385,7 @@ var _oilRawMaterials = (function () {
         h += '</div>';
         $p.html(h);
         if (!past) { MATS.forEach(function (meta) { updateMoveBtn(meta.key); }); }
+        if (!canEdit()) { $p.find('.or-bags-foot').remove(); }   // no Move to Production without oil.edit
     }
 
     // ---- Move to Production ----
@@ -613,6 +658,7 @@ var _oilRawMaterials = (function () {
         });
         h += '</tbody></table></div></div></div>';
         $p.html(h);
+        lockPane($p, '#orCountSave');
     }
 
     function saveCount() {
@@ -722,6 +768,7 @@ var _oilRawMaterials = (function () {
             '<p class="small text-muted">Who gets the tasks is set in Role Features: Tasks: oil daily recipe / Tasks: oil month-end count.</p>' +
             '<button type="button" class="btn btn-primary" id="orSettingsSave">Save settings</button></div></div>';
         $p.html(h);
+        lockPane($p, '#orRecipeUnchanged, #orRecipeSave, #orSettingsSave');
     }
 
     function readRecipe() {

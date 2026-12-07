@@ -294,6 +294,10 @@ var _appRouter = function () {
             // Initialize module after loading with a small delay to ensure scripts are executed
             setTimeout(() => {
                 _appRouter.initializeModule(routeName);
+                // MacView page head on the kernel and oil screens (js/mac-page-head.js).
+                if (elementSelector === _appRouter.contentContainer && typeof MacPageHead !== 'undefined') {
+                    try { MacPageHead.apply(routeName); } catch (e) { console.warn('[MacPageHead]', e); }
+                }
                 if (typeof actionAccess !== 'undefined' && actionAccess.apply) {
                     var root = document.getElementById('content-area') || document.querySelector(elementSelector);
                     if (root) actionAccess.apply(root);
@@ -495,6 +499,51 @@ var _appRouter = function () {
                 'kernel-pipeline-settings': () => {
                     if (typeof _kernelPipelineSettingsGrid !== 'undefined' && _kernelPipelineSettingsGrid.init) {
                         _kernelPipelineSettingsGrid.init();
+                    }
+                },
+                'transporters': () => {
+                    if (typeof _transporters !== 'undefined' && _transporters.init) {
+                        _transporters.init();
+                    }
+                },
+                'suppliers': () => {
+                    if (typeof _suppliers !== 'undefined' && _suppliers.init) {
+                        _suppliers.init();
+                    }
+                },
+                'customers': () => {
+                    if (typeof _customers !== 'undefined' && _customers.init) {
+                        _customers.init();
+                    }
+                },
+                'budgets': () => {
+                    if (typeof _budgets !== 'undefined' && _budgets.init) {
+                        _budgets.init();
+                    }
+                },
+                'costs-settings': () => {
+                    if (typeof _costsSettings !== 'undefined' && _costsSettings.init) {
+                        _costsSettings.init();
+                    }
+                },
+                'monthly-costs': () => {
+                    if (typeof _monthlyCosts !== 'undefined' && _monthlyCosts.init) {
+                        _monthlyCosts.init();
+                    }
+                },
+                'costs-margins': () => {
+                    if (typeof _costsMargins !== 'undefined' && _costsMargins.init) {
+                        _costsMargins.init();
+                    }
+                },
+                'shell': () => {
+                    if (typeof _shell !== 'undefined' && _shell.init) {
+                        _shell.init();
+                    }
+                },
+                'company-calendar': () => {
+                    if (typeof _companyCalendar !== 'undefined' && _companyCalendar.init) {
+                        _companyCalendar.init();
                     }
                 },
                 'kernel-dashboard': () => {

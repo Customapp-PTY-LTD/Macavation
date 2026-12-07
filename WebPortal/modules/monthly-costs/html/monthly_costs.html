@@ -1,0 +1,20 @@
+<!-- Monthly costs (MacView round 5, phase 2, 30 Nov 2026). Rendered by js/monthly_costs.js from
+     get_monthly_costs / save_monthly_costs (migration 20261130110000). Needs "See costs and margins"
+     (checked on the server). -->
+<div class="module-content" id="mcoModule">
+    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center gap-2 pt-3 pb-2 mb-3 border-bottom">
+        <div>
+            <h1 class="h2 mb-0">Monthly costs</h1>
+            <div class="small text-muted">Costs per month, like a spreadsheet: type in a cell and click away to save, paste a block from Excel, or upload a file. Nut prices and nut collection transport are not entered here: they come from each delivery.</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <label class="mb-0" for="mcoFy"><span class="d-block small text-muted">Financial year</span>
+                <select class="form-select" id="mcoFy"></select></label>
+            <button type="button" class="btn btn-outline-primary" id="mcoTemplate"><i class="fas fa-download me-1"></i>Download as Excel</button>
+            <label class="btn btn-outline-primary mb-0" for="mcoFile"><i class="fas fa-upload me-1"></i>Upload a file</label>
+            <input type="file" class="d-none" id="mcoFile" accept=".xlsx,.xls,.csv">
+        </div>
+    </div>
+    <div id="mcoPreview"></div>
+    <div id="mcoBody"><div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>
+</div>

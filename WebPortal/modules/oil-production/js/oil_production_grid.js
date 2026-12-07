@@ -6,6 +6,9 @@
 var _oilProductionGrid = function () {
     'use strict';
 
+    /** Oil edit right (oil.edit). Without it (Sales Exec, Shareholder) Pressing is look-only. */
+    function canEdit() { return typeof hasAction === 'function' && hasAction('oil.edit'); }
+
     var FLATPICKR_OPTS = { dateFormat: 'd/m/Y', allowInput: false, disableMobile: true };
 
     function toISO(dateStr) {
@@ -1004,7 +1007,7 @@ var _oilProductionGrid = function () {
                     var startDate = b.start_date ? (typeof b.start_date === 'string' ? b.start_date.split('T')[0] : b.start_date) : '—';
                     var ffaPct = b.ffa != null ? escapeHtml(String(b.ffa)) + ' %' : '—';
                     var ffaTestCol = formatFfaTestStatusHtml(b);
-                    if (b.status === 'in_production') {
+                    if (b.status === 'in_production' && canEdit()) {
                         ffaTestCol += ' <button type="button" class="btn btn-sm btn-outline-warning op-ffa-test-btn mt-1" data-oil-bin-batch-id="' + escapeHtml(b.id) + '"><i class="fas fa-vial me-1"></i>Test FFA</button>';
                     }
                     tbl += '<tr><td>' + escapeHtml(b.batch_number || '—') + '</td><td>' + escapeHtml(formatOilStreamLabel(b.oil_stream)) + '</td><td>' + escapeHtml(b.ingredients || '—') + '</td><td>' + escapeHtml(startDate) + '</td><td>' + (b.letrerage != null ? b.letrerage : '—') + '</td><td>' + ffaPct + '</td><td class="text-nowrap">' + ffaTestCol + '</td><td>' + escapeHtml(b.status || '—') + '</td></tr>';
@@ -1053,7 +1056,7 @@ var _oilProductionGrid = function () {
                     var i = intake(o);
                     html += '<tr><td>' + escapeHtml(o.batch_id || '—') + '</td><td>' + escapeHtml(supplierLabelFromOil(o) || '—') + '</td><td>' + escapeHtml(productLabel(o)) + '</td><td>' + ffaCell + '</td><td>' + formatKgPairHtml(i) + '</td><td>' + escapeHtml(dateReceived(o)) + '</td><td class="mac-table-actions-col">' + MacTableActions.render({
                         id: 'opRawEmpty' + o.id,
-                        items: [{ label: 'Empty', className: 'op-raw-empty-btn', dataAttrs: { 'oil-id': o.id } }]
+                        items: canEdit() ? [{ label: 'Empty', className: 'op-raw-empty-btn', dataAttrs: { 'oil-id': o.id } }] : []
                     }) + '</td></tr>';
                 });
                 html += '</tbody></table></div>';
@@ -1153,14 +1156,14 @@ var _oilProductionGrid = function () {
                     var actions = '';
                     var ffaPctCell = b.ffa != null ? escapeHtml(String(b.ffa)) + ' %' : '—';
                     var ffaTestCell = '<div class="op-ffa-test-cell">' + formatFfaTestStatusHtml(b);
-                    if (b.status === 'in_production') {
+                    if (b.status === 'in_production' && canEdit()) {
                         ffaTestCell += '<button type="button" class="btn btn-sm btn-outline-warning op-ffa-test-btn mt-1 d-block" data-oil-bin-batch-id="' + escapeHtml(b.id) + '"><i class="fas fa-vial me-1"></i>Test FFA</button>';
                     }
                     ffaTestCell += '</div>';
                     if (b.status === 'in_production') {
                         actions = MacTableActions.render({
                             id: 'opOilBinActions' + b.id,
-                            items: [
+                            items: !canEdit() ? [] : [
                                 { label: 'Ingredients', className: 'op-link-ingredients-btn', icon: 'fas fa-link', dataAttrs: { 'oil-bin-batch-id': b.id } },
                                 { label: 'Edit', className: 'op-edit-oil-bin-batch', icon: 'fas fa-edit', dataAttrs: { 'oil-bin-batch-id': b.id } },
                                 { label: 'Delete', className: 'op-delete-oil-bin-batch', danger: true, icon: 'fas fa-trash-alt', dataAttrs: { 'oil-bin-batch-id': b.id } },
@@ -1170,7 +1173,7 @@ var _oilProductionGrid = function () {
                     } else if (b.oil_id) {
                         actions = MacTableActions.render({
                             id: 'opOilBinSentActions' + b.id,
-                            items: [
+                            items: !canEdit() ? [] : [
                                 { label: 'Production data', className: 'op-production-data-btn', dataAttrs: { 'oil-id': b.oil_id } }
                             ]
                         });
@@ -1221,7 +1224,7 @@ var _oilProductionGrid = function () {
                     if (b.status === 'in_production') {
                         actions = MacTableActions.render({
                             id: 'opProteinBinActions' + b.id,
-                            items: [
+                            items: !canEdit() ? [] : [
                                 { label: 'Ingredients', className: 'op-link-protein-ingredients-btn', icon: 'fas fa-link', dataAttrs: { 'protein-bin-batch-id': b.id } },
                                 { label: 'Send to stock', className: 'op-send-protein-bin-to-stock', dataAttrs: { 'protein-bin-batch-id': b.id } }
                             ]
@@ -2169,7 +2172,9 @@ var _oilProductionCake = (function () {
         });
         $('#opPaneMain').toggleClass('d-none', tab !== 'main');
         $('#opPaneCake').toggleClass('d-none', tab !== 'cake');
+        $('#opPanePressing').toggleClass('d-none', tab !== 'pressing');
         if (tab === 'cake') { loadCake(); }
+        if (tab === 'pressing' && typeof _oilPressing !== 'undefined') { _oilPressing.show(); }
     }
 
     function monthRange(ym) {
@@ -2234,6 +2239,11 @@ var _oilProductionCake = (function () {
         });
         h += '</tbody></table></div></div></div>';
         $p.html(h);
+        if (!(typeof hasAction === 'function' && hasAction('oil.edit'))) {
+            // Look-only without oil.edit: no "Record oil cake" form and no Remove buttons.
+            $p.find('#opCakeSave').closest('.card').remove();
+            $p.find('.op-cake-void').remove();
+        }
     }
 
     function saveCake() {

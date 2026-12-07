@@ -327,6 +327,8 @@ var _kernelProductionGrid = function () {
             }
             console.log('[Kernel Production] Initializing grid...');
             scope.bindEvents();
+            // Cracking card at the top of the page (kernel_production_cracking.js), as on MacView's Production.
+            if (typeof _kpCracking !== 'undefined' && _kpCracking.init) _kpCracking.init();
             // My Day "Count into stock" task opens the count sheet for its batch (migration 20261119090000).
             var handoff = (typeof _appRouter !== 'undefined' && _appRouter.takeHandoff) ? _appRouter.takeHandoff('kernel-production-grid') : null;
             Promise.resolve(scope.loadBatches()).then(function () {
@@ -558,6 +560,10 @@ var _kernelProductionGrid = function () {
             // View toggle
             $('#kpViewKanban').on('click', function () { _kernelProductionGrid.toggleView('kanban'); });
             $('#kpViewTable').on('click', function () { _kernelProductionGrid.toggleView('table'); });
+            // Shift entry uses the production-stages permission, checked here at render time (static data-action-perm
+            // is swept once only and the button lives in module HTML loaded per visit).
+            var canShift = typeof hasAction !== 'function' || hasAction('kernel.production_stages.edit');
+            $('#kpViewShift').toggle(canShift).on('click', function () { _kernelProductionGrid.toggleView('shift'); });
             // Approved jobcards filter (release ready + job card approved only)
             $('#kpApprovedJobcardsFilter').on('change', function () {
                 const scope = _kernelProductionGrid;
@@ -586,17 +592,18 @@ var _kernelProductionGrid = function () {
         toggleView: (view) => {
             const scope = _kernelProductionGrid;
             scope.currentView = view;
+            $('#kpViewKanban').toggleClass('active', view === 'kanban');
+            $('#kpViewTable').toggleClass('active', view === 'table');
+            $('#kpViewShift').toggleClass('active', view === 'shift');
+            $('#kpKanbanBoard').toggle(view === 'kanban');
+            $('#kpTableCard').toggle(view === 'table');
+            $('#kpShiftEntry').toggle(view === 'shift');
             if (view === 'kanban') {
-                $('#kpKanbanBoard').show();
-                $('#kpTableCard').hide();
-                $('#kpViewKanban').addClass('active');
-                $('#kpViewTable').removeClass('active');
                 scope.renderKanban();
+            } else if (view === 'shift') {
+                // Shift entry: one card per batch in production (kernel_production_shift_entry.js).
+                if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show) _kpShiftEntry.show();
             } else {
-                $('#kpKanbanBoard').hide();
-                $('#kpTableCard').show();
-                $('#kpViewTable').addClass('active');
-                $('#kpViewKanban').removeClass('active');
                 scope.renderBatches();
             }
             scope.renderProductionCalendar();
@@ -841,7 +848,7 @@ var _kernelProductionGrid = function () {
                 scope.selectedProductionCalendarDate = firstMatch;
             }
 
-            var firstCellDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - monthDate.getDay());
+            var firstCellDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - ((monthDate.getDay() + 6) % 7)); // Monday-first (MacView)
             var html = '';
             for (var i = 0; i < 42; i++) {
                 var cellDate = new Date(firstCellDate.getFullYear(), firstCellDate.getMonth(), firstCellDate.getDate() + i);
@@ -867,7 +874,7 @@ var _kernelProductionGrid = function () {
             var detailEl = document.getElementById('kpProductionCalendarDetail');
             if (!detailEl) return;
             if (!iso) {
-                detailEl.innerHTML = '<div class="kp-production-calendar-detail-title">No day selected</div><div class="kp-production-calendar-detail-empty">Select a blue day to view production activity.</div>';
+                detailEl.innerHTML = '<div class="kp-production-calendar-detail-title">No day selected</div><div class="kp-production-calendar-detail-empty">Select a day with a batch count to see its production activity.</div>';
                 return;
             }
             var entries = scope.productionCalendarEntriesByDate[iso] || [];
@@ -929,7 +936,9 @@ var _kernelProductionGrid = function () {
                     menuItems.push('<span class="dropdown-item text-muted js-release-to-stock-disabled" role="button" tabindex="0">Transfer to stock</span>');
                 }
                 menuItems.push('<a class="dropdown-item js-edit-batch" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-pen me-1"></i>Edit batch details</a>');
-                menuItems.push('<a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-archive me-1"></i>Archive batch</a>');
+                if (typeof hasAction === 'function' && hasAction('kernel.batch.archive')) {
+                    menuItems.push('<a class="dropdown-item js-archive-batch text-secondary" href="#" data-batch-id="' + batch.id + '"><i class="fas fa-archive me-1"></i>Archive batch</a>');
+                }
                 // TEMPORARY: KP Data Admin sees only Production button. Remove when replacing with real auth.
                 const isKpDataAdmin = typeof ROLE_FEATURE !== 'undefined' && ROLE_FEATURE.isKpDataAdmin && ROLE_FEATURE.isKpDataAdmin();
                 let actionsCell;
