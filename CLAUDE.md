@@ -1,5 +1,9 @@
 # Customapp-PTY-LTD/Macavation
 
+**New here? Read `docs/ARCHITECTURE.md` first** (what the portal is, diagrams, which host uses which
+database, where things live). Live schema snapshot: `docs/reference/database-schema.md`. Release steps:
+`docs/database/DEV_TO_PROD_CHECKLIST.md`.
+
 ## Architecture map — read before editing the portal
 
 Recorded 2026-07-28 after each of these cost real discovery time. A plan that named the wrong
@@ -13,18 +17,12 @@ branch — same app, both live).
 The duplicate, non-deployed top-level tree (`modules/`, `css/`, `js/`) that once sat beside
 `WebPortal/` was removed 2026-07-28. `WebPortal/` is now the only application tree.
 
-**Dashboard markup.** The live markup is `WebPortal/modules/dashboard/html/dashboard_unified.html`
-(~691 lines), which serves **three** dashboards partitioned by `data-access` wrappers (`default`,
-`pallandium-integrator`, `executive`) that `dashboard.js` shows and hides by role. Markup placed in
-the wrong block appears on the wrong dashboard. Two dead stubs that used to sit beside it
-(`executive_dashboard.html`, a 37-line stub still reading "Chart will be displayed here") plus a
-stale 387-line `dashboard.html` generation of the same file — neither named by any route, nothing
-rendered either — were removed 2026-07-28.
-
-**`data-dashboard-widget` hides new elements permanently.** Anything carrying it is hidden unless
-its id is in the user's visible-widget list. New ids are in nobody's list, role defaults are
-hardcoded, and the Customize modal only offers ids present in `DASHBOARD_WIDGET_LABELS`. Do not put
-it on anything new unless you also add it to all three.
+**Dashboard markup.** Since 2026-12-07 the Home dashboard is a copy of MacView's:
+`WebPortal/modules/dashboard/html/dashboard_unified.html` (~108 lines) is a shell that
+`modules/dashboard/js/dashboard.js` fills from one RPC, `get_macview_dashboard_data`. The older
+three-dashboard markup (`default` / `pallandium-integrator` / `executive` blocks and
+`data-dashboard-widget` customisation) described here before is gone. Only the raw material runway
+forecast survived, moved into the Procurement tab (`js/runway_forecast.js`).
 
 **`data-action-perm` is swept once, over static markup only.** The router runs `actionAccess.apply`
 a single time shortly after module load, over `#content-area`. Markup injected later is never
@@ -33,7 +31,9 @@ swept, so the attribute is **inert** on dynamically rendered rows. For dynamic c
 
 **Permissions are two layers that must move together.** `actions`/`role_actions` gate the *buttons*
 (default-**deny** in `WebPortal/js/action-access.js`; `super_user` and `admin` are always allowed in
-code). `role_permissions` gates what the *API* will execute. They are badly out of step as of
+code). `role_permissions` was what the *API* would execute while the Lambda proxy checked it; since the
+Lambda was retired (2026-07-07) the browser calls PostgREST with the anon key, and only ~10 functions read
+`role_permissions` (2026-12-08: anon can execute 668 of 839 public functions). See `docs/ARCHITECTURE.md` 3a. They are badly out of step as of
 2026-07-28: 6 of 8 roles hold 2 of 25 action keys but 186+ API grants each, so hidden buttons do not
 prevent the operation. See `docs/phase2/role-permissions-workshop.pdf`. Note the pattern in
 `docs/RBAC_GUIDE.md` grants a new function to **every** role — that is how this drifted.

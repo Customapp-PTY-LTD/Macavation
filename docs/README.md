@@ -1,8 +1,8 @@
 # docs/
 
-This directory is reference material. For anyone editing the portal (`WebPortal/`), the
-authority on architecture, deployment and where things actually live is the repo root
-`CLAUDE.md` — read that first, not this index.
+This directory is reference material. Start with **`docs/ARCHITECTURE.md`** (what the portal is
+and how it fits together, with diagrams) and the repo root `CLAUDE.md` (the portal's sharp edges).
+The live database layout is in `docs/reference/database-schema.md`.
 
 ## Subdirectories
 
