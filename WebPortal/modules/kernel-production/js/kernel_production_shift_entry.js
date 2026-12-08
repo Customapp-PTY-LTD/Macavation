@@ -10,8 +10,14 @@
  * shell stock exactly as the pop-up does): one record, two screens. No new table.
  *
  * Two people at once: before saving, each changed card re-reads its batch and warns if that batch-day
- * changed since the page loaded. Never approves job cards, finishes production or releases stock; packing
- * is locked once a job card is approved. Permission kernel.production_stages.edit, checked at render time.
+ * changed since the page loaded. Never approves job cards or releases stock; packing is locked once a job
+ * card is approved. Permission kernel.production_stages.edit, checked at render time.
+ *
+ * Moving on, as in MacView (flowLists / washSave / sortSave / etPackDone):
+ *  - Washing -> Sorting: only crates washed out on a CLOSED washing day ("Close day, send to Sorting").
+ *  - Sorting -> Packing: only crates sorted on a CLOSED sorting day ("Close day, send to Packing"), any style.
+ *  - Packing finished -> lab hold: saving a ticked "Packing finished" also finishes production (with the
+ *    job card prefilled, as the pop-up's Finish production does), so the batch moves to "Packed, waiting for the lab".
  */
 var _kpShiftEntry = (function () {
     'use strict';
@@ -80,17 +86,19 @@ var _kpShiftEntry = (function () {
         var d = r.detail, w = d.washing_data || [], s = d.sorting_data || [], p = d.packing_data || [];
         var out = {
             cracked: M().crackedTotal(d.cracking_data),
-            washCrates: 0, washIn: 0, washOut: 0, washDone: '', lastWash: '',
-            sortCrates: 0, sortSound: 0, sortDone: '',
+            washCrates: 0, washIn: 0, washOut: 0, washDone: '', lastWash: '', washOutClosed: 0,
+            sortCrates: 0, sortSound: 0, sortDone: '', sortClosed: 0,
             packCartons: 0, packDone: ''
         };
         w.forEach(function (e) {
             out.washCrates += n(e.crates_in); out.washIn += n(e.qty_in); out.washOut += n(e.floater_qty) + n(e.sinker_qty);
+            out.washOutClosed += M().washedOutClosed(e);
             if (e.finished === true && dayOf(e) > out.washDone) out.washDone = dayOf(e);
             if ((n(e.crates_in) || n(e.qty_in)) && dayOf(e) > out.lastWash) out.lastWash = dayOf(e);
         });
         s.forEach(function (e) {
             out.sortCrates += n(e.sound_crates) + n(e.butter_crates); out.sortSound += n(e.sound_qty);
+            out.sortClosed += M().sortedClosed(e);
             if (e.finished === true && dayOf(e) > out.sortDone) out.sortDone = dayOf(e);
         });
         p.forEach(function (e) {
@@ -102,6 +110,18 @@ var _kpShiftEntry = (function () {
     function rowFor(kid) { return state.rows.filter(function (r) { return String(r.batch.id) === String(kid); })[0]; }
     function entryOf(r, step, date) { return M().entryFor(r.detail[STEPS[step].dataKey], date); }
 
+    /** MacView's "Close day and send to …" for washing and sorting. A day saved without it stays on its step. */
+    function closeBox(step, row, date, ro) {
+        var stored = entryOf(row, step, date), on = stored ? M().isClosed(stored) : false;
+        var next = step === 'wash' ? 'Sorting' : 'Packing';
+        return '<label class="kps-done" title="Only closed days move on to ' + next + '"><input type="checkbox" class="form-check-input kps-in" data-k="closed"' + (on ? ' checked' : '') + (ro ? ' disabled' : '') + '> Close day, send to ' + next + '</label>';
+    }
+    function savedPill(step, row, date) {
+        var stored = entryOf(row, step, date);
+        if (!stored) return '';
+        return M().isClosed(stored) ? '<span class="kps-saved">Saved · day closed</span>' : '<span class="kps-saved">Saved · day open</span>';
+    }
+
     /** Batches to capture for a step on its shift date (MacView: the step's waiting list). */
     function captureRows(step) {
         var date = state.dates[step];
@@ -112,8 +132,9 @@ var _kpShiftEntry = (function () {
             var doneOn = step === 'wash' ? st.washDone : step === 'sort' ? st.sortDone : st.packDone;
             if (doneOn && doneOn < date) return false;
             if (step === 'wash') return r.fv === 'in_production';
-            if (step === 'sort') return st.washCrates > 0 || st.washIn > 0;
-            return st.sortCrates > 0 || st.sortSound > 0;
+            // MacView flowLists: L.sort needs washed-out crates on a closed day; L.pack a closed sorting day or packing begun.
+            if (step === 'sort') return st.washOutClosed > 0;
+            return st.sortClosed > 0 || st.packCartons > 0;
         }).sort(function (a, b) { return String(a.batch.batch_number).localeCompare(String(b.batch.batch_number)); });
     }
 
@@ -295,7 +316,7 @@ var _kpShiftEntry = (function () {
             return '<div class="kps-ecard" data-step="wash" data-kid="' + esc(row.batch.id) + '"><div class="kps-ech">' + code(row.batch) +
                 '<span class="kps-muted">' + esc(row.batch.grower_name || '') + ' · cracked ' + esc(fkg(st.cracked)) +
                 (before.c || before.i ? ' · washed before: ' + esc(cnt(before.c)) + ' crates in, ' + esc(cnt(before.fc)) + ' floating, ' + esc(cnt(before.sc)) + ' sinking' : '') + '</span>' +
-                (entryOf(row, 'wash', date) ? '<span class="kps-saved">Saved</span>' : '') + '</div>' +
+                savedPill('wash', row, date) + '</div>' +
                 '<div class="kps-2c"><div><div class="kps-grp">Kernel through the bath</div><div class="kps-rows">' + rowsL + '</div></div>' +
                 '<div><div class="kps-grp">Waste weighed before the bath</div><div class="kps-rows">' +
                 '<div class="kps-sb"><div class="kps-sbh"><span>Shell bags <small>weigh each bag (kg) · same bags as the cracking sheet</small></span><span class="kps-sbt"></span></div><div class="kps-sbl">' + bagHtml + '</div></div>' +
@@ -303,7 +324,7 @@ var _kpShiftEntry = (function () {
                     return '<label><span>' + esc(w.label) + ' (kg)</span><input class="form-control kps-in kps-kgw" type="text" inputmode="decimal" data-k="' + esc(w.kg) + '" value="' + esc(n(e[w.kg]) ? kg(n(e[w.kg])) : '') + '" placeholder="0"' + (ro ? ' disabled' : '') + '></label>';
                 }).join('') + '</div></div></div>' +
                 '<div class="kps-calc" data-calc="1"></div>' +
-                '<div class="kps-line"><label class="kps-done"><input type="checkbox" class="form-check-input kps-in" data-k="finished"' + (e.finished === true ? ' checked' : '') + (ro ? ' disabled' : '') + '> Washing finished</label>' +
+                '<div class="kps-line">' + closeBox('wash', row, date, ro) + '<label class="kps-done"><input type="checkbox" class="form-check-input kps-in" data-k="finished"' + (e.finished === true ? ' checked' : '') + (ro ? ' disabled' : '') + '> Washing finished</label>' +
                 '<input class="form-control kps-in kps-note" type="text" data-k="notes" maxlength="500" value="' + esc(e.notes || '') + '" placeholder="Notes (optional)"' + (ro ? ' disabled' : '') + '></div></div>';
         }).join('');
 
@@ -342,7 +363,7 @@ var _kpShiftEntry = (function () {
 
         return secHead('wash', 'Kernel goes into the basin in crates (≈ ' + esc(wk('washing.in')) + ' each) and comes out as floating (≈ ' + esc(wk('washing.floater')) +
                 ' a crate) and sinking (≈ ' + esc(wk('washing.sinker')) + ' a crate) kernel. Shell, shell fines and compost are weighed before the bath.') +
-            tiles + sub('Capture washing for ' + fdate(date), 'One line per batch, never mixed · tick <b>Washing finished</b> when the whole batch is done') +
+            tiles + sub('Capture washing for ' + fdate(date), 'One line per batch, never mixed · tick <b>Close day</b> when the day is done and it moves on to Sorting · tick <b>Washing finished</b> when the whole batch is done') +
             (cards || '<p class="kps-muted kps-empty">No cracked batches waiting to be washed.</p>') + saveBar('wash', rows) +
             sub('Washing log', 'Per batch, grouped by day · variation = kg out − kg in') +
             '<div class="table-responsive kps-tw"><table class="table table-sm kps-log"><thead><tr><th>Batch</th><th class="text-end">Crates in</th><th class="text-end">kg in</th><th class="text-end">Floating</th><th class="text-end">Sinking</th><th class="text-end">kg out</th><th class="text-end">Variation kg</th><th class="text-end">Waste kg</th><th></th></tr></thead><tbody>' +
@@ -355,7 +376,7 @@ var _kpShiftEntry = (function () {
 
     function sortHtml() {
         var M_ = M(), C = T(), r = periodRange(), date = state.dates.sort, ed = canEdit(), t = todayIso();
-        var waiting = state.rows.filter(function (row) { var st = stats(row); return (st.washCrates > 0 || st.washIn > 0) && !st.sortDone && (row.fv === 'in_production' || row.fv === 'awaiting_test'); })
+        var waiting = state.rows.filter(function (row) { var st = stats(row); return st.washOutClosed > 0 && !st.sortDone && (row.fv === 'in_production' || row.fv === 'awaiting_test'); })
             .sort(function (a, b) { return String(a.batch.batch_number).localeCompare(String(b.batch.batch_number)); });
         var notSorted = waiting.reduce(function (a, row) { var st = stats(row); return a + Math.max(0, st.washCrates - st.sortCrates); }, 0);
         var sortedInPeriod = 0;
@@ -382,14 +403,14 @@ var _kpShiftEntry = (function () {
             };
             return '<div class="kps-ecard" data-step="sort" data-kid="' + esc(row.batch.id) + '"><div class="kps-ech">' + code(row.batch) +
                 '<span class="kps-muted">' + esc(row.batch.grower_name || '') + ' · washed ' + esc(cnt(st.washCrates)) + ' crates' + (st.washDone ? '' : ' (washing not finished)') + ' · sorted so far ' + esc(cnt(st.sortCrates - n(e.sound_crates) - n(e.butter_crates))) + ' crates</span>' +
-                (entryOf(row, 'sort', date) ? '<span class="kps-saved">Saved</span>' : '') +
-                '<label class="kps-done"><input type="checkbox" class="form-check-input kps-in" data-k="finished"' + (e.finished === true ? ' checked' : '') + (ro ? ' disabled' : '') + '> Sorting finished</label></div>' +
+                savedPill('sort', row, date) +
+                closeBox('sort', row, date, ro) + '<label class="kps-done"><input type="checkbox" class="form-check-input kps-in" data-k="finished"' + (e.finished === true ? ' checked' : '') + (ro ? ' disabled' : '') + '> Sorting finished</label></div>' +
                 '<div class="kps-sty">' + M_.SORT_STYLES.map(styleBox).join('') + '</div>' +
                 '<div class="kps-grp">Into sorting and waste out</div><div class="kps-sty">' + M_.SORT_IN.map(styleBox).join('') + M_.SORT_WASTE.map(kgBox).join('') + '</div>' +
                 '<div class="kps-calc" data-calc="1"></div>' +
                 '<input class="form-control kps-in kps-note" type="text" data-k="notes" maxlength="500" value="' + esc(e.notes || '') + '" placeholder="Notes (optional)"' + (ro ? ' disabled' : '') + '></div>';
         }).join('');
-        return secHead('sort', 'Washed batches come straight here. They dry first, then are sorted into styles.') +
+        return secHead('sort', 'Closed washing days arrive here. They dry first, then are sorted into styles.') +
             C.tilesHtml([
                 { label: 'Drying / waiting to be sorted', value: waiting.length + (waiting.length === 1 ? ' batch' : ' batches'), sub: cnt(notSorted) + ' crates washed, not yet sorted' },
                 { label: 'Crates sorted in the period', value: cnt(sortedInPeriod), sub: 'across all styles' }
@@ -397,8 +418,8 @@ var _kpShiftEntry = (function () {
             sub('Drying', 'Washed batches waiting to be sorted') +
             '<div class="table-responsive kps-tw"><table class="table table-sm kps-log"><thead><tr><th>Batch</th><th>Last washed</th><th class="text-end">Crates washed</th><th class="text-end">Drying for</th><th>Status</th><th class="text-end">Sorted so far</th></tr></thead><tbody>' +
             (dry || '<tr><td colspan="6" class="kps-muted">Nothing drying. Batches appear here as soon as they have been washed.</td></tr>') + '</tbody></table></div>' +
-            sub('Capture sorting for ' + fdate(date), 'One line per batch · crates per style · tick <b>Sorting finished</b> when the batch is done') +
-            (cards || '<p class="kps-muted kps-empty">No batches waiting to be sorted.</p>') + saveBar('sort', rows);
+            sub('Capture sorting for ' + fdate(date), 'One line per batch · crates per style · tick <b>Close day</b> to send it on to Packing · tick <b>Sorting finished</b> when the batch is done') +
+            (cards || '<p class="kps-muted kps-empty">Nothing waiting. Batches appear here once a washing day has been closed.</p>') + saveBar('sort', rows);
     }
 
     // ------------------------------------------------------------------ Sound kernel packed (MacView packPanel)
@@ -466,8 +487,8 @@ var _kpShiftEntry = (function () {
                 '<td class="text-end' + (+p.bt_kg ? '' : ' kps-z') + '">' + esc(kg(+p.bt_kg || 0)) + '</td></tr>';
         });
         return secHead('pack', 'Cartons of ' + esc(fkg(M_.KG_PER_CARTON)) + ' per style · totals add up across styles' + (hasB ? ' · budget from Budgets, spread over working days' : '')) +
-            tiles + chart + sub('Capture packing for ' + fdate(date), 'One line per batch · cartons per style · tick <b>Packing finished</b> when the batch is done') +
-            (cards || '<p class="kps-muted kps-empty">No sorted batches waiting to be packed.</p>') + saveBar('pack', rows) +
+            tiles + chart + sub('Capture packing for ' + fdate(date), 'One line per batch · cartons per style · tick <b>Packing finished</b> when the batch is done: saving sends it to the lab hold') +
+            (cards || '<p class="kps-muted kps-empty">No batches waiting for packing. Batches appear here once a sorting day has been closed.</p>') + saveBar('pack', rows) +
             sub('Packed log', 'Per batch, grouped by day') +
             '<div class="table-responsive kps-tw"><table class="table table-sm kps-log"><thead><tr><th>Batch</th><th>Supplier</th><th class="text-end">Sound kernel kg</th><th class="text-end">Cartons</th>' +
             used.map(function (s) { return '<th class="text-end">' + esc(s) + ' kg</th>'; }).join('') + '<th class="text-end">Butter kg</th></tr></thead><tbody>' +
@@ -556,6 +577,21 @@ var _kpShiftEntry = (function () {
 
     // ------------------------------------------------------------------ saving
 
+    /**
+     * Finish production for a batch whose packing is finished: the pop-up's Finish production (production_finished_at,
+     * status qa, job card prefilled when empty), built from the batch as saved a moment ago.
+     */
+    function finishProduction(row) {
+        var d = df(), P = typeof _modal_production_stages !== 'undefined' ? _modal_production_stages : null;
+        var shelf = P && !P._shelfLifeReady && _common.loadKernelPipelineConfig
+            ? Promise.resolve(_common.loadKernelPipelineConfig()).then(function () { P._shelfLifeReady = true; }).catch(function () {})
+            : Promise.resolve();
+        return shelf.then(function () { return d.getKernelBatchDetail(row.batch.id, null, true); }).then(function (fresh) {
+            var jc = P && P.jobCardDataFromDetail ? P.jobCardDataFromDetail(row.batch.id, row.batch, fresh) : null;
+            return d.upsertKernelProduction(row.batch.id, { finishProduction: true, jobCardData: jc });
+        });
+    }
+
     function save(step) {
         if (state.saving) return;
         if (!canEdit()) { Swal.fire('Not permitted', 'You do not have permission to edit production stages.', 'warning'); return; }
@@ -576,9 +612,20 @@ var _kpShiftEntry = (function () {
                     job.shellWas = oldBags.length > 0;
                 }
             }
+            // MacView etPackDone: "Packing finished" sends the batch to the lab hold, i.e. finishes production.
+            if (step === 'pack' && job.entry && job.entry.finished === true && !row.batch.production_finished_at) job.finish = true;
             if (job.entry || job.crack) jobs.push(job);
         });
         if (!jobs.length) { _common.showToastMessage('Nothing to save yet.', 'info'); return; }
+        var empty = jobs.filter(function (j) {
+            if (!j.finish) return false;
+            var before = (j.row.detail.packing_data || []).filter(function (x) { return dayOf(x) !== date; }).reduce(function (a, x) { return a + n(x.totals_cartons); }, 0);
+            return before + n(j.entry.totals_cartons) <= 0;
+        });
+        if (empty.length) {
+            Swal.fire('Add packing first', 'Packing can only be finished once cartons are packed: ' + empty.map(function (j) { return esc(macBatchNo.format(j.row.batch.batch_number)); }).join(', ') + '.', 'warning');
+            return;
+        }
 
         var overs = step === 'wash' ? jobs.filter(function (j) {
             return M_.washMassBalance(j.row.detail.cracking_data, j.row.detail.washing_data, date, j.entry || null, j.typed._bags.reduce(function (a, v) { return a + v; }, 0)).over;
@@ -610,7 +657,7 @@ var _kpShiftEntry = (function () {
             }).then(function (list) {
                 if (!list) return null;
                 $('[data-kps-save="' + step + '"]').text('Saving…');
-                var ok = [], failed = [];
+                var ok = [], failed = [], sent = [];
                 return list.reduce(function (p, j) {
                     return p.then(function () {
                         var check = function (res) {
@@ -629,14 +676,16 @@ var _kpShiftEntry = (function () {
                                     }
                                 });
                         }
+                        if (j.finish) chain = chain.then(function () { return finishProduction(j.row).then(check); }).then(function () { sent.push(j); });
                         return chain.then(function () { ok.push(j); }).catch(function (e) { failed.push({ j: j, msg: (e && e.message) || 'Save failed' }); });
                     });
-                }, Promise.resolve()).then(function () { return { ok: ok, failed: failed, skipped: jobs.length - list.length }; });
+                }, Promise.resolve()).then(function () { return { ok: ok, failed: failed, sent: sent, skipped: jobs.length - list.length }; });
             });
         }).then(function (res) {
             state.saving = false;
             if (!res) { $('[data-kps-save="' + step + '"]').prop('disabled', false).text('Save for ' + fdate(date)); return; }
-            var msg = res.ok.length + ' batch' + (res.ok.length === 1 ? '' : 'es') + ' saved for ' + fdate(date) + '.' + (res.skipped ? ' ' + res.skipped + ' left as the other person saved them.' : '');
+            var msg = res.ok.length + ' batch' + (res.ok.length === 1 ? '' : 'es') + ' saved for ' + fdate(date) + '.' + (res.skipped ? ' ' + res.skipped + ' left as the other person saved them.' : '') +
+                (res.sent.length ? ' ' + res.sent.map(function (j) { return macBatchNo.format(j.row.batch.batch_number); }).join(', ') + ' sent to the lab hold (Packed, waiting for the lab).' : '');
             if (res.failed.length) Swal.fire('Some did not save', msg + '<br>Not saved: ' + res.failed.map(function (f) { return esc(macBatchNo.format(f.j.row.batch.batch_number)) + ' (' + esc(f.msg) + ')'; }).join(', '), 'error');
             else _common.showToastMessage(msg, 'success');
             var grid = typeof _kernelProductionGrid !== 'undefined' ? _kernelProductionGrid : null;
@@ -675,6 +724,12 @@ var _kpShiftEntry = (function () {
             });
         });
         $(document).on('input.kps change.kps', '#kpShiftEntry .kps-ecard .kps-in, #kpShiftEntry .kps-ecard .kps-sbin', function () { markDirty($(this).closest('.kps-ecard')); });
+        // MacView asks "finished?" only when closing the day: finishing closes the day, reopening it un-finishes.
+        $(document).on('change.kps', '#kpShiftEntry .kps-ecard [data-k="finished"], #kpShiftEntry .kps-ecard [data-k="closed"]', function () {
+            var $c = $(this).closest('.kps-ecard'), k = this.getAttribute('data-k');
+            if (k === 'finished' && this.checked) $c.find('[data-k="closed"]').prop('checked', true);
+            if (k === 'closed' && !this.checked) $c.find('[data-k="finished"]').prop('checked', false);
+        });
         $(document).on('click.kps', '#kpShiftEntry [data-kps-addbag]', function (e) {
             e.preventDefault();
             var $l = $(this).closest('.kps-sbl'), k = $l.find('.kps-sbb').length + 1;

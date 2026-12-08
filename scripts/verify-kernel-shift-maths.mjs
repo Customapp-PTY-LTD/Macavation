@@ -62,6 +62,14 @@ const mbx = M.washMassBalance([{ date: 'a', volume_cracked: '1000', shell_qty1: 
 ok(mbx.inKg === 600 && mbx.wasteKg === 370 && mbx.unaccountedKg === 30 && mbx.cls === 'warn', 'MacView mass balance: cracked = kernel in + waste (shell bags, fines, compost)');
 ok(M.entryFor(washing, '2026-11-30') === washing[1], 'entryFor matches dates with a time part');
 ok(M.sameEntry({ a: 1, b: '2' }, { b: '2', a: 1 }) && !M.sameEntry({ a: 1 }, { a: 2 }) && M.sameEntry(null, undefined), 'sameEntry ignores key order');
+// --- day close (MacView washSave / sortSave closed flag)
+ok(M.buildWashing(null, 'd', { crates_in: '5' }, {}).closed === false, 'a washing day saved without Close day stays open');
+ok(M.buildWashing(null, 'd', { finished: true }, {}).closed === true, 'finishing washing closes the day');
+ok(M.buildSorting(null, 'd', { closed: true, style0_crates: '3' }, {}).closed === true, 'Close day stored on sorting');
+ok(M.isClosed({ date: 'd' }) === true && M.isClosed({ closed: false }) === false, 'entries without the flag count as closed (as MacView)');
+ok(M.washedOutClosed({ closed: false, floater_crates: '4' }) === 0 && M.washedOutClosed({ floater_crates: '4', sinker_crates: '2' }) === 6, 'only closed washing days count towards Sorting');
+ok(M.washedOutClosed({ crates_in: '9' }) === 0, 'crates into the bath alone do not send a batch to Sorting (MacView counts crates out)');
+ok(M.sortedClosed({ butter_qty: '20' }) === 20 && M.sortedClosed({ oil_qty: '7' }) === 7 && M.sortedClosed({ closed: false, sound_crates: '3' }) === 0, 'any sorted style (butter, rejects) on a closed day counts towards Packing');
 ok(M.hasData({ date: 'x', finished: false, a: '' }) === false && M.hasData({ date: 'x', a: '0' }) === true, 'hasData follows the pop-up rule');
 
 // --- 2. round trip with the pop-up
@@ -73,7 +81,8 @@ const stageKeys = {
     pack: Object.keys(M.buildPacking(null, 'd', {}))
 };
 for (const [stage, keys] of Object.entries(stageKeys)) {
-    const missing = keys.filter((k) => !popupIds.has(stage + '.' + k));
+    // closed = MacView's day close, Shift entry only; the pop-up leaves it off, which counts as closed.
+    const missing = keys.filter((k) => k !== 'closed' && !popupIds.has(stage + '.' + k));
     ok(missing.length === 0, `every ${stage} field Shift entry writes is a pop-up input` + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
 }
 ok(!/id="ps_wash_balance/.test(html) && /id="psWashBalanceNote"/.test(html), 'balance note id is outside the ps_wash_ prefix (never saved as a field)');
@@ -87,7 +96,9 @@ const se = read('WebPortal/modules/kernel-production/js/kernel_production_shift_
 ok(/upsertKernelProduction\(j\.row\.batch\.id, opts\)/.test(se) && /opts\[S\.optKey\] = j\.entry/.test(se), 'Shift entry saves through upsertKernelProduction with only the chosen stage');
 ok((se.match(/crackingData/g) || []).length === 1 && /crackingData: j\.crack/.test(se) && /withShellBags\(/.test(se), 'the only cracking write is the shell bags (the cracking sheet\'s own fields)');
 ok(/autoCreateShellLotFromProduction\(j\.row\.batch\.batch_number, j\.shellKg, 'Shift entry', null, date\)/.test(se), 'shell bags are booked into shell stock the way the pop-up does');
-ok(!/jobCardData|finishProduction:\s*true|upsertKernelJobCard|releaseBatchToStock/.test(se), 'Shift entry never touches job cards, finish or stock release');
+ok(!/upsertKernelJobCard|releaseBatchToStock|approveKernelJobCard|jobcard_approved\s*:\s*true/.test(se), 'Shift entry never approves job cards or releases stock');
+ok(/finishProduction: true, jobCardData: jc/.test(se) && /step === 'pack' && job\.entry && job\.entry\.finished === true && !row\.batch\.production_finished_at/.test(se),
+    'Packing finished finishes production once (MacView etPackDone: to the lab hold)');
 ok(/hasAction\('kernel\.production_stages\.edit'\)/.test(se), 'Shift entry checks the production-stages permission at render time');
 ok(/sameEntry\(/.test(se) && /Someone else changed these/.test(se), 'Shift entry warns before overwriting a batch-day changed since load');
 
