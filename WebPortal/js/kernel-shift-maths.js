@@ -150,6 +150,8 @@
         var waste = sumOf([num(e.waste_shellfines), num(e.waste_compost)]);
         e.waste_total = waste ? str(waste) : '';
         e.finished = typed.finished === true;
+        // MacView: only a closed washing day sends its crates on to Sorting; finishing the batch closes the day.
+        e.closed = typed.closed === true || e.finished;
         if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
     }
@@ -171,6 +173,8 @@
         e.butter_crates = btC ? str(btC) : '';
         e.butter_qty = btK ? str(btK) : '';
         e.finished = typed.finished === true;
+        // MacView: only a closed sorting day sends the batch on to Packing; finishing the batch closes the day.
+        e.closed = typed.closed === true || e.finished;
         if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
     }
@@ -193,6 +197,23 @@
         e.finished = typed.finished === true;
         if (typed.notes !== undefined) e.notes = String(typed.notes || '').trim();
         return e;
+    }
+
+    /**
+     * MacView's day close (washSave / sortSave closed flag, counted as f.closed !== false): a washing or
+     * sorting day saved without closing it stays on its step. Entries saved before the flag existed
+     * (and entries from the production pop-up) carry no flag and count as closed, as in MacView.
+     */
+    function isClosed(e) { return !!e && e.closed !== false; }
+    /** Washed out of the bath on a closed day (floating / sinking crates or kg): MacView's wash.fcc + wash.scc. */
+    function washedOutClosed(e) {
+        if (!isClosed(e)) return 0;
+        return (num(e.floater_crates) || 0) + (num(e.sinker_crates) || 0) || (num(e.floater_qty) || 0) + (num(e.sinker_qty) || 0);
+    }
+    /** Sorted on a closed day, every style including butter and rejects (oil out): MacView's sort.cc. */
+    function sortedClosed(e) {
+        if (!isClosed(e)) return 0;
+        return (num(e.sound_crates) || 0) + (num(e.butter_crates) || 0) || (num(e.sound_qty) || 0) + (num(e.butter_qty) || 0) + (num(e.oil_qty) || 0);
     }
 
     /** The stored entry for a date in a stage array (dates may carry a time part). */
@@ -337,6 +358,7 @@
         num: num,
         buildWashing: buildWashing, buildSorting: buildSorting, buildPacking: buildPacking,
         entryFor: entryFor, sameEntry: sameEntry, hasData: hasData,
+        isClosed: isClosed, washedOutClosed: washedOutClosed, sortedClosed: sortedClosed,
         crackKg: crackKg, crackedTotal: crackedTotal,
         balanceClass: balanceClass, washBalance: washBalance, bathCheck: bathCheck,
         shellBags: shellBags, shellKg: shellKg, withShellBags: withShellBags, washMassBalance: washMassBalance
