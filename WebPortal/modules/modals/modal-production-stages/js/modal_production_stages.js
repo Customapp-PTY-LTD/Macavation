@@ -2221,6 +2221,34 @@ var _modal_production_stages = (function () {
             }
         },
 
+        /**
+         * The job_card_data saved when production is finished, built from a batch's stage arrays (null when it has none).
+         * Shared with Kernel Production > Packing, whose "Packing finished" finishes production the same way.
+         */
+        jobCardDataFromDetail: (batchId, batch, detail) => {
+            const scope = _modal_production_stages;
+            var cracking = (detail && Array.isArray(detail.cracking_data)) ? detail.cracking_data : [];
+            var washing  = (detail && Array.isArray(detail.washing_data))  ? detail.washing_data  : [];
+            var sorting  = (detail && Array.isArray(detail.sorting_data))  ? detail.sorting_data  : [];
+            var packing  = (detail && Array.isArray(detail.packing_data))  ? detail.packing_data  : [];
+            var maxLen = Math.max(cracking.length, washing.length, sorting.length, packing.length);
+            var allStages = [];
+            for (var i = 0; i < maxLen; i++) {
+                allStages.push({ cracking_data: cracking[i] || {}, washing_data: washing[i] || {}, sorting_data: sorting[i] || {}, packing_data: packing[i] || {} });
+            }
+            if (!allStages.length) return null;
+            // buildJobCardPayloadFromBatchAndStages reads the saved job card (best-before) from _loadedKernelDetail.
+            var was = scope._loadedKernelDetail;
+            scope._loadedKernelDetail = detail;
+            var p;
+            try { p = scope.buildJobCardPayloadFromBatchAndStages(batchId, batch, allStages); } finally { scope._loadedKernelDetail = was; }
+            if (!p) return null;
+            // Convert p_* payload to flat object for job_card_data JSONB (always save when we have production data)
+            var out = {};
+            Object.keys(p).forEach(function (k) { out[k.replace(/^p_/, '')] = p[k]; });
+            return out;
+        },
+
         /** Completes the "Finish batch production" action: sets production_finished_at, status→qa, auto-saves job card, closes modal, refreshes grid. */
         doFinishBatchProduction: (batchId) => {
             const scope = _modal_production_stages;
@@ -2237,27 +2265,7 @@ var _modal_production_stages = (function () {
             }
             var batch = typeof _kernelProductionGrid !== 'undefined' && _kernelProductionGrid.getBatch ? _kernelProductionGrid.getBatch(batchId) : null;
             // Build job card from current loaded stage arrays
-            var detail = scope._loadedKernelDetail;
-            var cracking = (detail && Array.isArray(detail.cracking_data)) ? detail.cracking_data : [];
-            var washing  = (detail && Array.isArray(detail.washing_data))  ? detail.washing_data  : [];
-            var sorting  = (detail && Array.isArray(detail.sorting_data))  ? detail.sorting_data  : [];
-            var packing  = (detail && Array.isArray(detail.packing_data))  ? detail.packing_data  : [];
-            var maxLen = Math.max(cracking.length, washing.length, sorting.length, packing.length);
-            var allStages = [];
-            for (var i = 0; i < maxLen; i++) {
-                allStages.push({ cracking_data: cracking[i] || {}, washing_data: washing[i] || {}, sorting_data: sorting[i] || {}, packing_data: packing[i] || {} });
-            }
-            var jobCardPayload = null;
-            if (allStages.length > 0) {
-                var p = scope.buildJobCardPayloadFromBatchAndStages(batchId, batch, allStages);
-                if (p) {
-                    // Convert p_* payload to flat object for job_card_data JSONB (always save when we have production data)
-                    jobCardPayload = {};
-                    Object.keys(p).forEach(function (k) {
-                        jobCardPayload[k.replace(/^p_/, '')] = p[k];
-                    });
-                }
-            }
+            var jobCardPayload = scope.jobCardDataFromDetail(batchId, batch, scope._loadedKernelDetail);
             dataFunctions.upsertKernelProduction(batchId, {
                 finishProduction: true,
                 jobCardData: jobCardPayload
