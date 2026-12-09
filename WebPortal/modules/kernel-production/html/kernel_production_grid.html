@@ -36,7 +36,15 @@
         padding: 0.75rem;
     }
     /* MacView's production step strip (.pt-bar / .pt-tab) and waiting lists (.qsec / .qlist / .qrow). Tokens only. */
+    .kp-flowbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .kp-flowbar .kp-flow-toggle { margin: 4px 0 14px auto; }
     #kpStepBar.pt-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
+    #kpOldFlow #filterBatchStatus.form-select { border-color: var(--mac-green); }
+    #kpOldFlow #filterBatchStatus.form-select:focus { border-color: var(--mac-green); box-shadow: 0 0 0 0.2rem rgba(0, 137, 80, 0.25); }
+    #batchesTable th { border-top: none; font-weight: 600; }
+    #batchesTable tbody tr.js-batch-row { cursor: pointer; }
+    #batchesTable .js-batch-row td:first-child { color: var(--mac-green); font-weight: 500; }
+    #batchesTable .js-batch-row:hover td:first-child { text-decoration: underline; }
     #kpStepBar .pt-arr { color: var(--mac-text-secondary); font-style: normal; font-size: 18px; }
     #kpStepBar .pt-tab { font: inherit; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary); cursor: pointer; font-weight: 600; }
     #kpStepBar .pt-tab:hover { color: var(--mac-text); }
@@ -148,7 +156,16 @@
          (js/kernel_production_shift_entry.js) › Reports (js/kernel_production_reports.js). No board or table view
          (Henry, 7 Dec 2026). Packing opens with the packed batches waiting on the lab and the stock count, the way
          MacView's Packing opens with its queue. Tabs and counts are drawn by kernel_production_grid.js. -->
-    <div class="pt-bar" id="kpStepBar" role="tablist" aria-label="Production steps"></div>
+    <!-- Choice of layout (Henry, 9 Dec 2026): MacView's steps, or the old Board / Table flow, as before 7 Dec.
+         The choice is remembered per browser (kernel_production_grid.js setView). -->
+    <div class="kp-flowbar">
+        <div class="pt-bar" id="kpStepBar" role="tablist" aria-label="Production steps"></div>
+        <div class="view-toggle kp-flow-toggle" role="group" aria-label="Production layout">
+            <button type="button" class="view-toggle-btn active" data-kp-view="steps" title="MacView's layout: one step at a time"><i class="fas fa-shoe-prints me-1"></i>Steps</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="kanban" title="The old board: batches in columns by status"><i class="fas fa-columns me-1"></i>Board</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="table" title="The old table of batches"><i class="fas fa-list me-1"></i>Table</button>
+        </div>
+    </div>
 
     <div class="kp-pane" data-kp-pane="crack">
     <section id="kpCracking" class="kpc" aria-labelledby="kpCrackTitle">
@@ -186,6 +203,64 @@
     <!-- Reports: paper production sheets, daily production summaries, completed job cards. -->
     <div class="kp-pane" data-kp-pane="reports" style="display:none">
         <div id="kpReports"></div>
+    </div>
+
+    <!-- The old flow (Board / Table), brought back next to the steps. Cracking stays above it, as it was. -->
+    <div id="kpOldFlow" style="display:none">
+        <div class="card mb-3 mac-module-filter-bar">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label for="searchBatchesInput" class="form-label">Search</label>
+                        <input type="text" class="form-control" id="searchBatchesInput" placeholder="Search by batch number, grower, or status...">
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <label for="filterBatchStatus" class="form-label">Status</label>
+                        <select class="form-select" id="filterBatchStatus">
+                            <option value="">All Statuses</option>
+                            <option value="awaiting_production">Ready to crack</option>
+                            <option value="in_production">In production</option>
+                            <option value="awaiting_test">Awaiting lab results</option>
+                            <option value="release_ready">Ready for stock</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="form-check mac-filter-bar-checkbox">
+                            <input class="form-check-input" type="checkbox" id="kpApprovedJobcardsFilter" title="Show only release-ready batches with approved job cards">
+                            <label class="form-check-label" for="kpApprovedJobcardsFilter">Approved job cards only</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <button type="button" class="btn btn-outline-secondary w-100" id="clearBatchFiltersBtn">
+                            <i class="fas fa-times me-1"></i>Clear
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="kpKanbanBoard" class="kanban-board"></div>
+
+        <div class="card mb-4 kernel-production-table-card mac-table-actions-card" id="kpTableCard" style="display:none">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table align-middle table-hover" id="batchesTable">
+                        <thead>
+                            <tr>
+                                <th>Batch Number</th>
+                                <th>Supplier</th>
+                                <th>Received Date</th>
+                                <th title="Best Before Date (from Job Card when completed)">Best Before Date</th>
+                                <th>Weighed total (kg)</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="batchesTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
