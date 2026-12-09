@@ -2201,6 +2201,12 @@ var _dataFunctions = function () {
                 p_contact_id: contactId, p_lat: lat, p_lng: lng
             }, token, { useCache: false, preserveNullParams: true }));
         },
+        /** Suppliers map: save or clear (null) a supplier's farm outline, a GeoJSON Polygon or MultiPolygon. */
+        setContactBoundary: async function (contactId, geometry, token = null) {
+            return this._kpUnwrap(await this.callFunction('set_contact_boundary', {
+                p_contact_id: contactId, p_boundary: geometry
+            }, token, { useCache: false, preserveNullParams: true }));
+        },
         /** A delivery's rate with the route it came from; reason needed when it differs from the sheet. */
         setTransportRateFromRoute: async function (kernelId, rateZar, routeId, reason, token = null) {
             return this._kpUnwrap(await this.callFunction('set_transport_rate_from_route', {
