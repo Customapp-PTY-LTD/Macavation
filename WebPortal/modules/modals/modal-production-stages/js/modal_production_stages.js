@@ -2445,7 +2445,7 @@ var _modal_production_stages = (function () {
                 if (typeof _kernelProductionGrid !== 'undefined' && _kernelProductionGrid.loadUnfinishedSheets) {
                     // "Sheet to finish" flags follow the save (re-render only; the batches themselves are unchanged).
                     Promise.resolve(_kernelProductionGrid.loadUnfinishedSheets()).then(function () {
-                        if (_kernelProductionGrid.step === 'pack' && _kernelProductionGrid.renderLab) _kernelProductionGrid.renderLab();
+                        if (_kernelProductionGrid.refreshView) _kernelProductionGrid.refreshView();
                     }).catch(function () { /* non-blocking */ });
                 }
                 // Shell stock: call whenever a Total Shell Waste value exists (0 included; the DB adjusts by difference per batch + production day).

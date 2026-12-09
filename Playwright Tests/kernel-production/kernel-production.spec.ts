@@ -88,11 +88,12 @@ test.describe('Production - Batch Management @kernel-production', () => {
     await expect(exportBtn).toBeVisible({ timeout: 5000 });
   });
 
-  test('TC-KP-010: Production steps like MacView (no board or table view)', async ({ authenticatedPage }) => {
+  test('TC-KP-010: Production steps like MacView (default layout)', async ({ authenticatedPage }) => {
     const bar = authenticatedPage.locator('#kpStepBar');
     await expect(bar).toBeVisible({ timeout: 10000 });
     await expect(bar.locator('[data-kp-step]')).toHaveCount(5);
-    await expect(authenticatedPage.locator('#kpViewKanban, #kpViewTable, #kpKanbanBoard, #kpTableCard')).toHaveCount(0);
+    await expect(authenticatedPage.locator('[data-kp-view="steps"]')).toHaveClass(/active/);
+    await expect(authenticatedPage.locator('#kpOldFlow')).toBeHidden();
     await expect(bar.locator('[data-kp-step="crack"]')).toHaveClass(/on/);
     await expect(bar.locator('[data-kp-step]')).toHaveText([/Cracking/, /Washing/, /Sorting & sizing/, /Packing/, /Reports/]);
     await bar.locator('[data-kp-step="pack"]').click();
@@ -102,6 +103,20 @@ test.describe('Production - Batch Management @kernel-production', () => {
     await expect(authenticatedPage.locator('#kpReports')).toBeVisible({ timeout: 5000 });
   });
 
+
+  test('TC-KP-010b: Old Board / Table layout can be chosen next to the steps', async ({ authenticatedPage }) => {
+    await authenticatedPage.locator('[data-kp-view="kanban"]').click();
+    await expect(authenticatedPage.locator('#kpStepBar')).toBeHidden();
+    await expect(authenticatedPage.locator('#kpKanbanBoard')).toBeVisible({ timeout: 5000 });
+    await expect(authenticatedPage.locator('#searchBatchesInput')).toBeVisible();
+    await expect(authenticatedPage.locator('#kpCracking')).toBeVisible();
+    await authenticatedPage.locator('[data-kp-view="table"]').click();
+    await expect(authenticatedPage.locator('#kpTableCard')).toBeVisible();
+    await expect(authenticatedPage.locator('#kpKanbanBoard')).toBeHidden();
+    await authenticatedPage.locator('[data-kp-view="steps"]').click();
+    await expect(authenticatedPage.locator('#kpStepBar')).toBeVisible();
+    await expect(authenticatedPage.locator('#kpOldFlow')).toBeHidden();
+  });
   test('TC-KP-011: Pagination', async ({ authenticatedPage }) => {
     const pagination = authenticatedPage.locator(
       '.pagination, [data-testid="pagination"], ' +
