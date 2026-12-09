@@ -258,7 +258,8 @@ var _customers = (function () {
                 lines: [x.d.export ? (x.d.country || 'Export') : [x.d.c && (x.d.c.city || x.d.c.area), x.d.c && x.d.c.province].filter(Boolean).join(', '),
                     x.st.kg ? kg(x.st.kg) + (R ? ' · ' + money(x.st.val) : '') + ' in the period' : 'No sales in the period'].filter(Boolean) });
         });
-        MacMap.render(document.getElementById('cusMap'), { view: view, pins: pins, regions: view === 'sa' ? REGIONS : [], onPin: openCustomer });
+        MacMap.render(document.getElementById('cusMap'), { view: view, pins: pins, regions: view === 'sa' ? REGIONS : [], onPin: openCustomer,
+            home: view === 'world' ? { lat: -28.5, lng: 25.5, label: 'South Africa' } : null });
         var exact = pins.filter(function (p) { return p.exact; }).length;
         $('#cusMapNote').html(esc(pins.length + ' ' + (view === 'world' ? 'export' : 'local') + ' customer' + (pins.length === 1 ? '' : 's') + ' on the map · ' + exact + ' with a GPS pin · ' +
             (pins.length - exact) + ' placed by ' + (view === 'world' ? 'country' : 'town')) +
