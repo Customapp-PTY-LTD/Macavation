@@ -38,6 +38,7 @@
     /* MacView's production step strip (.pt-bar / .pt-tab) and waiting lists (.qsec / .qlist / .qrow). Tokens only. */
     .kp-flowbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .kp-flowbar .kp-flow-toggle { margin: 4px 0 14px auto; }
+    .kp-flowbar .kp-crack-toggle { margin: 4px 0 14px; }
     #kpStepBar.pt-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
     #kpOldFlow #filterBatchStatus.form-select { border-color: var(--mac-green); }
     #kpOldFlow #filterBatchStatus.form-select:focus { border-color: var(--mac-green); box-shadow: 0 0 0 0.2rem rgba(0, 137, 80, 0.25); }
@@ -156,14 +157,15 @@
          (js/kernel_production_shift_entry.js) › Reports (js/kernel_production_reports.js). No board or table view
          (Henry, 7 Dec 2026). Packing opens with the packed batches waiting on the lab and the stock count, the way
          MacView's Packing opens with its queue. Tabs and counts are drawn by kernel_production_grid.js. -->
-    <!-- The step tabs always stay at the top. Each step (not Reports) shows MacView's screen, or a Board / Table of the
-         batches at that step in the step's own columns (Henry, 9 Dec 2026). Remembered per browser (setView). -->
+    <!-- MacView: the step tabs. Board / Table: no tabs, the cracking screen on top (Hide / Show cracking) and every batch
+         below along the whole journey (Henry, 9 Dec 2026). Remembered per browser (setView). -->
     <div class="kp-flowbar">
         <div class="pt-bar" id="kpStepBar" role="tablist" aria-label="Production steps"></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary kp-crack-toggle" id="kpCrackToggle" style="display:none"></button>
         <div class="view-toggle kp-flow-toggle" role="group" aria-label="Production layout">
-            <button type="button" class="view-toggle-btn active" data-kp-view="steps" title="MacView's screen for this step"><i class="fas fa-clipboard-list me-1"></i>MacView</button>
-            <button type="button" class="view-toggle-btn" data-kp-view="kanban" title="The batches at this step, in columns"><i class="fas fa-columns me-1"></i>Board</button>
-            <button type="button" class="view-toggle-btn" data-kp-view="table" title="The batches at this step, in a table"><i class="fas fa-list me-1"></i>Table</button>
+            <button type="button" class="view-toggle-btn active" data-kp-view="steps" title="MacView: one step at a time, with the step tabs"><i class="fas fa-clipboard-list me-1"></i>MacView</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="kanban" title="Every batch in production, in columns by stage"><i class="fas fa-columns me-1"></i>Board</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="table" title="Every batch in production, in a table"><i class="fas fa-list me-1"></i>Table</button>
         </div>
     </div>
 
@@ -205,7 +207,7 @@
         <div id="kpReports"></div>
     </div>
 
-    <!-- Board / Table of the batches at the selected step (kernel_production_grid.js renderKanban / renderBatches). -->
+    <!-- Board / Table of every batch in production (kernel_production_grid.js renderKanban / renderBatches). -->
     <div id="kpOldFlow" style="display:none">
         <div class="card mb-3 mac-module-filter-bar">
             <div class="card-body">
@@ -215,13 +217,16 @@
                         <input type="text" class="form-control" id="searchBatchesInput" placeholder="Search by batch number, grower, or status...">
                     </div>
                     <div class="col-6 col-lg-3">
-                        <label for="filterBatchStatus" class="form-label">Status</label>
+                        <label for="filterBatchStatus" class="form-label">Stage</label>
                         <select class="form-select" id="filterBatchStatus">
-                            <option value="">All Statuses</option>
-                            <option value="awaiting_production">Ready to crack</option>
-                            <option value="in_production">In production</option>
-                            <option value="awaiting_test">Awaiting lab results</option>
-                            <option value="release_ready">Ready for stock</option>
+                            <option value="">All stages</option>
+                            <option value="ready">Ready to crack</option>
+                            <option value="cracking">Cracking</option>
+                            <option value="wash">Washing</option>
+                            <option value="sort">Sorting</option>
+                            <option value="pack">Packing</option>
+                            <option value="lab">Waiting for the lab</option>
+                            <option value="stock">Ready for stock</option>
                         </select>
                     </div>
                     <div class="col-6 col-lg-3">
@@ -248,7 +253,7 @@
                         <thead>
                             <tr>
                                 <th>Batch Number</th>
-                                <th>At this step</th>
+                                <th>Stage</th>
                                 <th>Supplier</th>
                                 <th>Received Date</th>
                                 <th title="Best Before Date (from Job Card when completed)">Best Before Date</th>

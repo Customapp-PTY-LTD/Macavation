@@ -304,48 +304,43 @@ var _kernelProductionGrid = function () {
         ['reports', 'Reports']
     ];
     const STEP_PANE = { crack: 'crack', wash: 'shift', sort: 'shift', pack: 'shift', reports: 'reports' };
-    // Layout choice (Henry, 9 Dec 2026): each step shows MacView's own screen, or a Board / Table of the batches at
-    // that step. The step tabs always stay at the top. Remembered per browser.
+    // Layout choice (Henry, 9 Dec 2026): MacView (the step tabs), or one Board / Table of every batch along the whole
+    // production journey, with the cracking screen on top (foldable). Remembered per browser.
     const VIEW_KEY = 'mac.kernelProduction.view';
-    // Board columns (and the table's "At this step") for each step, in the order a batch moves through it.
-    const STEP_COLS = {
-        crack: [['ready', 'Ready to crack'], ['cracking', 'Cracking']],
-        wash: [['waiting', 'Waiting to wash'], ['active', 'Washing'], ['done', 'Washing finished']],
-        sort: [['waiting', 'Waiting to sort'], ['active', 'Sorting'], ['done', 'Sorting finished']],
-        pack: [['waiting', 'Waiting to pack'], ['active', 'Packing'], ['lab', 'Waiting for the lab'], ['stock', 'Ready for stock']]
-    };
+    const HIDE_CRACK_KEY = 'mac.kernelProduction.hideCracking';
+    // Board columns (and the table's Stage), in the order a batch travels. Each batch sits in one: the stage it has reached.
+    const FLOW_COLS = [
+        ['ready', 'Ready to crack'],
+        ['cracking', 'Cracking'],
+        ['wash', 'Washing'],
+        ['sort', 'Sorting'],
+        ['pack', 'Packing'],
+        ['lab', 'Waiting for the lab'],
+        ['stock', 'Ready for stock']
+    ];
+    const FLOW_LABEL = {};
+    FLOW_COLS.forEach((c) => { FLOW_LABEL[c[0]] = c[1]; });
     /** Stage totals for a batch from the shift entry (washing / sorting / packing days); {} until it has loaded. */
     const shiftStats = (id) => (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.statsOf) ? (_kpShiftEntry.statsOf(id) || {}) : {};
     const shiftLoaded = () => typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.isLoaded && _kpShiftEntry.isLoaded();
-    /** Which column of a step's board a batch sits in, or null when the batch is not at that step. */
-    const stepColumn = (batch, step) => {
+    /**
+     * The board column a batch sits in (the furthest stage it has reached), or null when it is not in production.
+     * Washing starts with the first washing figures; sorting once a washing day is closed (crates sent on) or sorting
+     * has figures; packing once a sorting day is closed or cartons are packed, as MacView's step lists move them.
+     */
+    const flowColumn = (batch) => {
         const fv = getBatchDisplayStatus(batch).filterValue;
-        const st = shiftStats(batch.id);
-        const washed = st.washCrates > 0 || st.washIn > 0 || !!st.washDone;
-        if (step === 'crack') {
-            if (fv === 'awaiting_production') return 'ready';
-            return fv === 'in_production' && !washed ? 'cracking' : null;
-        }
-        if (step === 'pack') {
-            if (fv === 'awaiting_test') return 'lab';
-            if (fv === 'release_ready') return 'stock';
-            if (fv !== 'in_production') return null;
-            if (st.packCartons > 0) return 'active';
-            return st.sortClosed > 0 ? 'waiting' : null;
-        }
+        if (fv === 'awaiting_production') return 'ready';
+        if (fv === 'awaiting_test') return 'lab';
+        if (fv === 'release_ready') return 'stock';
         if (fv !== 'in_production') return null;
-        if (step === 'wash') {
-            if (st.washDone) return st.sortDone ? null : 'done';
-            if (washed) return 'active';
-            return st.cracked > 0 ? 'waiting' : null;
-        }
-        if (step === 'sort') {
-            if (st.sortDone) return st.packDone ? null : 'done';
-            if (st.sortCrates > 0 || st.sortSound > 0) return 'active';
-            return st.washOutClosed > 0 ? 'waiting' : null;
-        }
-        return null;
+        const st = shiftStats(batch.id);
+        if (st.packCartons > 0 || st.sortClosed > 0 || st.sortDone) return 'pack';
+        if (st.sortCrates > 0 || st.sortSound > 0 || st.washOutClosed > 0 || st.washDone) return 'sort';
+        if (st.washCrates > 0 || st.washIn > 0) return 'wash';
+        return 'cracking';
     };
+    const crackHidden = () => { try { return localStorage.getItem(HIDE_CRACK_KEY) === '1'; } catch (e) { return false; } };
     const VIEWS = ['steps', 'kanban', 'table'];
     const savedView = () => {
         try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.indexOf(v) >= 0 ? v : 'steps'; } catch (e) { return 'steps'; }
@@ -601,6 +596,12 @@ var _kernelProductionGrid = function () {
                 e.preventDefault();
                 _kernelProductionGrid.setView(this.getAttribute('data-kp-view'));
             });
+            // Board / Table: fold the cracking screen away (remembered).
+            $(document).off('click.kpcrk').on('click.kpcrk', '#kpCrackToggle', function (e) {
+                e.preventDefault();
+                try { localStorage.setItem(HIDE_CRACK_KEY, crackHidden() ? '0' : '1'); } catch (err) { /* not remembered */ }
+                _kernelProductionGrid.setStep(_kernelProductionGrid.step);
+            });
             // Old flow: search, status filter, approved job cards, clear.
             $('#searchBatchesInput').on('input', () => {
                 const token = ++scope.searchDebounceToken;
@@ -657,7 +658,7 @@ var _kernelProductionGrid = function () {
             });
         },
 
-        /** Pick the layout for every step: MacView's screen ('steps'), or a Board / Table of the batches at the step. */
+        /** Pick the layout: MacView ('steps', the step tabs) or one Board / Table of every batch. */
         setView: (view) => {
             const scope = _kernelProductionGrid;
             if (VIEWS.indexOf(view) < 0) view = 'steps';
@@ -676,34 +677,40 @@ var _kernelProductionGrid = function () {
         refreshView: () => {
             const scope = _kernelProductionGrid;
             scope.renderStepBar();
-            if (scope.view === 'steps' || scope.step === 'reports') {
+            if (scope.view === 'steps') {
                 if (scope.step === 'pack') scope.renderLab();
             } else {
                 scope.filterBatches();
             }
         },
 
-        /** The shift entry has (re)loaded its stage data: recount the tabs, and redraw a step's board / table. */
+        /** The shift entry has (re)loaded its stage data: recount the tabs, and redraw the board / table. */
         onShiftData: () => {
             const scope = _kernelProductionGrid;
             scope.renderStepBar();
-            if (scope.view !== 'steps' && scope.step !== 'reports') scope.filterBatches();
+            if (scope.view !== 'steps') scope.filterBatches();
         },
 
-        /** Show one production step. The step tabs stay at the top; the step shows MacView's screen or its board / table. */
+        /**
+         * MacView: the step tabs, one step on screen. Board / Table: no tabs; the cracking screen on top (unless folded
+         * away) and every batch below. scope.step is kept, so going back to MacView returns to the same tab.
+         */
         setStep: (step) => {
             const scope = _kernelProductionGrid;
             if (!STEP_PANE[step]) step = 'crack';
             scope.step = step;
-            const reports = step === 'reports';
-            const mac = scope.view === 'steps' || reports;
-            $('.kp-flow-toggle').toggle(!reports);
+            const mac = scope.view === 'steps';
+            const hideCrack = crackHidden();
+            $('#kpStepBar').toggle(mac);
+            $('#kpCrackToggle').toggle(!mac).html(hideCrack
+                ? '<i class="fas fa-chevron-down me-1"></i>Show cracking'
+                : '<i class="fas fa-chevron-up me-1"></i>Hide cracking');
             $('#kpOldFlow').toggle(!mac);
-            const pane = mac ? STEP_PANE[step] : null;
+            const pane = mac ? STEP_PANE[step] : (hideCrack ? null : 'crack');
             $('.kp-pane').each(function () { $(this).toggle(this.getAttribute('data-kp-pane') === pane); });
-            // The shift entry also feeds the boards (which batches are at which step), so it loads either way.
-            if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show && (pane === 'shift' || (!mac && !shiftLoaded() && !(_kpShiftEntry._state && _kpShiftEntry._state.loading)))) _kpShiftEntry.show(step);
-            if (pane === 'reports' && typeof _kpReports !== 'undefined' && _kpReports.show) _kpReports.show();
+            // The shift entry also feeds the board (which stage each batch has reached), so it loads either way.
+            if (typeof _kpShiftEntry !== 'undefined' && _kpShiftEntry.show && ((mac && pane === 'shift') || (!mac && !shiftLoaded() && !(_kpShiftEntry._state && _kpShiftEntry._state.loading)))) _kpShiftEntry.show(step);
+            if (mac && pane === 'reports' && typeof _kpReports !== 'undefined' && _kpReports.show) _kpReports.show();
             $('#kpLabCard').toggle(mac && step === 'pack');
             if (mac && step === 'pack') scope.renderLab();
             if (!mac) {
@@ -949,21 +956,18 @@ var _kernelProductionGrid = function () {
             detailEl.innerHTML = html;
         },
 
-        // ---- Old flow (Board / Table), as it was before 7 Dec 2026 ----
+        // ---- Board / Table of every batch in production ----
         renderKanban: () => {
             const scope = _kernelProductionGrid;
             if (typeof KanbanHelper === 'undefined') return;
-            const cols = STEP_COLS[scope.step];
-            if (!cols) return;
-            if (!shiftLoaded()) { $('#kpKanbanBoard').html('<div class="text-muted py-3">Loading the batches at this step&hellip;</div>'); return; }
-            const step = scope.step;
-            // One board per step: the batches at this step, in the step's own columns. No drag and drop: a batch
-            // moves on through its figures (capture screen or Production stages), as in MacView.
+            if (!shiftLoaded()) { $('#kpKanbanBoard').html('<div class="text-muted py-3">Loading the batches&hellip;</div>'); return; }
+            // One board along the whole journey; each batch once, in the stage it has reached. No drag and drop: a
+            // batch moves on through its figures (MacView's step screens or Production stages).
             KanbanHelper.render(
                 'kpKanbanBoard',
-                cols.map((c) => ({ key: c[0], label: c[1] })),
-                scope.filteredBatches.filter((b) => stepColumn(b, step)),
-                function (batch) { return stepColumn(batch, step); },
+                FLOW_COLS.map((c) => ({ key: c[0], label: c[1] })),
+                scope.filteredBatches.filter((b) => flowColumn(b)),
+                function (batch) { return flowColumn(batch); },
                 function (batch) {
                     var receivedDate = (typeof _common !== 'undefined' && _common.formatDateDDMMYYYY)
                         ? (_common.formatDateDDMMYYYY(batch.received_date) || '') : '';
@@ -1019,7 +1023,7 @@ var _kernelProductionGrid = function () {
                     (batch.grower_name && batch.grower_name.toLowerCase().indexOf(searchTerm) >= 0) ||
                     (batch.status && batch.status.toLowerCase().indexOf(searchTerm) >= 0) ||
                     (displayStatus.label && displayStatus.label.toLowerCase().indexOf(searchTerm) >= 0);
-                const matchesStatus = !statusFilter || displayStatus.filterValue === statusFilter;
+                const matchesStatus = !statusFilter || flowColumn(batch) === statusFilter;
                 const matchesApprovedJobcards = !scope.approvedJobcardsOnly ||
                     (displayStatus.filterValue === 'release_ready' && isJobcardApproved(batch));
                 return matchesSearch && matchesStatus && matchesApprovedJobcards;
@@ -1033,20 +1037,15 @@ var _kernelProductionGrid = function () {
             const scope = _kernelProductionGrid;
             const tbody = $('#batchesTableBody');
             tbody.empty();
-            const cols = STEP_COLS[scope.step];
-            if (!cols) return;
-            if (!shiftLoaded()) { tbody.html('<tr><td colspan="8" class="text-center text-muted py-4">Loading the batches at this step&hellip;</td></tr>'); return; }
-            const step = scope.step;
-            const order = cols.map((c) => c[0]);
-            const colLabel = {};
-            cols.forEach((c) => { colLabel[c[0]] = c[1]; });
-            // The batches at this step, in the order of the step's columns, then by batch number.
-            const rows = scope.filteredBatches.filter((b) => stepColumn(b, step)).sort((a, b) =>
-                (order.indexOf(stepColumn(a, step)) - order.indexOf(stepColumn(b, step))) || String(a.batch_number || '').localeCompare(String(b.batch_number || '')));
+            if (!shiftLoaded()) { tbody.html('<tr><td colspan="8" class="text-center text-muted py-4">Loading the batches&hellip;</td></tr>'); return; }
+            const order = FLOW_COLS.map((c) => c[0]);
+            // Every batch in production, in the order of the journey, then by batch number.
+            const rows = scope.filteredBatches.filter((b) => flowColumn(b)).sort((a, b) =>
+                (order.indexOf(flowColumn(a)) - order.indexOf(flowColumn(b))) || String(a.batch_number || '').localeCompare(String(b.batch_number || '')));
             if (rows.length === 0) {
-                const atStep = scope.batches.some((b) => stepColumn(b, step));
-                tbody.html('<tr><td colspan="8" class="text-center text-muted py-4"><i class="fas ' + (atStep ? 'fa-filter' : 'fa-info-circle') + ' me-2"></i>' +
-                    (atStep ? 'No batches at this step match your search.' : 'No batches at this step.') + '</td></tr>');
+                const any = scope.batches.some((b) => flowColumn(b));
+                tbody.html('<tr><td colspan="8" class="text-center text-muted py-4"><i class="fas ' + (any ? 'fa-filter' : 'fa-info-circle') + ' me-2"></i>' +
+                    (any ? 'No batches match your search.' : 'No production batches. Release batches from Receiving.') + '</td></tr>');
                 return;
             }
             rows.forEach((batch) => {
@@ -1091,7 +1090,7 @@ var _kernelProductionGrid = function () {
                 }
                 var stagePos = displayStatus.filterValue === 'awaiting_production' ? 'first' : displayStatus.filterValue === 'release_ready' ? 'last' : 'mid';
                 const bbTitle = bbDisplay !== '—' ? 'Best Before Date' : 'Best Before Date (set when Job Card is completed)';
-                const row = '<tr class="js-batch-row" data-batch-id="' + batch.id + '"><td>' + macBatchNo.format(batch.batch_number || 'N/A') + (scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '') + '</td><td>' + escapeHtml(colLabel[stepColumn(batch, step)] || '') + '</td><td>' + (batch.grower_name || 'N/A') + '</td><td title="Received date">' + receivedDate + '</td><td title="' + (bbTitle.replace(/"/g, '&quot;')) + '">' + bbDisplay + '</td><td>' + _common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0)) + '</td><td>' + KanbanHelper.statusBadge(displayStatus.label, stagePos) + labNoteHtml(batch) + '</td>' + actionsCell + '</tr>';
+                const row = '<tr class="js-batch-row" data-batch-id="' + batch.id + '"><td>' + macBatchNo.format(batch.batch_number || 'N/A') + (scope.unfinishedSheetsByKernel[batch.id] ? ' ' + unfinishedSheetFlagHtml(batch, scope.unfinishedSheetsByKernel[batch.id]) : '') + '</td><td>' + escapeHtml(FLOW_LABEL[flowColumn(batch)] || '') + '</td><td>' + (batch.grower_name || 'N/A') + '</td><td title="Received date">' + receivedDate + '</td><td title="' + (bbTitle.replace(/"/g, '&quot;')) + '">' + bbDisplay + '</td><td>' + _common.formatKg(batch.display_wet_nis_kg != null ? batch.display_wet_nis_kg : (batch.wet_nis_received_kg || 0)) + '</td><td>' + KanbanHelper.statusBadge(displayStatus.label, stagePos) + labNoteHtml(batch) + '</td>' + actionsCell + '</tr>';
                 tbody.append(row);
             });
             MacTableActions.init(document.getElementById('batchesTable'));
