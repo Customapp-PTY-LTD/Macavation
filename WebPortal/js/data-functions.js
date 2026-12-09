@@ -7770,6 +7770,23 @@ var _dataFunctions = function () {
             return (raw && raw.set_report_recipient_staff) ? raw.set_report_recipient_staff : raw;
         },
 
+        /**
+         * Switch WhatsApp alert pushes on or off for one recipient (set_report_recipient_alerts,
+         * migrations/20261209120000_report_recipient_alerts_toggle.sql). Reports are not affected.
+         */
+        setReportRecipientAlerts: async function (recipientId, alertsOn, token = null) {
+            const id = (recipientId != null ? String(recipientId) : '').trim();
+            if (!id) throw new Error('setReportRecipientAlerts: recipientId is required.');
+            const params = {
+                p_recipient_id: id,
+                p_alerts_on: !!alertsOn,
+                p_actor_user_id: this.getCurrentUserId() || undefined
+            };
+            const raw = await this.callFunction('set_report_recipient_alerts', params, token, { useCache: false });
+            this.clearCachePattern('report_recipients_');
+            return (raw && raw.set_report_recipient_alerts) ? raw.set_report_recipient_alerts : raw;
+        },
+
         /** List the WhatsApp delivery log for one report instance (list_report_deliveries). */
         listReportDeliveries: async function (reportInstanceId, token = null, forceRefresh = false) {
             const id = (reportInstanceId != null ? String(reportInstanceId) : '').trim();
