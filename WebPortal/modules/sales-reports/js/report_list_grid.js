@@ -294,7 +294,19 @@ var _reportListGrid = function () {
             (r.is_staff ? ' checked' : '') +
             ' aria-label="Staff">' +
             '<label class="form-check-label small text-muted">Staff</label>' +
-            '</span></td>';
+            '</span>' +
+            // WhatsApp alert pushes on/off. Hidden on DBs without the toggle migration (no alerts_on).
+            (typeof r.alerts_on === 'boolean'
+                ? ' <span class="form-check form-switch form-check-inline mb-0 ms-2"' +
+                  ' title="WhatsApp alerts (low stock, targets and the like). Reports are not affected.">' +
+                  '<input type="checkbox" role="switch" class="form-check-input js-report-alerts"' +
+                  ' data-recipient-id="' + distributionEsc(r.recipient_id) + '"' +
+                  (r.alerts_on ? ' checked' : '') +
+                  ' aria-label="WhatsApp alerts">' +
+                  '<label class="form-check-label small text-muted">Alerts</label>' +
+                  '</span>'
+                : '') +
+            '</td>';
     }
 
     // "Remove" (contract 2: deactivate, never delete) — an icon button, matching the fa-* icon set
@@ -545,6 +557,29 @@ var _reportListGrid = function () {
             });
     }
 
+    function toggleAlerts($checkbox) {
+        var recipientId = $checkbox.data('recipient-id');
+        var wanted = $checkbox.prop('checked');
+        $checkbox.prop('disabled', true);
+        dataFunctions.setReportRecipientAlerts(recipientId, wanted)
+            .then(function (result) {
+                if (result && result.ok === false) {
+                    $checkbox.prop('checked', !wanted);
+                    Swal.fire({ icon: 'error', text: result.error || 'Could not change alerts.' });
+                    return;
+                }
+                return loadDistribution();
+            })
+            .catch(function (err) {
+                console.warn('[sales-reports] setReportRecipientAlerts failed', err);
+                $checkbox.prop('checked', !wanted);
+                Swal.fire({ icon: 'error', text: 'Could not change alerts.' });
+            })
+            .finally(function () {
+                $checkbox.prop('disabled', false);
+            });
+    }
+
     // ------------------------------------------------------------------
     // Remove — contract 2. Deactivate only; there is no delete. The row stays visible only when
     // "Show inactive" is ticked, exactly as an already-inactive row behaves today.
@@ -602,6 +637,9 @@ var _reportListGrid = function () {
         });
         $(document).on('change.salesReports', '.js-report-staff', function () {
             toggleStaff($(this));
+        });
+        $(document).on('change.salesReports', '.js-report-alerts', function () {
+            toggleAlerts($(this));
         });
         $(document).on('click.salesReports', '.js-report-remove', function (e) {
             e.preventDefault();
