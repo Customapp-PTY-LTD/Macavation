@@ -156,14 +156,14 @@
          (js/kernel_production_shift_entry.js) › Reports (js/kernel_production_reports.js). No board or table view
          (Henry, 7 Dec 2026). Packing opens with the packed batches waiting on the lab and the stock count, the way
          MacView's Packing opens with its queue. Tabs and counts are drawn by kernel_production_grid.js. -->
-    <!-- Choice of layout (Henry, 9 Dec 2026): MacView's steps, or the old Board / Table flow, as before 7 Dec.
-         The choice is remembered per browser (kernel_production_grid.js setView). -->
+    <!-- The step tabs always stay at the top. Each step (not Reports) shows MacView's screen, or a Board / Table of the
+         batches at that step in the step's own columns (Henry, 9 Dec 2026). Remembered per browser (setView). -->
     <div class="kp-flowbar">
         <div class="pt-bar" id="kpStepBar" role="tablist" aria-label="Production steps"></div>
         <div class="view-toggle kp-flow-toggle" role="group" aria-label="Production layout">
-            <button type="button" class="view-toggle-btn active" data-kp-view="steps" title="MacView's layout: one step at a time"><i class="fas fa-shoe-prints me-1"></i>Steps</button>
-            <button type="button" class="view-toggle-btn" data-kp-view="kanban" title="The old board: batches in columns by status"><i class="fas fa-columns me-1"></i>Board</button>
-            <button type="button" class="view-toggle-btn" data-kp-view="table" title="The old table of batches"><i class="fas fa-list me-1"></i>Table</button>
+            <button type="button" class="view-toggle-btn active" data-kp-view="steps" title="MacView's screen for this step"><i class="fas fa-clipboard-list me-1"></i>MacView</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="kanban" title="The batches at this step, in columns"><i class="fas fa-columns me-1"></i>Board</button>
+            <button type="button" class="view-toggle-btn" data-kp-view="table" title="The batches at this step, in a table"><i class="fas fa-list me-1"></i>Table</button>
         </div>
     </div>
 
@@ -205,7 +205,7 @@
         <div id="kpReports"></div>
     </div>
 
-    <!-- The old flow (Board / Table), brought back next to the steps. Cracking stays above it, as it was. -->
+    <!-- Board / Table of the batches at the selected step (kernel_production_grid.js renderKanban / renderBatches). -->
     <div id="kpOldFlow" style="display:none">
         <div class="card mb-3 mac-module-filter-bar">
             <div class="card-body">
@@ -248,6 +248,7 @@
                         <thead>
                             <tr>
                                 <th>Batch Number</th>
+                                <th>At this step</th>
                                 <th>Supplier</th>
                                 <th>Received Date</th>
                                 <th title="Best Before Date (from Job Card when completed)">Best Before Date</th>
