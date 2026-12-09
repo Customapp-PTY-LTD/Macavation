@@ -104,18 +104,27 @@ test.describe('Production - Batch Management @kernel-production', () => {
   });
 
 
-  test('TC-KP-010b: Old Board / Table layout can be chosen next to the steps', async ({ authenticatedPage }) => {
-    await authenticatedPage.locator('[data-kp-view="kanban"]').click();
-    await expect(authenticatedPage.locator('#kpStepBar')).toBeHidden();
-    await expect(authenticatedPage.locator('#kpKanbanBoard')).toBeVisible({ timeout: 5000 });
-    await expect(authenticatedPage.locator('#searchBatchesInput')).toBeVisible();
-    await expect(authenticatedPage.locator('#kpCracking')).toBeVisible();
-    await authenticatedPage.locator('[data-kp-view="table"]').click();
-    await expect(authenticatedPage.locator('#kpTableCard')).toBeVisible();
-    await expect(authenticatedPage.locator('#kpKanbanBoard')).toBeHidden();
-    await authenticatedPage.locator('[data-kp-view="steps"]').click();
-    await expect(authenticatedPage.locator('#kpStepBar')).toBeVisible();
-    await expect(authenticatedPage.locator('#kpOldFlow')).toBeHidden();
+  test('TC-KP-010b: Each step has a Board and a Table, under the step tabs', async ({ authenticatedPage }) => {
+    const page = authenticatedPage;
+    await page.locator('[data-kp-view="kanban"]').click();
+    await expect(page.locator('#kpStepBar')).toBeVisible();
+    await expect(page.locator('#kpKanbanBoard')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#kpCracking')).toBeHidden();
+    await expect(page.locator('#kpKanbanBoard .kanban-column')).toHaveCount(2, { timeout: 30000 });
+    await page.locator('#kpStepBar [data-kp-step="wash"]').click();
+    await expect(page.locator('#kpKanbanBoard .kanban-column')).toHaveCount(3, { timeout: 30000 });
+    await page.locator('#kpStepBar [data-kp-step="pack"]').click();
+    await expect(page.locator('#kpKanbanBoard .kanban-column')).toHaveCount(4);
+    await page.locator('[data-kp-view="table"]').click();
+    await expect(page.locator('#kpTableCard')).toBeVisible();
+    await expect(page.locator('#batchesTable thead')).toContainText('At this step');
+    await page.locator('#kpStepBar [data-kp-step="reports"]').click();
+    await expect(page.locator('.kp-flow-toggle')).toBeHidden();
+    await expect(page.locator('#kpOldFlow')).toBeHidden();
+    await page.locator('#kpStepBar [data-kp-step="crack"]').click();
+    await page.locator('[data-kp-view="steps"]').click();
+    await expect(page.locator('#kpCracking')).toBeVisible();
+    await expect(page.locator('#kpOldFlow')).toBeHidden();
   });
   test('TC-KP-011: Pagination', async ({ authenticatedPage }) => {
     const pagination = authenticatedPage.locator(

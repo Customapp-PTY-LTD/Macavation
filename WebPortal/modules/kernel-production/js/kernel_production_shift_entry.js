@@ -223,7 +223,11 @@ var _kpShiftEntry = (function () {
         renderStep('wash'); renderStep('sort'); renderStep('pack');
         applyActive();
         var grid = typeof _kernelProductionGrid !== 'undefined' ? _kernelProductionGrid : null;
-        if (grid && grid.renderStepBar && !state.loading) grid.renderStepBar();
+        // The step tabs' counts and the steps' boards / tables follow the stage data.
+        if (grid && !state.loading) {
+            if (grid.onShiftData) grid.onShiftData();
+            else if (grid.renderStepBar) grid.renderStepBar();
+        }
     }
 
     function applyActive() {
@@ -774,6 +778,14 @@ var _kpShiftEntry = (function () {
         counts: function () {
             if (!state.loaded) return {};
             return { wash: captureRows('wash').length, sort: captureRows('sort').length, pack: captureRows('pack').length };
+        },
+        /** True once the stage data has loaded on this visit. */
+        // The module HTML is re-injected on every visit: data from an earlier visit does not count until show() reloads it.
+        isLoaded: function () { return state.loaded && !state.loading && $('#kpsWash').length > 0; },
+        /** Stage totals for one batch (stats(): cracked, washCrates, washDone, sortClosed, packCartons, ...), or null. */
+        statsOf: function (kid) {
+            var r = state.loaded ? rowFor(kid) : null;
+            return r ? stats(r) : null;
         },
         _state: state,
         _buildEntry: buildEntry
