@@ -10,8 +10,12 @@
  *       canEdit: bool,                             // place, move, remove pins; draw outlines
  *       onOpen: function (id) {},
  *       onSavePin: async function (id, lat, lng) { return true },          // lat = lng = null clears
- *       onSaveBoundary: async function (id, geometry) { return true }      // null clears
+ *       onSaveBoundary: async function (id, geometry) { return true },     // null clears; omit = no outlines
+ *       words: { one: 'supplier', all: 'All suppliers', where: 'farms' },  // wording for another screen
+ *       world: false, home: { lat, lng, label },   // world view; arcs from home to every pin
+ *       base: 'sat' | 'map'                        // default base layer
  *   })
+ * A pin with locked: true can be opened but not moved or removed (no contact record to save to).
  *
  * Leaflet 1.9.4 and Geoman free 2.18.3 (the versions FruitLive uses) load on first use from
  * jsDelivr with Subresource Integrity, so the router config needs no CDN entries.
@@ -90,8 +94,10 @@ var MacFarmMap = (function () {
             key: opts.key || 'map', pins: (opts.pins || []).filter(function (p) { return isFinite(p.lat) && isFinite(p.lng); }),
             unplaced: opts.unplaced || [], regions: opts.regions || [], canEdit: !!opts.canEdit,
             onOpen: opts.onOpen, onSavePin: opts.onSavePin, onSaveBoundary: opts.onSaveBoundary,
-            markers: {}, farms: {}, mode: null, moveAll: false
+            markers: {}, farms: {}, mode: null, moveAll: false, world: !!opts.world, home: opts.home || null, defBase: opts.base || 'sat',
+            words: Object.assign({ one: 'supplier', all: 'All suppliers', where: 'farms' }, opts.words || {})
         };
+        st.words.One = st.words.one.charAt(0).toUpperCase() + st.words.one.slice(1);
         st.byId = {};
         st.pins.forEach(function (p) { st.byId[p.id] = p; });
         host._fm = st;
@@ -121,22 +127,22 @@ var MacFarmMap = (function () {
         var host = st.host, L = window.L;
         var regions = st.regions.map(function (r) { return '<button type="button" class="fm-chip" data-fmreg="' + esc(r[0]) + '">' + esc(r[1]) + '</button>'; }).join('');
         var saved = views[st.key] || {};
-        st.base = saved.base || store('mac.map.' + st.key + '.base') || 'sat';
+        st.base = saved.base || store('mac.map.' + st.key + '.base') || st.defBase;
         host.innerHTML = '<div class="fm-wrap">' +
             '<div class="fm-bar">' +
-            '<div class="fm-chips" role="group" aria-label="Jump to a region"><button type="button" class="fm-chip" data-fmreg="*">All suppliers</button>' + regions + '</div>' +
+            '<div class="fm-chips" role="group" aria-label="Jump to a region"><button type="button" class="fm-chip" data-fmreg="*">' + esc(st.words.all) + '</button>' + regions + '</div>' +
             '<div class="fm-tools">' +
-            (st.canEdit ? '<button type="button" class="fm-tool" data-fmt="place"' + (st.unplaced.length ? '' : ' disabled') + '><i class="fas fa-map-pin"></i>Place supplier' +
+            (st.canEdit ? '<button type="button" class="fm-tool" data-fmt="place"' + (st.unplaced.length ? '' : ' disabled') + '><i class="fas fa-map-pin"></i>Place ' + esc(st.words.one) +
                 (st.unplaced.length ? '<span class="fm-count">' + st.unplaced.length + '</span>' : '') + '</button>' +
                 '<button type="button" class="fm-tool" data-fmt="move" aria-pressed="false"><i class="fas fa-up-down-left-right"></i>Move pins</button>' : '') +
             '<div class="fm-seg" role="group" aria-label="Base map"><button type="button" data-fmbase="sat">Satellite</button><button type="button" data-fmbase="map">Map</button></div>' +
             '</div></div>' +
-            '<div class="fm-stage"><div class="fm-map" role="application" aria-label="Supplier map"></div>' +
+            '<div class="fm-stage"><div class="fm-map" role="application" aria-label="' + esc(st.words.One) + ' map"></div>' +
             '<div class="fm-banner" hidden></div>' +
-            '<aside class="fm-drawer" hidden aria-label="Suppliers not on the map"><div class="fm-drawer-head"><strong>Place a supplier</strong>' +
+            '<aside class="fm-drawer" hidden aria-label="Not on the map yet"><div class="fm-drawer-head"><strong>Place a ' + esc(st.words.one) + '</strong>' +
             '<button type="button" class="fm-x" data-fmt="close" aria-label="Close">&times;</button></div>' +
-            '<input type="search" class="form-control form-control-sm" placeholder="Search suppliers" aria-label="Search suppliers">' +
-            '<div class="fm-drawer-hint">Pick one, then click its farm on the map.</div><div class="fm-list"></div></aside>' +
+            '<input type="search" class="form-control form-control-sm" placeholder="Search" aria-label="Search">' +
+            '<div class="fm-drawer-hint">Pick one, then click where it is on the map.</div><div class="fm-list"></div></aside>' +
             '</div></div>';
         st.wrap = host.querySelector('.fm-wrap');
         st.banner = host.querySelector('.fm-banner');
@@ -212,10 +218,12 @@ var MacFarmMap = (function () {
     function fitAll(st, animate) {
         var pts = st.pins.map(function (p) { return [p.lat, p.lng]; });
         Object.keys(st.farms).forEach(function (id) { var b = st.farms[id].getBounds(); pts.push([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]); });
-        var b = pts.length ? window.L.latLngBounds(pts) : window.L.latLngBounds(SA);
+        var b = pts.length ? window.L.latLngBounds(pts) : window.L.latLngBounds(st.world ? [[-45, -120], [65, 150]] : SA);
+        if (st.world && st.home) b.extend([st.home.lat, st.home.lng]);
         if (pts.length === 1) b = b.pad(2);
-        if (animate) st.map.flyToBounds(b, { padding: [30, 30], maxZoom: 13, duration: 0.9 });
-        else st.map.fitBounds(b, { padding: [30, 30], maxZoom: 13 });
+        var mz = st.world ? 5 : 13;
+        if (animate) st.map.flyToBounds(b, { padding: [30, 30], maxZoom: mz, duration: 0.9 });
+        else st.map.fitBounds(b, { padding: [30, 30], maxZoom: mz });
     }
 
     // ------------------------------------------------------------------ pins and outlines
@@ -229,6 +237,8 @@ var MacFarmMap = (function () {
         var L = window.L;
         st.pinLayer.clearLayers();
         st.markers = {};
+        if (st.arcLayer) { st.map.removeLayer(st.arcLayer); st.arcLayer = null; }
+        drawArcs(st);
         st.maxV = Math.max.apply(null, [1].concat(st.pins.map(function (p) { return Number(p.value) || 0; })));
         var top = st.pins.filter(function (p) { return (Number(p.value) || 0) > 0; })
             .sort(function (a, b) { return b.value - a.value; }).slice(0, 3).map(function (p) { return p.id; });
@@ -245,7 +255,7 @@ var MacFarmMap = (function () {
             m.on('dragstart', function () { m.closeTooltip(); m._fmFrom = m.getLatLng(); });
             m.on('dragend', function () { movedPin(st, p.id, m._fmFrom, m.getLatLng()); });
             m.addTo(st.pinLayer);
-            if (st.moveAll && m.dragging) m.dragging.enable();
+            if (st.moveAll && m.dragging && !p.locked) m.dragging.enable();
             st.markers[p.id] = m;
         });
     }
@@ -266,13 +276,36 @@ var MacFarmMap = (function () {
         });
     }
 
+    /** World view: a bowed line from home to every pin, like a shipping route. */
+    function drawArcs(st) {
+        var L = window.L, h = st.home;
+        if (!st.world || !h || !isFinite(h.lat) || !isFinite(h.lng)) return;
+        st.arcLayer = L.layerGroup().addTo(st.map);
+        st.pins.forEach(function (p) {
+            var dx = p.lng - h.lng, dy = p.lat - h.lat, len = Math.sqrt(dx * dx + dy * dy);
+            if (len < 1) return;
+            var bow = Math.min(0.4, 0.15 + len / 700) * len, nx = -dy / len, ny = dx / len;
+            if (ny < 0) { nx = -nx; ny = -ny; }                      // bow towards the north
+            var cx = h.lng + dx / 2 + nx * bow, cy = h.lat + dy / 2 + ny * bow, pts = [];
+            for (var i = 0; i <= 40; i++) {
+                var t = i / 40, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+                pts.push([a * h.lat + b * cy + c * p.lat, a * h.lng + b * cx + c * p.lng]);
+            }
+            L.polyline(pts, { className: 'fm-arc fm-k-' + (p.kind || 'a'), interactive: false, weight: 2 }).addTo(st.arcLayer);
+        });
+        L.marker([h.lat, h.lng], { interactive: false, keyboard: false,
+            icon: L.divIcon({ className: 'fm-home', html: '<span class="fm-home-mark"></span>' + (h.label ? '<span class="fm-home-label">' + esc(h.label) + '</span>' : ''), iconSize: [16, 16], iconAnchor: [8, 8] }) })
+            .addTo(st.arcLayer);
+    }
+
     function popup(st, id) {
         var p = st.byId[id], box = el('div', 'fm-card fm-k-' + (p.kind || 'a'));
         box.appendChild(el('div', 'fm-card-title', p.title || ''));
         (p.lines || []).forEach(function (l) { box.appendChild(el('div', 'fm-card-line', l)); });
         var meta = el('div', 'fm-card-meta');
-        meta.appendChild(el('span', p.exact ? 'fm-tag fm-tag-ok' : 'fm-tag', p.exact ? 'GPS pin' : 'Placed by town'));
-        if (validGeom(p.boundary)) meta.appendChild(el('span', 'fm-tag fm-tag-ok', 'Farm outline · ' + haText(hectares(p.boundary))));
+        meta.appendChild(el('span', p.exact ? 'fm-tag fm-tag-ok' : 'fm-tag', p.exact ? 'GPS pin' : (st.world ? 'Placed by country' : 'Placed by town')));
+        if (!st.onSaveBoundary) { /* no outlines on this screen */ }
+        else if (validGeom(p.boundary)) meta.appendChild(el('span', 'fm-tag fm-tag-ok', 'Farm outline · ' + haText(hectares(p.boundary))));
         else meta.appendChild(el('span', 'fm-tag', 'No farm outline'));
         box.appendChild(meta);
         var acts = el('div', 'fm-card-acts');
@@ -283,8 +316,8 @@ var MacFarmMap = (function () {
             b.addEventListener('click', function (e) { e.preventDefault(); st.map.closePopup(); fn(); });
             acts.appendChild(b);
         }
-        if (st.onOpen) act('Open supplier', 'fa-arrow-up-right-from-square', function () { st.onOpen(id); }, 'btn-primary');
-        if (st.canEdit) {
+        if (st.onOpen) act('Open ' + st.words.one, 'fa-arrow-up-right-from-square', function () { st.onOpen(id); }, 'btn-primary');
+        if (st.canEdit && !p.locked) {
             act(p.exact ? 'Move pin' : 'Set exact spot', 'fa-up-down-left-right', function () { startMove(st, id); });
             if (st.map.pm && st.onSaveBoundary) {
                 if (validGeom(p.boundary)) {
@@ -372,7 +405,7 @@ var MacFarmMap = (function () {
         cancelMode(st);
         st.mode = { kind: 'place', id: id, title: u.title, pinKind: u.kind || 'a' };
         st.wrap.classList.add('fm-placing');
-        banner(st, 'Click the map where ' + u.title + ' farms. Switch to Satellite and zoom in to find the farm.', [{ label: 'Cancel', fn: function () { cancelMode(st); } }]);
+        banner(st, 'Click the map where ' + u.title + ' ' + (st.words.where === 'farms' ? 'farms. Switch to Satellite and zoom in to find the farm.' : 'is. Zoom in to put the pin on the right spot.'), [{ label: 'Cancel', fn: function () { cancelMode(st); } }]);
     }
     async function finishPlace(st, ll) {
         var m = st.mode;
@@ -411,8 +444,8 @@ var MacFarmMap = (function () {
         var b = st.wrap.querySelector('[data-fmt="move"]');
         if (b) { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
         st.wrap.classList.toggle('fm-moving', on);
-        Object.keys(st.markers).forEach(function (id) { var d = st.markers[id].dragging; if (d) { if (on) d.enable(); else d.disable(); } });
-        if (on) banner(st, 'Drag any pin to its farm. Each move saves straight away and can be undone.', [{ label: 'Done', primary: true, fn: function () { setMoveAll(st, false); } }]);
+        Object.keys(st.markers).forEach(function (id) { var d = st.markers[id].dragging; if (d && !st.byId[id].locked) { if (on) d.enable(); else d.disable(); } });
+        if (on) banner(st, 'Drag any pin to ' + (st.words.where === 'farms' ? 'its farm' : 'the right spot') + '. Each move saves straight away and can be undone.', [{ label: 'Done', primary: true, fn: function () { setMoveAll(st, false); } }]);
         else hideBanner(st);
     }
     function startMove(st, id) {
