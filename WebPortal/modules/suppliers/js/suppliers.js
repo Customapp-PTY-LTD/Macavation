@@ -219,12 +219,13 @@ var _suppliers = (function () {
         }
 
         // Map
-        h += '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Supplier map</strong>' +
+        // The map leads the page.
+        var mapCard = '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Supplier map</strong>' +
             '<span class="small text-muted">pin size = kg in the period · click a pin for its card' + (canPin() ? ' · place, move and outline farms right on the map' : '') + '</span>' +
             '<span class="ms-auto small mm-legend"><i class="mm-k-a"></i>Nut-in-shell <i class="mm-k-b"></i>Oil raws <i class="mm-k-c"></i>Both</span></div>' +
             '<div class="card-body p-2"><div id="supMap"></div><div id="supMapNote" class="small text-muted mt-2"></div><div id="supRegions"></div></div></div>';
 
-        $('#supBody').html(h);
+        $('#supBody').html(mapCard + h);
         renderMap(list);
     }
 

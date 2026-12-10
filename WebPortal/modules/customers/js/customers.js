@@ -213,14 +213,15 @@ var _customers = (function () {
         // Map
         var view = state.mapView || (state.mkt === 'local' ? 'sa' : state.mkt === 'export' ? 'world' : 'sa');
         state.mapView = view;
-        h += '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Customer map</strong>' +
+        // The map leads the page.
+        var mapCard = '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Customer map</strong>' +
             '<div class="btn-group btn-group-sm" role="group" aria-label="Map"><button type="button" class="btn btn-outline-secondary cus-mapv' + (view === 'sa' ? ' active' : '') +
             '" data-cusmap="sa" aria-pressed="' + (view === 'sa') + '">Local · South Africa</button><button type="button" class="btn btn-outline-secondary cus-mapv' +
             (view === 'world' ? ' active' : '') + '" data-cusmap="world" aria-pressed="' + (view === 'world') + '">Export · world</button></div>' +
             '<span class="ms-auto small mm-legend"><i class="mm-k-a"></i>Kernel <i class="mm-k-b"></i>Oil, protein, cake or shell <i class="mm-k-c"></i>Kernel and more</span></div>' +
             '<div class="card-body p-2"><div id="cusMap"></div><div id="cusMapNote" class="small text-muted mt-2"></div></div></div>';
 
-        $('#cusBody').html(h);
+        $('#cusBody').html(mapCard + h);
         renderMap(list, view);
     }
 
