@@ -220,7 +220,7 @@ var _suppliers = (function () {
 
         // Map
         h += '<div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><strong>Supplier map</strong>' +
-            '<span class="small text-muted">pin size = kg in the period · click a pin to open the supplier · click a region box to zoom in</span>' +
+            '<span class="small text-muted">pin size = kg in the period · click a pin for its card' + (canPin() ? ' · place, move and outline farms right on the map' : '') + '</span>' +
             '<span class="ms-auto small mm-legend"><i class="mm-k-a"></i>Nut-in-shell <i class="mm-k-b"></i>Oil raws <i class="mm-k-c"></i>Both</span></div>' +
             '<div class="card-body p-2"><div id="supMap"></div><div id="supMapNote" class="small text-muted mt-2"></div><div id="supRegions"></div></div></div>';
 
@@ -265,17 +265,22 @@ var _suppliers = (function () {
             var pt = pointOf(x.s);
             if (!pt) { none.push(x); return; }
             var kind = x.t.nis && x.t.oil ? 'c' : x.t.oil ? 'b' : 'a';
-            pins.push({ id: x.key, lat: pt.lat, lng: pt.lng, exact: pt.exact, kind: kind, value: x.st.kg + x.ost.total, title: x.name,
+            pins.push({ id: x.key, lat: pt.lat, lng: pt.lng, exact: pt.exact, kind: kind, value: x.st.kg + x.ost.total, title: x.name, boundary: x.s.boundary || null,
                 lines: [place(x.s), x.st.kg ? 'NIS ' + kg(x.st.kg) + ' in the period' : '', x.ost.total ? 'Oil raws ' + kg(x.ost.total) : ''].filter(Boolean) });
             var rk = regionOf(pt);
             var R = reg[rk] = reg[rk] || { n: 0, exact: 0, kg: 0, oil: 0 };
             R.n++; if (pt.exact) R.exact++; R.kg += x.st.kg; R.oil += x.ost.total;
         });
-        MacMap.render(document.getElementById('supMap'), { view: 'sa', pins: pins, regions: REGIONS, onPin: openSupplier });
+        MacFarmMap.render(document.getElementById('supMap'), {
+            key: 'suppliers', pins: pins, regions: REGIONS, canEdit: canPin(), onOpen: openSupplier,
+            unplaced: none.map(function (x) { return { id: x.key, title: x.name, kind: x.t.nis && x.t.oil ? 'c' : x.t.oil ? 'b' : 'a', sub: [x.s.number != null ? '#' + x.s.number : '', place(x.s)].filter(Boolean).join(' · ') }; }),
+            onSavePin: function (id, lat, lng) { return saveMapEdit(id, 'pin', { lat: lat, lng: lng }); },
+            onSaveBoundary: function (id, g) { return saveMapEdit(id, 'boundary', g); }
+        });
         var exact = pins.filter(function (p) { return p.exact; }).length;
         $('#supMapNote').html(esc(exact + ' with a GPS pin · ' + (pins.length - exact) + ' placed by town') +
             (none.length ? ' · <strong>' + none.length + '</strong> not on the map yet (no pin, and no town we recognise)' +
-                (canPin() ? '. Open a supplier to add its pin.' : '.') : ''));
+                (canPin() ? '. Use Place supplier on the map to put them on it.' : '.') : ''));
         var names = REGIONS.concat([['other', 'Outside these regions']]);
         var tot = Object.keys(reg).reduce(function (a, k) { return a + reg[k].kg; }, 0);
         var rows = names.filter(function (r) { return reg[r[0]]; }).sort(function (a, b) { return reg[b[0]].kg - reg[a[0]].kg; });
@@ -397,6 +402,22 @@ var _suppliers = (function () {
         });
         render();
         openSupplier(id);
+    }
+
+    /** Save a pin or farm outline from the map, and keep the loaded data in step (no re-render: the map already shows it). */
+    async function saveMapEdit(id, what, v) {
+        var r;
+        try {
+            r = what === 'pin' ? await dataFunctions.setContactLocation(id, v.lat, v.lng) : await dataFunctions.setContactBoundary(id, v);
+        } catch (e) { r = { success: false, error: (e && e.message) || '' }; }
+        if (!r || r.success === false) { toast((r && r.error) || 'Could not save that.', 'error'); return false; }
+        [state.cur, state.history].forEach(function (D) {
+            ((D && D.suppliers) || []).forEach(function (s) {
+                if (s.id !== id) return;
+                if (what === 'pin') { s.lat = v.lat; s.lng = v.lng; } else s.boundary = v;
+            });
+        });
+        return true;
     }
 
     // ------------------------------------------------------------------ CSV
