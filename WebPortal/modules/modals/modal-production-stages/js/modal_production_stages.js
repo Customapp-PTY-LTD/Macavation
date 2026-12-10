@@ -1787,7 +1787,16 @@ var _modal_production_stages = (function () {
             var skTotalKg = num(p.sk_total_qty) || soundKernelStyles.reduce(function (sum, r) { return sum + (r.weight_kg || 0); }, 0);
             var btTotalCartons = num(p.bt_total_cartons) || butterGradeStyles.reduce(function (sum, r) { return sum + (r.cartons || 0); }, 0);
             var btTotalKg = num(p.bt_total_qty) || butterGradeStyles.reduce(function (sum, r) { return sum + (r.weight_kg || 0); }, 0);
-            var totalWeight = (agg.summary_data && (agg.summary_data.pack_total_qty != null || agg.summary_data.crack_qty != null)) ? (agg.summary_data.pack_total_qty != null ? agg.summary_data.pack_total_qty : agg.summary_data.crack_qty) : (skTotalKg + btTotalKg) || null;
+            // Total weight sits under Receiving: it is the received NIS (as the job card dialog prefills it), not the packed kg.
+            // Using the packed kg made Balance equal the packed kg and Mass balance read ~450%.
+            var firstNum = function (list) {
+                for (var i = 0; i < list.length; i++) { var n = parseFloat(list[i]); if (list[i] != null && list[i] !== '' && !isNaN(n)) return n; }
+                return null;
+            };
+            var sd = savedDetail || {};
+            var totalWeight = firstNum([sd.actual_wet_nis_kg, batch && batch.actual_wet_nis_kg, sd.wet_nis_received_kg, batch && batch.wet_nis_received_kg]);
+            var removedPreSizer = firstNum([sd.intake_data && sd.intake_data.removed_pre_sizer_kg]);
+            var balanceKg = totalWeight != null ? Math.round((totalWeight - (removedPreSizer || 0)) * 100) / 100 : null;
             var c = (agg.cracking_data && typeof agg.cracking_data === 'object') ? agg.cracking_data : {};
             var w = (agg.washing_data && typeof agg.washing_data === 'object') ? agg.washing_data : {};
             var s = (agg.sorting_data && typeof agg.sorting_data === 'object') ? agg.sorting_data : {};
@@ -1801,6 +1810,8 @@ var _modal_production_stages = (function () {
                 p_received_date: receivedDate,
                 p_production_batch_id: batchId || null,
                 p_total_weight_kg: totalWeight,
+                p_removed_pre_sizer_kg: removedPreSizer,
+                p_balance_kg: balanceKg,
                 p_supplier_id: (batch && batch.supplier_id) ? batch.supplier_id : null,
                 p_supplier_name: (batch && batch.grower_name) ? String(batch.grower_name) : null,
                 p_packing_start_date: packingStart,
