@@ -240,6 +240,23 @@ var _customers = (function () {
         return COUNTRIES[k] ? { lat: COUNTRIES[k][0], lng: COUNTRIES[k][1], exact: false } : null;
     }
 
+    /** Pin colour: a = kernel only, b = other products only, c = kernel and more. */
+    function kindOf(x) {
+        var kinds = x.d.kinds.length ? x.d.kinds : x.lines.map(function (l) { return l.kind; });
+        var kn = kinds.indexOf('kernel') !== -1, other = kinds.some(function (q) { return q !== 'kernel'; });
+        return kn && other ? 'c' : other ? 'b' : 'a';
+    }
+
+    /** Save a pin placed or moved on the map, and keep the loaded data in step (the map already shows it). */
+    async function saveMapPin(id, lat, lng) {
+        var r;
+        try { r = await dataFunctions.setContactLocation(id, lat, lng); }
+        catch (e) { r = { success: false, error: (e && e.message) || '' }; }
+        if (!r || r.success === false) { toast((r && r.error) || 'Could not save the pin.', 'error'); return false; }
+        [state.cur, state.history].forEach(function (D) { ((D && D.customers) || []).forEach(function (c) { if (c.id === id) { c.lat = lat; c.lng = lng; } }); });
+        return true;
+    }
+
     function renderMap(list, view) {
         var byKey = {};
         list.forEach(function (x) { byKey[x.d.key] = x; });
@@ -252,19 +269,25 @@ var _customers = (function () {
             if ((view === 'world') !== x.d.export) return;
             var pt = pointOf(x.d);
             if (!pt) { if (x.d.listed) none.push(x); return; }
-            var kinds = x.d.kinds.length ? x.d.kinds : x.lines.map(function (l) { return l.kind; });
-            var kn = kinds.indexOf('kernel') !== -1, other = kinds.some(function (q) { return q !== 'kernel'; });
-            pins.push({ id: x.d.key, lat: pt.lat, lng: pt.lng, exact: pt.exact, kind: kn && other ? 'c' : other ? 'b' : 'a', value: R ? x.st.val : x.st.kg, title: x.d.name,
+            pins.push({ id: x.d.key, lat: pt.lat, lng: pt.lng, exact: pt.exact, kind: kindOf(x), value: R ? x.st.val : x.st.kg, title: x.d.name, locked: !x.d.c,
                 lines: [x.d.export ? (x.d.country || 'Export') : [x.d.c && (x.d.c.city || x.d.c.area), x.d.c && x.d.c.province].filter(Boolean).join(', '),
                     x.st.kg ? kg(x.st.kg) + (R ? ' · ' + money(x.st.val) : '') + ' in the period' : 'No sales in the period'].filter(Boolean) });
         });
-        MacMap.render(document.getElementById('cusMap'), { view: view, pins: pins, regions: view === 'sa' ? REGIONS : [], onPin: openCustomer,
-            home: view === 'world' ? { lat: -28.5, lng: 25.5, label: 'South Africa' } : null });
+        MacFarmMap.render(document.getElementById('cusMap'), {
+            key: 'customers-' + view, pins: pins, regions: view === 'sa' ? REGIONS : [], canEdit: canPin(), onOpen: openCustomer, base: 'map',
+            world: view === 'world', home: view === 'world' ? { lat: -28.5, lng: 25.5, label: 'South Africa' } : null,
+            words: { one: 'customer', all: view === 'world' ? 'All export customers' : 'All local customers', where: 'is' },
+            unplaced: none.filter(function (x) { return x.d.c; }).map(function (x) {
+                return { id: x.d.key, title: x.d.name, kind: kindOf(x), sub: x.d.export ? (x.d.country || 'Export') : [x.d.c.city || x.d.c.area, x.d.c.province].filter(Boolean).join(', ') };
+            }),
+            onSavePin: function (id, lat, lng) { return saveMapPin(id, lat, lng); }
+        });
         var exact = pins.filter(function (p) { return p.exact; }).length;
         $('#cusMapNote').html(esc(pins.length + ' ' + (view === 'world' ? 'export' : 'local') + ' customer' + (pins.length === 1 ? '' : 's') + ' on the map · ' + exact + ' with a GPS pin · ' +
             (pins.length - exact) + ' placed by ' + (view === 'world' ? 'country' : 'town')) +
             (none.length ? ' · <strong>' + none.length + '</strong> not on the map yet (no pin, and no ' + (view === 'world' ? 'country' : 'town') + ' we recognise)' : '') +
-            (view === 'world' ? '. Put the country in the contact\'s country field in Contacts.' : ''));
+            (none.length && canPin() ? '. Use Place customer on the map to put them on it.' : '') +
+            (view === 'world' ? ' Or put the country in the contact\'s country field in Contacts.' : ''));
     }
 
     // ------------------------------------------------------------------ customer record

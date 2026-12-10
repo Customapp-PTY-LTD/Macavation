@@ -741,11 +741,13 @@
             "js": [
                 "../../js/map-outlines.js",
                 "../../js/outline-map.js",
+                "../../js/farm-map.js",
                 "../../js/period-presets.js",
                 "js/customers.js"
             ],
             "css": [
                 "../../css/outline-map.css",
+                "../../css/farm-map.css",
                 "css/customers.css"
             ]
         },
