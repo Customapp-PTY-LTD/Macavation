@@ -61,6 +61,16 @@ path.fm-k-a { color: var(--mac-accent); }
 path.fm-k-b { color: var(--mac-warning); }
 path.fm-k-c { color: var(--mac-info); }
 
+/* World view: routes from home */
+.fm-arc { stroke: currentColor; fill: none; stroke-opacity: 0.7; stroke-dasharray: 2 6; stroke-linecap: round; animation: fm-flow 1.6s linear infinite; }
+path.fm-arc.fm-k-a { color: var(--mac-accent); }
+path.fm-arc.fm-k-b { color: var(--mac-warning); }
+path.fm-arc.fm-k-c { color: var(--mac-info); }
+.fm-home { background: none; border: 0; }
+.fm-home-mark { position: absolute; inset: 1px; background: var(--mac-text); border: 2px solid var(--mac-panel); transform: rotate(45deg); box-shadow: var(--mac-shadow-md); }
+.fm-home-label { position: absolute; left: 20px; top: -2px; white-space: nowrap; font: 700 12px var(--mac-font); color: var(--mac-text);
+    text-shadow: 0 0 3px var(--mac-panel), 0 0 3px var(--mac-panel), 0 0 3px var(--mac-panel); }
+
 /* Tooltip and popup */
 .leaflet-tooltip.fm-tip {
     background: var(--mac-panel); color: var(--mac-text); border: 1px solid var(--mac-border); border-radius: var(--mac-radius-sm);
@@ -112,12 +122,13 @@ path.fm-k-c { color: var(--mac-info); }
 .fm-stage .leaflet-bar a:hover { background: var(--mac-hover); color: var(--mac-accent); }
 .fm-stage .leaflet-control-attribution { font-size: 10px; }
 
+@keyframes fm-flow { to { stroke-dashoffset: -16; } }
 @keyframes fm-pop { from { transform: scale(0); opacity: 0; } }
 @keyframes fm-pulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.4); opacity: 0; } }
 @keyframes fm-drop { from { opacity: 0; transform: translate(-50%, -6px); } }
 @keyframes fm-slide { from { transform: translateX(-12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-    .fm-dot, .fm-banner, .fm-drawer { animation: none; }
+    .fm-dot, .fm-banner, .fm-drawer, .fm-arc { animation: none; }
     .fm-top .fm-dot::before { display: none; }
 }
 @media (max-width: 600px) { .fm-map { height: 440px; } .fm-banner { max-width: calc(100% - 24px); } }
