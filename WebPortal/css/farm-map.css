@@ -1,0 +1,123 @@
+/* Supplier farm map (js/farm-map.js). Colours are design tokens only. */
+.fm-wrap { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.fm-loading { padding: 60px 0; text-align: center; color: var(--mac-text-tertiary); }
+
+/* Toolbar: region chips left, tools right */
+.fm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.fm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-chip {
+    border: 1px solid var(--mac-border); background: var(--mac-panel); color: var(--mac-text-secondary);
+    border-radius: var(--mac-radius-pill); padding: 4px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.fm-chip:hover { border-color: var(--mac-accent); color: var(--mac-accent); }
+.fm-chip:focus-visible, .fm-tool:focus-visible, .fm-seg button:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: 1px; }
+.fm-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fm-tool {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--mac-border); background: var(--mac-panel);
+    color: var(--mac-text); border-radius: var(--mac-radius-sm); padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.fm-tool:hover:not(:disabled) { border-color: var(--mac-accent); color: var(--mac-accent); }
+.fm-tool.active { background: var(--mac-accent); border-color: var(--mac-accent); color: var(--mac-on-accent); }
+.fm-tool:disabled { opacity: 0.5; cursor: default; }
+.fm-count { background: var(--mac-warning); color: var(--mac-on-accent); border-radius: var(--mac-radius-pill); font-size: 11px; padding: 0 6px; line-height: 17px; }
+.fm-seg { display: inline-flex; border: 1px solid var(--mac-border); border-radius: var(--mac-radius-sm); overflow: hidden; }
+.fm-seg button { border: 0; background: var(--mac-panel); color: var(--mac-text-secondary); padding: 5px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fm-seg button + button { border-left: 1px solid var(--mac-border); }
+.fm-seg button.active { background: var(--mac-text); color: var(--mac-panel); }
+
+/* Map stage */
+.fm-stage { position: relative; border-radius: var(--mac-radius-md); overflow: hidden; border: 1px solid var(--mac-border); box-shadow: var(--mac-shadow-sm); }
+.fm-map { height: clamp(420px, 62vh, 720px); background: var(--mac-bg-tertiary); font-family: var(--mac-font); }
+.fm-placing .fm-map, .fm-placing .fm-map .leaflet-interactive { cursor: crosshair; }
+.fm-moving .fm-pin { cursor: move; }
+[data-mac-mode="dark"] .fm-tiles-map { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.6); }
+
+/* Pins (divIcon): colour comes from `color`, set per kind */
+.fm-k-a { color: var(--mac-accent); }
+.fm-k-b { color: var(--mac-warning); }
+.fm-k-c { color: var(--mac-info); }
+.fm-pin { background: none; border: 0; }
+.fm-dot {
+    position: absolute; inset: 0; border-radius: 50%; background: currentColor; opacity: 0.9;
+    border: 2px solid var(--mac-panel); box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent), 0 2px 8px color-mix(in srgb, var(--mac-text) 35%, transparent);
+    animation: fm-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; transition: transform 0.15s, box-shadow 0.15s;
+}
+.fm-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; transform: translate(-50%, -50%); border-radius: 50%; background: var(--mac-panel); }
+.fm-approx .fm-dot { opacity: 1; background: color-mix(in srgb, currentColor 30%, transparent); border: 2px dashed currentColor; box-shadow: none; }
+.fm-approx .fm-dot::after { display: none; }
+.fm-pin:hover .fm-dot, .fm-pin:focus-visible .fm-dot { transform: scale(1.18); box-shadow: 0 0 0 6px color-mix(in srgb, currentColor 30%, transparent), 0 4px 14px color-mix(in srgb, var(--mac-text) 40%, transparent); }
+.fm-pin:focus-visible { outline: none; }
+.fm-top .fm-dot::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid currentColor; animation: fm-pulse 2.6s ease-out infinite; }
+.leaflet-marker-dragging .fm-dot, .leaflet-drag-target .fm-dot { transform: scale(1.3); }
+
+/* Farm outlines */
+.fm-farm { stroke: currentColor; fill: currentColor; fill-opacity: 0.22; stroke-width: 2.5; stroke-linejoin: round; transition: fill-opacity 0.15s; }
+.fm-farm:hover { fill-opacity: 0.38; }
+.fm-on-sat .fm-farm { fill-opacity: 0.18; stroke-width: 3; }
+.fm-editing { stroke-dasharray: 6 4; fill-opacity: 0.3; }
+.fm-draw { stroke: var(--mac-warning); stroke-width: 2.5; stroke-dasharray: 6 5; fill: none; }
+path.fm-k-a { color: var(--mac-accent); }
+path.fm-k-b { color: var(--mac-warning); }
+path.fm-k-c { color: var(--mac-info); }
+
+/* Tooltip and popup */
+.leaflet-tooltip.fm-tip {
+    background: var(--mac-panel); color: var(--mac-text); border: 1px solid var(--mac-border); border-radius: var(--mac-radius-sm);
+    box-shadow: var(--mac-shadow-md); font: 600 12px/1.35 var(--mac-font); padding: 5px 9px;
+}
+.leaflet-tooltip.fm-tip::before { display: none; }
+.fm-tip-sub { font-weight: 400; color: var(--mac-text-secondary); }
+.fm-pop .leaflet-popup-content-wrapper { background: var(--mac-panel); color: var(--mac-text); border-radius: var(--mac-radius-md); box-shadow: var(--mac-shadow-lg); }
+.fm-pop .leaflet-popup-tip { background: var(--mac-panel); }
+.fm-pop .leaflet-popup-content { margin: 12px 14px; font-family: var(--mac-font); }
+.fm-pop a.leaflet-popup-close-button { color: var(--mac-text-tertiary); }
+.fm-card { border-left: 3px solid currentColor; padding-left: 10px; }
+.fm-card-title { color: var(--mac-text); font-weight: 700; font-size: 14px; margin-bottom: 2px; padding-right: 14px; }
+.fm-card-line { color: var(--mac-text-secondary); font-size: 12px; }
+.fm-card-meta { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 9px; }
+.fm-tag { font-size: 11px; padding: 1px 7px; border-radius: var(--mac-radius-pill); background: var(--mac-bg-tertiary); color: var(--mac-text-secondary); }
+.fm-tag-ok { background: color-mix(in srgb, var(--mac-success) 16%, transparent); color: var(--mac-success); }
+.fm-card-acts { display: flex; flex-wrap: wrap; gap: 5px; }
+.fm-card-acts .btn { font-size: 12px; padding: 3px 8px; }
+
+/* Banner: mode instructions, saved + undo, errors */
+.fm-banner {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 1000; max-width: calc(100% - 120px);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 8px 14px;
+    background: var(--mac-panel); color: var(--mac-text); border: 1px solid var(--mac-border); border-left: 4px solid var(--mac-info);
+    border-radius: var(--mac-radius-md); box-shadow: var(--mac-shadow-lg); font-size: 13px; animation: fm-drop 0.2s ease-out;
+}
+.fm-banner-ok { border-left-color: var(--mac-success); }
+.fm-banner-bad { border-left-color: var(--mac-danger); }
+.fm-banner-text { flex: 1 1 200px; }
+
+/* Drawer: suppliers not on the map */
+.fm-drawer {
+    position: absolute; top: 0; left: 0; bottom: 0; width: min(300px, 85%); z-index: 1000; display: flex; flex-direction: column; gap: 8px;
+    padding: 12px; background: var(--mac-panel); border-right: 1px solid var(--mac-border); box-shadow: var(--mac-shadow-lg); animation: fm-slide 0.2s ease-out;
+}
+.fm-drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.fm-x { border: 0; background: none; color: var(--mac-text-tertiary); font-size: 22px; line-height: 1; cursor: pointer; }
+.fm-drawer-hint { font-size: 12px; color: var(--mac-text-tertiary); }
+.fm-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; }
+.fm-item { text-align: left; border: 0; background: none; border-radius: var(--mac-radius-sm); padding: 6px 8px; cursor: pointer; display: flex; flex-direction: column; }
+.fm-item:hover, .fm-item:focus-visible { background: var(--mac-hover); outline: none; }
+.fm-item-name { color: var(--mac-text); font-weight: 600; font-size: 13px; }
+.fm-item-sub { color: var(--mac-text-tertiary); font-size: 11px; }
+.fm-empty { color: var(--mac-text-tertiary); font-size: 13px; padding: 8px; }
+
+/* Leaflet controls in the theme */
+.fm-stage .leaflet-bar a { background: var(--mac-panel); color: var(--mac-text); border-color: var(--mac-border); }
+.fm-stage .leaflet-bar a:hover { background: var(--mac-hover); color: var(--mac-accent); }
+.fm-stage .leaflet-control-attribution { font-size: 10px; }
+
+@keyframes fm-pop { from { transform: scale(0); opacity: 0; } }
+@keyframes fm-pulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes fm-drop { from { opacity: 0; transform: translate(-50%, -6px); } }
+@keyframes fm-slide { from { transform: translateX(-12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .fm-dot, .fm-banner, .fm-drawer { animation: none; }
+    .fm-top .fm-dot::before { display: none; }
+}
+@media (max-width: 600px) { .fm-map { height: 440px; } .fm-banner { max-width: calc(100% - 24px); } }
