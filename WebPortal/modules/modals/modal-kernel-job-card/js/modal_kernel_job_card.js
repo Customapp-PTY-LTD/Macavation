@@ -295,8 +295,10 @@ var _modal_kernel_job_card = (function () {
                 scope.calculateJobCardTotals();
                 scope.refreshStockPreview();
             });
-            $('#jobCardTotalWeight, #jobCardRemovedPreSizer').on('input', function () { scope.calculateBalance(); });
-            $('#jobCardReceivingMoisture, #jobCardPackingMoisture').on('input', function () { scope.calculateRemovedMoisture(); });
+            // Delegated, like the waste boxes: a direct binding is lost when the modal's html is loaded again,
+            // and Balance / Removed (%) then kept their old values and were saved that way.
+            $(document).off('input.jobCardCalc').on('input.jobCardCalc', '#jobCardTotalWeight, #jobCardRemovedPreSizer', function () { scope.calculateBalance(); });
+            $(document).on('input.jobCardCalc', '#jobCardReceivingMoisture, #jobCardPackingMoisture', function () { scope.calculateRemovedMoisture(); });
             $(document).on('input', '#soundKernelTableBody input, #butterGradeTableBody input, #soundKernelTableBody select, #butterGradeTableBody select', function () {
                 scope.calculateJobCardTotals();
                 scope.refreshStockPreview();
@@ -699,7 +701,9 @@ var _modal_kernel_job_card = (function () {
                 var removedKg = resolveJobCardRemovedPreSizerKg(batch, detail, jc);
                 if (removedKg != null) scope.setJobCardField('jobCardRemovedPreSizer', removedKg);
             }
+            // Balance and Removed (%) are calculated: never trust the stored copy.
             scope.calculateBalance();
+            if (jobCardFieldHasValue('jobCardReceivingMoisture') || jobCardFieldHasValue('jobCardPackingMoisture')) scope.calculateRemovedMoisture();
         },
 
         _checkSupplierPrefillWarning: (batch, detail, jc) => {
@@ -831,6 +835,9 @@ var _modal_kernel_job_card = (function () {
                     if (style && (cartons > 0 || weight > 0)) butterGradeStyles.push({ style: style, cartons: cartons, weight_kg: weight });
                 });
             }
+            // Calculated fields are worked out again from what is on screen, so a stale value is never saved.
+            _modal_kernel_job_card.calculateBalance();
+            if (jobCardFieldHasValue('jobCardReceivingMoisture') || jobCardFieldHasValue('jobCardPackingMoisture')) _modal_kernel_job_card.calculateRemovedMoisture();
             var getVal = function (id) { return $('#' + id).val() || null; };
             var getDateVal = function (id) { var v = getVal(id); return (v && JOB_CARD_DATE_IDS.indexOf(id) >= 0) ? jobCardToISO(v) : v; };
             var getFloat = function (id) {
