@@ -88,6 +88,10 @@ var _modal_grower_create_kernel_batch = (function () {
     var _comboActive = -1;
     /** Load references used in the last 3 weeks (get_recent_load_refs), for the suggestions and the hint. */
     var _recentLoads = [];
+    /** The transporter's invoice attached here (usually later, from My Day): [{file_id, file_link, name}]. */
+    var _invoiceDocs = [];
+    /** The load cost box is typed into by hand (a suggested cost from the load is not "typed"). */
+    var _loadCostTyped = false;
 
     function esc(v) {
         if (typeof _common !== 'undefined' && _common.escapeHtml) return _common.escapeHtml(v == null ? '' : String(v));
@@ -195,7 +199,22 @@ var _modal_grower_create_kernel_batch = (function () {
             api._bindSupplierCombo();
             api._bindDraft();
             var loadRefEl = byId('intakeLoadRef');
-            if (loadRefEl) loadRefEl.addEventListener('input', function () { api._updateLoadRefHint(); });
+            if (loadRefEl) loadRefEl.addEventListener('input', function () { api._updateLoadRefHint(); api._suggestLoadCost(); api._updateLoadCostHint(); });
+            var loadCostEl = byId('intakeLoadCost');
+            if (loadCostEl) loadCostEl.addEventListener('input', function () { _loadCostTyped = loadCostEl.value.trim() !== ''; api._updateLoadCostHint(); });
+            var invFile = byId('intakeInvoiceFile');
+            if (invFile) invFile.addEventListener('change', function () { api._uploadInvoice(invFile); });
+            var invList = byId('intakeInvoiceList');
+            if (invList) invList.addEventListener('click', function (e) {
+                var b = e.target && e.target.closest ? e.target.closest('[data-inv-del]') : null;
+                if (!b) return;
+                e.preventDefault();
+                _invoiceDocs.splice(parseInt(b.getAttribute('data-inv-del'), 10), 1);
+                api._renderInvoiceDocs();
+                api._draftSoon();
+            });
+            var notTested = byId('intakeQualityNotTested');
+            if (notTested) notTested.addEventListener('change', function () { api._syncQuality(); });
             var addSupplierBtn = document.getElementById('intakeAddSupplierBtn');
             if (addSupplierBtn) addSupplierBtn.addEventListener('click', function (e) { e.preventDefault(); api.showAddSupplierForm(); });
             var newSupplierSubmit = document.getElementById('intakeNewSupplierSubmitBtn');
@@ -958,6 +977,7 @@ var _modal_grower_create_kernel_batch = (function () {
                     " than the supplier's declared weight. Both figures are kept.";
             }
             showInline('intakeDeclDiffWarning', warn);
+            api._updateLoadCostHint();
         },
 
         // ---------- New Delivery: transport ----------
@@ -997,7 +1017,7 @@ var _modal_grower_create_kernel_batch = (function () {
                 _bagWhere = bw && bw.where === 'intake' ? 'intake' : 'silo';
             } catch (err) {
                 console.warn('[New Delivery] Pipeline config not available:', err);
-                showInline('intakeTransportNotice', 'The transporter and transport type lists could not be loaded, so they are optional for now. The delivery can still be saved.');
+                showInline('intakeTransportNotice', 'The transporter list could not be loaded, so it is optional for now. The delivery can still be saved.');
             }
             api._fillTransportSelects();
             api._applyBagWhere();
@@ -1320,6 +1340,8 @@ var _modal_grower_create_kernel_batch = (function () {
                 _recentLoads = Array.isArray(loads) ? loads : [];
                 api._renderLoadRefOptions();
                 api._updateLoadRefHint();
+                api._suggestLoadCost();
+                api._updateLoadCostHint();
             }).catch(function () { /* suggestions only */ });
         },
 
@@ -1354,10 +1376,98 @@ var _modal_grower_create_kernel_batch = (function () {
                 hint.classList.add('nd-load-match');
                 hint.textContent = 'Same truck as ' + (hit.deliveries || []).map(function (d) {
                     return macBatchNo.format(d.batch) + ' ' + (d.supplier || '') + (d.kg ? ' (' + fmtKg(d.kg) + ' kg)' : '');
-                }).join(', ') + '. The truck’s rate is split between them by kg in My Day.';
+                }).join(', ') + '. The load cost is split between them by kg.';
             } else {
                 hint.textContent = 'New load. Use the same reference on the other growers’ deliveries from this truck.';
             }
+        },
+
+        // ---------- Load cost (Speedy, 11 Dec 2026) ----------
+
+        /** The load picked in Load Reference, from the recent loads (null for a new one). */
+        _currentLoad: function () {
+            var v = (byId('intakeLoadRef') && byId('intakeLoadRef').value || '').trim().toUpperCase();
+            if (!v) return null;
+            return _recentLoads.filter(function (l) { return String(l.load_ref || '').trim().toUpperCase() === v; })[0] || null;
+        },
+
+        /** A load that already has a cost: put it in the box (unless the person typed their own). */
+        _suggestLoadCost: function () {
+            var el = byId('intakeLoadCost');
+            if (!el || _loadCostTyped) return;
+            var l = api._currentLoad();
+            el.value = l && l.load_cost_zar != null ? fmtKg(l.load_cost_zar) : '';
+        },
+
+        /** Under the box: the R/kg it comes to, over this delivery plus the others on the same load. */
+        _updateLoadCostHint: function () {
+            var hint = byId('intakeLoadCostHint');
+            var el = byId('intakeLoadCost');
+            if (!hint || !el) return;
+            var cost = numOrNull(el.value);
+            var l = api._currentLoad();
+            var others = l ? (l.deliveries || []) : [];
+            var kg = bagTotal() + others.reduce(function (s, d) { return s + (Number(d.kg) || 0); }, 0);
+            if (cost == null) {
+                hint.textContent = 'What the whole truck cost. Blank: the rate is entered later in My Day.';
+                return;
+            }
+            if (cost < 0) { hint.textContent = 'The cost cannot be negative.'; return; }
+            var perKg = kg > 0 ? 'R ' + (cost / kg).toFixed(2) + ' per kg' : 'R per kg once the bags are in';
+            hint.textContent = others.length
+                ? perKg + ' over ' + fmtKg(kg) + ' kg: split by kg with ' + others.length + (others.length === 1 ? ' other delivery' : ' other deliveries') + ' on this load (their cost is updated too).'
+                : perKg + (kg > 0 ? ' (' + fmtKg(kg) + ' kg on this truck).' : '.');
+        },
+
+        // ---------- Transport invoice ----------
+
+        _uploadInvoice: async function (input) {
+            var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+            if (input) input.value = '';
+            if (!files.length) return;
+            if (typeof _common === 'undefined' || !_common.uploadFile) { showInline('intakeInvoiceError', 'Upload is not available.'); return; }
+            showInline('intakeInvoiceError', '');
+            var file = files[0];
+            _uploadsInFlight += 1;
+            try {
+                var safeName = (file.name || 'invoice').replace(/[^\w.-]/g, '_');
+                var fileId = 'inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + safeName;
+                var res = await _common.uploadFile({ file: file, resourceFolder: DOC_FOLDER, fileId: fileId });
+                if (!res || !res.Success) throw new Error((res && res.LastErrorDescription) || 'Upload failed');
+                var data = res.Data;
+                var storedId = (data && data[0] && (data[0].fileId || data[0].key)) || (data && data.fileId) || fileId;
+                var link = (data && data[0] && data[0].fileLink) || (data && data.fileLink) || null;
+                _invoiceDocs.push({ file_id: storedId, file_link: link, name: file.name });
+            } catch (err) {
+                showInline('intakeInvoiceError', file.name + ': ' + (err.message || 'Upload failed'));
+            } finally {
+                _uploadsInFlight -= 1;
+            }
+            api._renderInvoiceDocs();
+            api._draftSoon();
+        },
+
+        _renderInvoiceDocs: function () {
+            var ul = byId('intakeInvoiceList');
+            if (!ul) return;
+            ul.innerHTML = _invoiceDocs.map(function (d, i) {
+                var safe = d.file_link && /^https:\/\//i.test(d.file_link) ? d.file_link : '';
+                return '<li class="d-flex align-items-center gap-2"><i class="fas fa-file-invoice" aria-hidden="true"></i>' +
+                    (safe ? '<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(d.name) + '</a>' : esc(d.name)) +
+                    '<button type="button" class="btn btn-link btn-sm p-0 ms-auto text-danger" data-inv-del="' + i + '" aria-label="Remove ' + esc(d.name) + '">Remove</button></li>';
+            }).join('');
+        },
+
+        // ---------- Quality on receipt ----------
+
+        _syncQuality: function () {
+            var off = !!(byId('intakeQualityNotTested') && byId('intakeQualityNotTested').checked);
+            ['intakeQualityPv', 'intakeQualityFfa'].forEach(function (id) {
+                var e = byId(id);
+                if (!e) return;
+                if (off) e.value = '';
+                e.disabled = off;
+            });
         },
 
         // ---------- Half-typed delivery (kept on this device) ----------
@@ -1412,7 +1522,6 @@ var _modal_grower_create_kernel_batch = (function () {
                 bags: _bags.map(function (b) { return { no: b.no, desc: b.desc, kg: b.kg, est: !!b.est, own: !!b.own }; }),
                 next_bag_no: _nextBagNo,
                 transporter_id: val('intakeTransporter'),
-                transport_type_id: val('intakeTransportType'),
                 consignment_ref: val('intakeConsignmentRef'),
                 delivery_note_ref: val('intakeDeliveryNoteRef'),
                 load_ref: val('intakeLoadRef'),
@@ -1423,10 +1532,17 @@ var _modal_grower_create_kernel_batch = (function () {
                 split_bags: val('intakeSplitBags'),
                 split_area: val('intakeSplitArea'),
                 nut_price: val('intakeNutPrice'),
-                nut_final: !!(byId('intakeNutPriceFinal') && byId('intakeNutPriceFinal').checked)
+                nut_final: !!(byId('intakeNutPriceFinal') && byId('intakeNutPriceFinal').checked),
+                load_cost: _loadCostTyped ? val('intakeLoadCost') : '',
+                invoice_ref: val('intakeInvoiceRef'),
+                invoice_docs: _invoiceDocs.slice(),
+                q_pv: val('intakeQualityPv'),
+                q_ffa: val('intakeQualityFfa'),
+                q_not_tested: !!(byId('intakeQualityNotTested') && byId('intakeQualityNotTested').checked)
             };
             var typed = (d.supplier_id && !_planTruck) || d.wet_nis && !_planTruck || d.consignment_ref.trim() || d.delivery_note_ref.trim() ||
                 d.load_ref.trim() || d.transporter_id || d.docs.length || d.nut_price.trim() || d.batch_custom ||
+                d.load_cost.trim() || d.invoice_ref.trim() || d.invoice_docs.length || d.q_pv.trim() || d.q_ffa.trim() || d.q_not_tested ||
                 d.bags.some(function (b) { return !b.est && String(b.kg || '').trim(); }) || (d.bags.length > 1 && !_planTruck);
             return typed ? d : null;
         },
@@ -1521,6 +1637,14 @@ var _modal_grower_create_kernel_batch = (function () {
                 set('intakeLoadRef', d.load_ref);
                 set('intakeNutPrice', d.nut_price);
                 if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = !!d.nut_final;
+                set('intakeInvoiceRef', d.invoice_ref);
+                set('intakeQualityPv', d.q_pv);
+                set('intakeQualityFfa', d.q_ffa);
+                if (byId('intakeQualityNotTested')) byId('intakeQualityNotTested').checked = !!d.q_not_tested;
+                api._syncQuality();
+                _invoiceDocs = Array.isArray(d.invoice_docs) ? d.invoice_docs.filter(function (x) { return x && x.name && x.file_id; }) : [];
+                api._renderInvoiceDocs();
+                if (d.load_cost) { set('intakeLoadCost', d.load_cost); _loadCostTyped = true; }
                 if (Array.isArray(d.bags) && d.bags.length) {
                     _bags = d.bags.map(function (b) { return { no: b.no, desc: b.desc || 'NIS', kg: b.kg == null ? '' : b.kg, est: !!b.est, own: !!b.own }; });
                     _nextBagNo = Math.max(d.next_bag_no || 1, _bags.reduce(function (m, b) { return Math.max(m, Number(b.no) || 0); }, 0) + 1);
@@ -1543,7 +1667,6 @@ var _modal_grower_create_kernel_batch = (function () {
                 // Transport lists come from the pipeline config.
                 await _configReady;
                 set('intakeTransporter', d.transporter_id);
-                set('intakeTransportType', d.transport_type_id);
                 api._syncEstimates(); api._renderBags(); api._updateSpread(); api._updatePlaced();
                 // Supplier last: it refreshes the batch number and the collection points.
                 if (d.supplier_id) {
@@ -1740,7 +1863,16 @@ var _modal_grower_create_kernel_batch = (function () {
             _uploadsInFlight = 0;
             _collectionAddresses = [];
             _selectedCollection = [];
-            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeLoadRef', 'intakeNutPrice'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeLoadRef', 'intakeNutPrice', 'intakeLoadCost', 'intakeInvoiceRef',
+                'intakeQualityPv', 'intakeQualityFfa'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            if (byId('intakeQualityNotTested')) byId('intakeQualityNotTested').checked = false;
+            api._syncQuality();
+            _invoiceDocs = [];
+            _loadCostTyped = false;
+            showInline('intakeInvoiceError', '');
+            api._renderInvoiceDocs();
+            // Load cost: only for roles that see costs (the server checks the same).
+            if (byId('intakeLoadCostBox')) byId('intakeLoadCostBox').hidden = !(typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee());
             if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = false;
             // The nut price box shows only for "See costs and margins" (checked on the server).
             if (byId('intakeNutPriceBox') && dataFunctions.costsCall) {
@@ -1872,7 +2004,6 @@ var _modal_grower_create_kernel_batch = (function () {
             if (!growerName && _pendingGrowerNameOverride) growerName = _pendingGrowerNameOverride;
 
             var transporterId = byId('intakeTransporter') && byId('intakeTransporter').value || '';
-            var transportTypeId = byId('intakeTransportType') && byId('intakeTransportType').value || '';
             var deliveryNoteRef = (byId('intakeDeliveryNoteRef') && byId('intakeDeliveryNoteRef').value || '').trim();
             var consignmentRef = (byId('intakeConsignmentRef') && byId('intakeConsignmentRef').value || '').trim();
             var loadRef = (byId('intakeLoadRef') && byId('intakeLoadRef').value || '').trim().replace(/\s+/g, ' ');
@@ -1891,7 +2022,23 @@ var _modal_grower_create_kernel_batch = (function () {
             if (!deliveryNoteRef) problems.push('Delivery Note Reference is required.');
             // When the pipeline config could not be loaded the lists are empty, so these stay optional.
             if (_configLoaded && !transporterId) problems.push('Select a Transporter.');
-            if (_configLoaded && !transportTypeId) problems.push('Select a Transport Type.');
+            // Quality on receipt: PV (FFA optional), or Not tested yet.
+            var qNotTested = !!(byId('intakeQualityNotTested') && byId('intakeQualityNotTested').checked);
+            var qPvRaw = (byId('intakeQualityPv') && byId('intakeQualityPv').value || '').trim();
+            var qFfaRaw = (byId('intakeQualityFfa') && byId('intakeQualityFfa').value || '').trim();
+            var qPv = qPvRaw === '' ? null : numOrNull(qPvRaw.replace(',', '.'));
+            var qFfa = qFfaRaw === '' ? null : numOrNull(qFfaRaw.replace(',', '.'));
+            if (!qNotTested) {
+                if (qPvRaw === '') problems.push('Quality on receipt: type the PV, or tick Not tested yet.');
+                else if (qPv == null || qPv < 0 || qPv > 100) problems.push('Quality on receipt: the PV must be a number from 0 to 100.');
+                if (qFfaRaw !== '' && (qFfa == null || qFfa < 0 || qFfa > 100)) problems.push('Quality on receipt: the FFA must be a number from 0 to 100.');
+            }
+            var loadCostBox = byId('intakeLoadCostBox');
+            var loadCostRaw = loadCostBox && !loadCostBox.hidden ? (byId('intakeLoadCost').value || '').trim() : '';
+            var loadCost = loadCostRaw === '' ? null : numOrNull(loadCostRaw);
+            if (loadCostRaw !== '' && (loadCost == null || loadCost < 0)) problems.push('Load cost must be a rand amount (0 or more).');
+            var invoiceRef = (byId('intakeInvoiceRef') && byId('intakeInvoiceRef').value || '').trim().replace(/\s+/g, ' ');
+            if (_invoiceDocs.length && !invoiceRef) problems.push('Type the transport invoice reference for the attached invoice.');
             if (_uploadsInFlight > 0) problems.push('Documents are still uploading. Wait a moment and save again.');
             var split = api._splitPlan();
             if (split.splitN && !_chosenArea) problems.push('Choose where the first bags went.');
@@ -1966,7 +2113,6 @@ var _modal_grower_create_kernel_batch = (function () {
                 try {
                     if (!kernelResult.id) throw new Error('the new kernel record id was not returned');
                     var transporterRow = _transporters.filter(function (t) { return String(t.id) === String(transporterId); })[0];
-                    var typeRow = _transportTypes.filter(function (t) { return String(t.id) === String(transportTypeId); })[0];
                     var deliveryRes = await dataFunctions.saveKernelDelivery({
                         kernel_id: kernelResult.id,
                         bags: weighedBags,
@@ -1977,10 +2123,13 @@ var _modal_grower_create_kernel_batch = (function () {
                             consignment_ref: consignmentRef || null,
                             load_ref: loadRef || null,
                             collection_points: _selectedCollection.slice(),
-                            transport_type_id: transportTypeId || null,
-                            transport_type_name: typeRow ? typeRow.name : null,
-                            // Blank on purpose: the Palladium Manager enters it from a My Day task.
-                            rate_zar: null
+                            // Transport type dropped from New delivery (Speedy, 11 Dec 2026): the load cost says more.
+                            // Blank on purpose: the load cost (if typed) is set below; otherwise a My Day task.
+                            rate_zar: null,
+                            // An "Attach transport invoice" task waits in My Day until invoice_ref is in.
+                            invoice_due: true,
+                            invoice_ref: invoiceRef || null,
+                            invoice_documents: invoiceRef ? _invoiceDocs.slice() : []
                         },
                         documents: _docs.slice()
                     });
@@ -1996,6 +2145,21 @@ var _modal_grower_create_kernel_batch = (function () {
                             : { success: false, error: 'the nut price is not a number' };
                         if (!nutRes || nutRes.success === false) {
                             _common.showToastMessage('Delivery saved, but the nut price was not: ' + ((nutRes && nutRes.error) || 'unknown error') + '. Add it on the batch page.', 'warning');
+                        }
+                    }
+                    // Quality on receipt and load cost. A failure here is reported, the delivery stays.
+                    var qRes = dataFunctions.setKernelReceiptQuality
+                        ? await dataFunctions.setKernelReceiptQuality(kernelResult.id, qPv, qFfa, qNotTested)
+                        : { success: false, error: 'refresh the page' };
+                    if (!qRes || qRes.success === false) {
+                        _common.showToastMessage('Delivery saved, but the PV / FFA were not: ' + ((qRes && qRes.error) || 'unknown error') + '. Add them on the batch page (Samples).', 'warning');
+                    }
+                    if (loadCost != null) {
+                        var lcRes = dataFunctions.setDeliveryLoadCost
+                            ? await dataFunctions.setDeliveryLoadCost(kernelResult.id, loadCost)
+                            : { success: false, error: 'refresh the page' };
+                        if (!lcRes || lcRes.success === false) {
+                            _common.showToastMessage('Delivery saved, but the load cost was not: ' + ((lcRes && lcRes.error) || 'unknown error') + '. It is waiting in My Day.', 'warning');
                         }
                     }
                 } catch (delErr) {
