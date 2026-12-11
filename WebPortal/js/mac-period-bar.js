@@ -7,6 +7,7 @@
  *   var bar = MacPeriodBar.mount(document.getElementById('xPeriod'), {
  *       preset: '7d',                      // any key of MacPeriods.BAR
  *       onChange: function (range) { ... } // { from, to, pFrom, pTo, word, tag, preset, offset }
+ *       remember: 'kernelSales.period'     // optional: reopen on the last choice (js/mac-remember.js)
  *   });
  *   bar.range()                            the current range (same shape)
  *
@@ -26,6 +27,17 @@ var MacPeriodBar = (function () {
         if (!host || typeof MacPeriods === 'undefined') return null;
         opts = opts || {};
         var st = { preset: opts.preset || 'this-month', offset: 0, from: '', to: '' };
+        // Remembered choice (11 Dec 2026): the page opens on the period it was left on, not its default.
+        var memo = opts.remember && typeof MacRemember !== 'undefined' ? MacRemember.get(opts.remember, null) : null;
+        if (memo && MacPeriods.BAR.some(function (p) { return p[0] === memo.preset; })) {
+            st.preset = memo.preset;
+            st.offset = Math.min(0, parseInt(memo.offset, 10) || 0);
+            if (memo.preset === 'custom' && /^\d{4}-\d{2}-\d{2}$/.test(memo.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(memo.to || '')) {
+                st.from = memo.from; st.to = memo.to;
+            } else if (memo.preset === 'custom') {
+                st.preset = opts.preset || 'this-month';
+            }
+        }
 
         function current() {
             var r = MacPeriods.range(st.preset, st.from, st.to, st.offset);
@@ -97,6 +109,9 @@ var MacPeriodBar = (function () {
         }
 
         function changed() {
+            if (opts.remember && typeof MacRemember !== 'undefined') {
+                MacRemember.set(opts.remember, { preset: st.preset, offset: st.offset, from: st.from, to: st.to });
+            }
             render();
             if (typeof opts.onChange === 'function') opts.onChange(current());
         }

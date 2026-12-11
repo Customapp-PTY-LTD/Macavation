@@ -32,10 +32,14 @@ var _oilPressing = (function () {
             '<label class="mb-0 d-none op-press-custom" for="opPressFrom"><span class="d-block small text-muted">From</span><input type="date" class="form-control" id="opPressFrom"></label>' +
             '<label class="mb-0 d-none op-press-custom" for="opPressTo"><span class="d-block small text-muted">To</span><input type="date" class="form-control" id="opPressTo"></label>' +
             '</div><div id="opPressBody"><div class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>');
+        // Reopen on the period last chosen here (js/mac-remember.js); a custom date range is not kept.
+        var keptPeriod = typeof MacRemember !== 'undefined' ? MacRemember.get('oilPressing.period', null) : null;
+        if (keptPeriod && keptPeriod !== 'custom' && MacPeriods.optionsHtml(state.period).indexOf('value="' + keptPeriod + '"') >= 0) state.period = keptPeriod;
         $('#opPressPeriod').html(MacPeriods.optionsHtml(state.period));
         $p.off(NS)
             .on('change' + NS, '#opPressPeriod', function () {
                 state.period = this.value;
+                if (typeof MacRemember !== 'undefined') MacRemember.set('oilPressing.period', state.period);
                 $('.op-press-custom').toggleClass('d-none', state.period !== 'custom');
                 load();
             })

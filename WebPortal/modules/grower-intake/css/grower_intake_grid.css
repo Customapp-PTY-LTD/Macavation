@@ -364,3 +364,27 @@ input.nd-est { color: var(--mac-info); font-style: italic; }
 .gi-truck-sub { font-size: var(--mac-text-xs); color: var(--mac-text-secondary); }
 .gi-rx-table td.gi-stage-cell { white-space: normal; min-width: 7rem; }
 .gi-rx-table td.intake-col-grower { max-width: 9.5rem; }
+
+/* Receiving, 11 Dec 2026 (Speedy): sort any heading, column filters, MacView's est / act tag,
+   spec colours on Moist / PV / FFA, and Truck /kg (roles that see prices only). */
+.gi-rx-table .gi-sort { display: inline-flex; align-items: center; gap: 1px; }
+.gi-rx-table .gi-sort.is-sorted { color: var(--mac-text); }
+.gi-rx-table th.text-end .gi-sort { justify-content: flex-end; }
+.gi-rx-table tr.gi-filter-row > th { font-weight: 400; background: transparent; vertical-align: top; }
+.gi-rx-table .gi-flt { font-size: 11.5px; padding: 2px 6px; min-width: 3.2rem; height: auto; }
+.gi-rx-table select.gi-flt { padding-right: 1.4rem; background-position: right .3rem center; }
+.gi-rx-table th.text-end .gi-flt, .gi-rx-table tr.gi-filter-row .gi-flt[data-flt="job"] { text-align: right; }
+.gi-rx-table input.gi-flt:not(:placeholder-shown), .gi-rx-table select.gi-flt:has(option:checked:not([value=""])) { border-color: var(--mac-green); box-shadow: 0 0 0 1px var(--mac-green); }
+.gi-flt-btn.active { background: var(--mac-success-light); border-color: var(--mac-green); color: var(--mac-text); }
+.gi-flt-count { font-weight: 700; }
+.gi-flt-clear { font-size: 12.5px; padding-left: 0; padding-right: 0; }
+.gi-no-truck .gi-col-truck { display: none; }
+.gi-wt { font-size: 9.5px; font-weight: 700; letter-spacing: .02em; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; color: var(--mac-warning-text); cursor: help; }
+.gi-wt-act { color: var(--mac-success); }
+.gi-wt-part { color: var(--mac-info); }
+[data-theme-mode="dark"] .gi-wt-est { color: var(--mac-warning); }
+.gi-spec { display: inline-block; min-width: 2.6em; text-align: right; font-weight: 700; padding: 0 5px; border-radius: 5px; cursor: help; }
+.gi-spec-ok { color: color-mix(in srgb, var(--mac-success) 80%, var(--mac-text)); background: color-mix(in srgb, var(--mac-success) 14%, transparent); }
+.gi-spec-warn { color: color-mix(in srgb, var(--mac-warning) 55%, var(--mac-text)); background: color-mix(in srgb, var(--mac-warning) 20%, transparent); }
+.gi-spec-bad { color: color-mix(in srgb, var(--mac-danger) 80%, var(--mac-text)); background: color-mix(in srgb, var(--mac-danger) 15%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .gi-rx-table .gi-flt { transition: border-color .15s, box-shadow .15s; } }

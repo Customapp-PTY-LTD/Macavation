@@ -35,7 +35,7 @@ var _modal_grower_link_sample_to_batch = (function () {
 
     var CRACK_OUT_IDS = ['sampleSoundKernelG', 'sampleUnsoundKernelG', 'sampleShellG'];
     var FLOAT_IDS = ['sampleFloatingKernelG', 'sampleSinkingKernelG'];
-    var UNSOUND_IDS = ['sampleGerminationG', 'sampleLateStinkbugG', 'sampleEarlyStinkbugG', 'sampleDarkCentreG', 'sampleMouldG', 'sampleRottenG', 'sampleImmatureSplitG', 'sampleShrivelledG', 'sampleNutBorerG'];
+    var UNSOUND_IDS = ['sampleGerminationG', 'sampleLateStinkbugG', 'sampleEarlyStinkbugG', 'sampleDarkCentreG', 'sampleMouldG', 'sampleRottenG', 'sampleImmatureSplitG', 'sampleShrivelledG', 'sampleNutBorerG', 'sampleSkinMarksG'];
 
     var ALL_NUMBER_IDS = ['sampleMoistureResult', 'samplePeroxideResult', 'sampleFfaResult'].concat(CRACK_OUT_IDS, FLOAT_IDS, UNSOUND_IDS);
     var ALL_CHECKBOX_IDS = ['sampleMoistureRequired', 'samplePeroxideRequired', 'sampleFfaRequired'];
@@ -287,6 +287,8 @@ var _modal_grower_link_sample_to_batch = (function () {
                 if (el) el.value = fk.unsound.shrivelled_g != null ? fk.unsound.shrivelled_g : '';
                 el = document.getElementById('sampleNutBorerG');
                 if (el) el.value = fk.unsound.nut_borer_g != null ? fk.unsound.nut_borer_g : '';
+                el = document.getElementById('sampleSkinMarksG');
+                if (el) el.value = fk.unsound.skin_marks_g != null ? fk.unsound.skin_marks_g : '';
             }
             updateTotals();
         }
@@ -511,6 +513,7 @@ var _modal_grower_link_sample_to_batch = (function () {
                 sampleData.unsound_immature_split_g   = getFloat('sampleImmatureSplitG');
                 sampleData.unsound_shrivelled_g       = getFloat('sampleShrivelledG');
                 sampleData.unsound_nut_borer_g        = getFloat('sampleNutBorerG');
+                sampleData.unsound_skin_marks_g       = getFloat('sampleSkinMarksG');
             }
 
             try {

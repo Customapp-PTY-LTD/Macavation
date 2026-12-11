@@ -31,27 +31,49 @@
             <select class="form-select psel" id="giPeriodSel"><option value="all">All years</option></select>
             <label for="searchIntakeBatchesInput" class="visually-hidden">Search receiving</label>
             <input type="search" class="form-control search" id="searchIntakeBatchesInput" placeholder="Search receiving&hellip; (lot, grower)">
+            <button type="button" class="btn btn-sm btn-outline-secondary gi-flt-btn" id="giFilterBtn" aria-pressed="false" aria-controls="giFilterRow" title="Filter by any column"><i class="fas fa-filter me-1" aria-hidden="true"></i>Filter<span class="gi-flt-count" id="giFilterCount" hidden></span></button>
+            <button type="button" class="btn btn-sm btn-link gi-flt-clear" id="giClearFiltersBtn" hidden>Clear filters</button>
             <div class="summary" id="giTotals"></div>
         </div>
         <div class="table-responsive intake-table-responsive mac-table-actions-card" id="giTableCard">
-            <table class="table align-middle gi-rx-table fit" id="intakeBatchesTable">
+            <table class="table align-middle gi-rx-table fit gi-no-truck" id="intakeBatchesTable">
                 <thead>
                     <tr>
-                        <th><button type="button" class="gi-sort" id="giSortDate" aria-label="Sort by date">Date <span id="giSortArrow">&#9662;</span></button></th>
-                        <th>Batch #</th>
-                        <th class="text-end">Job</th>
-                        <th>Supplier</th>
-                        <th class="text-end">NIS kg</th>
-                        <th class="text-end">Bags</th>
-                        <th class="text-end">Moist %</th>
-                        <th class="text-end">SKR %</th>
-                        <th class="text-end">USKR %</th>
-                        <th>Sample</th>
-                        <th class="text-end">PV</th>
-                        <th class="text-end">FFA %</th>
-                        <th>Storage</th>
-                        <th>Stage</th>
+                        <th><button type="button" class="gi-sort" data-sort="date" aria-label="Sort by Date">Date<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th><button type="button" class="gi-sort" data-sort="batch" aria-label="Sort by Batch">Batch #<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="job" aria-label="Sort by Job">Job<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th><button type="button" class="gi-sort" data-sort="supplier" aria-label="Sort by Supplier">Supplier<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="nis" aria-label="Sort by NIS kg">NIS kg<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="bags" aria-label="Sort by Bags">Bags<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="moist" aria-label="Sort by Moist">Moist %<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="skr" aria-label="Sort by SKR">SKR %<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="uskr" aria-label="Sort by USKR">USKR %<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th><button type="button" class="gi-sort" data-sort="sample" aria-label="Sort by Sample">Sample<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="pv" aria-label="Sort by PV">PV<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end"><button type="button" class="gi-sort" data-sort="ffa" aria-label="Sort by FFA">FFA %<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th class="text-end gi-col-truck"><button type="button" class="gi-sort" data-sort="truck" aria-label="Sort by Truck per kg">Truck /kg<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th><button type="button" class="gi-sort" data-sort="storage" aria-label="Sort by Storage">Storage<span class="gi-sarr" aria-hidden="true"></span></button></th>
+                        <th><button type="button" class="gi-sort" data-sort="stage" aria-label="Sort by Stage">Stage<span class="gi-sarr" aria-hidden="true"></span></button></th>
                         <th class="intake-col-actions"><span class="visually-hidden">Edit</span></th>
+                    </tr>
+                    <!-- Column filters (Speedy, 11 Dec 2026): text contains; numbers take 5000, >5000, <3, 1000-5000; NIS also est / act / part -->
+                    <tr class="gi-filter-row" id="giFilterRow" hidden>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="date" placeholder="Nov" title="Day or month, e.g. 16 Nov or Nov" aria-label="Filter Date" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="batch" placeholder="55 26" title="Part of the batch number" aria-label="Filter Batch #" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="job" placeholder="71" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter Job" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="supplier" placeholder="Name" title="Part of the name" aria-label="Filter Supplier" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="nis" placeholder=">5000, est" title="Type 5000, >5000, <3 or 1000-5000, or est / act / part" aria-label="Filter NIS kg" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="bags" placeholder=">10" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter Bags" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="moist" placeholder=">4" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter Moist %" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="skr" placeholder="<25" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter SKR %" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="uskr" placeholder=">5" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter USKR %" autocomplete="off"></th>
+                        <th><select class="form-select form-select-sm gi-flt" data-flt="sample" aria-label="Filter Sample"><option value="">All</option><option value="done">Done</option><option value="due">Due</option></select></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="pv" placeholder=">3" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter PV" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="ffa" placeholder=">2" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter FFA %" autocomplete="off"></th>
+                        <th class="gi-col-truck"><input type="text" class="form-control form-control-sm gi-flt" data-flt="truck" placeholder=">1" title="Type 5000, >5000, <3 or 1000-5000" aria-label="Filter Truck /kg" autocomplete="off"></th>
+                        <th><input type="text" class="form-control form-control-sm gi-flt" data-flt="storage" placeholder="Silo" title="Part of the place, e.g. Silo 3 or To place" aria-label="Filter Storage" autocomplete="off"></th>
+                        <th><select class="form-select form-select-sm gi-flt" data-flt="stage" id="giStageFlt" aria-label="Filter Stage"><option value="">All</option></select></th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody id="intakeBatchesTableBody"></tbody>

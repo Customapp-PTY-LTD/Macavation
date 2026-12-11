@@ -54,7 +54,8 @@ var _batchJourneyDetail = (function () {
         { key: 'rotten_g', label: 'Rotten' },
         { key: 'immature_split_g', label: 'Immature / split' },
         { key: 'shrivelled_g', label: 'Shrivelled' },
-        { key: 'nut_borer_g', label: 'Nut borer' }
+        { key: 'nut_borer_g', label: 'Nut borer' },
+        { key: 'skin_marks_g', label: 'Skin marks' }
     ];
 
     var QA_TESTS = [
