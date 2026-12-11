@@ -986,7 +986,26 @@ var _batchJourneyDetail = (function () {
         h += dlItem('Consignment ref', hasText(tr.consignment_ref) ? esc(tr.consignment_ref) : '—');
         if (hasText(tr.load_ref)) h += dlItem('Load reference', esc(tr.load_ref));
         h += dlItem('Transporter', hasText(tr.transporter_name) ? esc(tr.transporter_name) : '—');
-        h += dlItem('Transport type', hasText(tr.transport_type_name) ? esc(tr.transport_type_name) : '—');
+        // Transport type left New delivery (Speedy, 11 Dec 2026): shown only on deliveries that have one.
+        if (hasText(tr.transport_type_name)) h += dlItem('Transport type', esc(tr.transport_type_name));
+        if (numOrNull(tr.load_cost_zar) != null && (typeof MacPriceAccess === 'undefined' || MacPriceAccess.canSee())) {
+            var lcKg = tr.shared_load && numOrNull(tr.shared_load.total_kg) ? numOrNull(tr.shared_load.total_kg) : kgNum(batchForForm().actual_wet_nis_kg != null ? batchForForm().actual_wet_nis_kg : (state.detail || {}).actual_wet_nis_kg);
+            h += dlItem('Load cost (whole truck)', 'R ' + esc(_common.formatKg(numOrNull(tr.load_cost_zar))) +
+                (lcKg ? ' <span class="text-muted">(R ' + esc((numOrNull(tr.load_cost_zar) / lcKg).toFixed(2)) + ' per kg)</span>' : ''));
+        }
+        // Transporter's invoice (migration 20261211170000).
+        var invDocs = typeof historyFileLinksHtml === 'function' ? historyFileLinksHtml(arr(tr.invoice_documents)) : '';
+        h += dlItem('Transport invoice', (hasText(tr.invoice_ref) ? esc(tr.invoice_ref) : 'Not attached yet') +
+            (typeof workflowViews !== 'undefined' && workflowViews.openInvoiceDialog
+                ? ' <button type="button" class="btn btn-link btn-sm p-0 align-baseline ms-1" data-bjd-act="invoice">' + (hasText(tr.invoice_ref) ? 'Add a file' : 'Attach invoice') + '</button>' : ''),
+            !hasText(tr.invoice_ref) && tr.invoice_due === true);
+        if (invDocs) h += '<div class="bjd-dl-item"><dt class="small text-muted fw-normal">Invoice file</dt><dd class="mb-0">' + invDocs + '</dd></div>';
+        // Quality on receipt (New delivery): PV / FFA, or not tested yet.
+        var rq = intake().receipt_quality;
+        if (rq && typeof rq === 'object') {
+            h += dlItem('Quality on receipt', rq.not_tested ? 'Not tested yet' :
+                esc('PV ' + (numOrNull(rq.pv) != null ? numOrNull(rq.pv) : '—') + ' · FFA ' + (numOrNull(rq.ffa) != null ? numOrNull(rq.ffa) + '%' : '—')), !!rq.not_tested);
+        }
         h += dlItem('Rate (whole trip)', numOrNull(tr.rate_zar) != null ? 'R ' + esc(_common.formatKg(numOrNull(tr.rate_zar))) : 'Not entered yet', numOrNull(tr.rate_zar) == null);
         // Rate sheet (20261127090000): the route it came from, and why the cost differs from the sheet.
         if (hasText(tr.route_code)) {
@@ -1123,8 +1142,11 @@ var _batchJourneyDetail = (function () {
                 : '') + '</div>';
         h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvTransporter">Transporter</label>' +
             '<select class="form-select" id="bjdDlvTransporter">' + optionList(cfg.transporters, tr.transporter_id, tr.transporter_name) + '</select></div>';
-        h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvType">Transport type</label>' +
-            '<select class="form-select" id="bjdDlvType">' + optionList(cfg.transport_types, tr.transport_type_id, tr.transport_type_name) + '</select></div>';
+        // Only on older deliveries that have a transport type (New delivery dropped it, 11 Dec 2026).
+        if (hasText(tr.transport_type_id)) {
+            h += '<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="bjdDlvType">Transport type</label>' +
+                '<select class="form-select" id="bjdDlvType">' + optionList(cfg.transport_types, tr.transport_type_id, tr.transport_type_name) + '</select></div>';
+        }
         h += '<div class="col-12 col-xl-4"><label class="form-label" for="bjdDlvPoints">Collection points (one per line)</label>' +
             '<textarea class="form-control" id="bjdDlvPoints" rows="2">' + esc(arr(tr.collection_points).filter(hasText).join('\n')) + '</textarea></div>';
         // Rate sheet (20261127090000): the route fills the rate; a different cost needs a reason.
@@ -1144,6 +1166,10 @@ var _batchJourneyDetail = (function () {
             (canChangeBags() ? ' colspan="2"' : '') + '></td></tr></tfoot></table></div>';
         if (canChangeBags()) {
             h += '<button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="bag-add"><i class="fas fa-plus me-1"></i>Add bags</button>';
+            // Several bags at once: remove with one reason, or move to the batch they belong on (MacBagFixer).
+            if (typeof MacBagFixer !== 'undefined') {
+                h += ' <button type="button" class="btn btn-outline-secondary btn-sm mt-2 bjd-touch" data-bjd-act="bag-fix"><i class="fas fa-right-left me-1"></i>Fix bags (remove or move several)</button>';
+            }
         }
         h += '<p class="small text-muted mt-2 mb-0">Spilled, wet or extra bag? Use Remove or Add bags (one or many at once): each asks for a reason and saves straight away. ' +
             'A bag in a silo has to be undone on the Silos screen first. ' +
@@ -1168,10 +1194,10 @@ var _batchJourneyDetail = (function () {
         var note = $.trim($('#bjdDlvNote').val() || '');
         if (!note) problems.push('Delivery note ref is required');
         var transporterId = $('#bjdDlvTransporter').val() || '';
-        var typeId = $('#bjdDlvType').val() || '';
+        // No type box on a delivery without one: keep what is stored (nothing).
+        var typeId = $('#bjdDlvType').length ? ($('#bjdDlvType').val() || '') : (tr.transport_type_id || '');
         // Same rule as New Delivery: required when the lists could be loaded (modal_grower_create_kernel_batch.js:886-887).
         if (Array.isArray(cfg.transporters) && cfg.transporters.length && !transporterId) problems.push('Select a transporter');
-        if (Array.isArray(cfg.transport_types) && cfg.transport_types.length && !typeId) problems.push('Select a transport type');
         var rateRaw = $.trim($('#bjdDlvRate').val() || '');
         var rate = rateRaw === '' ? null : numOrNull(rateRaw);
         if (rateRaw !== '' && (rate == null || rate < 0)) problems.push('The rate must be 0 or more');
@@ -1223,7 +1249,7 @@ var _batchJourneyDetail = (function () {
         if (problems.length) throw new Error(problems.filter(function (p, i, a) { return a.indexOf(p) === i; }).join('. ') + '.');
 
         var tName = $('#bjdDlvTransporter option:selected').text();
-        var tyName = $('#bjdDlvType option:selected').text();
+        var tyName = $('#bjdDlvType').length ? $('#bjdDlvType option:selected').text() : (tr.transport_type_name || '');
         var points = String($('#bjdDlvPoints').val() || '').split(/\r?\n/).map(function (s) { return $.trim(s); }).filter(Boolean);
         // The transport block is stored as sent (20261006090100:82), so start from what is stored:
         // rate_zar / rate_entered_at and anything else survive unless changed below.
@@ -3022,6 +3048,32 @@ var _batchJourneyDetail = (function () {
                     break;
                 case 'bag-add':
                     addBagDialog();
+                    break;
+                case 'bag-fix':
+                    (function () {
+                        var snap = captureDeliveryForm();
+                        MacBagFixer.open({ kernelId: state.kernelId, onDone: function () {
+                            reloadAll().then(function () {
+                                if (state.editing !== 'delivery') return;
+                                return loadBagLocations().then(function () {
+                                    if (state.editing !== 'delivery') return;
+                                    render();
+                                    restoreDeliveryForm(snap);
+                                    scrollToSection('delivery');
+                                });
+                            });
+                        } });
+                    })();
+                    break;
+                case 'invoice':
+                    (function () {
+                        var dl = delivery() || {};
+                        var t = transportOf(dl);
+                        workflowViews.openInvoiceDialog({
+                            kernelId: state.kernelId, batch: batchForForm().batch_number, supplier: batchForForm().grower_name,
+                            transporter: t.transporter_name, deliveryNote: t.delivery_note_ref, loadRef: t.load_ref, invoiceRef: t.invoice_ref
+                        }).then(function (ok) { if (ok) reloadAll().then(function () { render(); }); });
+                    })();
                     break;
                 case 'qa-pdf-remove':
                     state.qaPdf = null;

@@ -174,9 +174,13 @@
                         <datalist id="intakeLoadRefList"></datalist>
                         <small class="text-muted d-block" id="intakeLoadRefHint">One truck collecting from several growers: give each of their deliveries the same load reference.</small>
                     </div>
-                    <div class="col-md-6">
-                        <label for="intakeTransportType" class="form-label">Transport Type <span class="text-danger">*</span></label>
-                        <select class="form-select" id="intakeTransportType"><option value="">Select transport type</option></select>
+                    <!-- Load cost (Speedy, 11 Dec 2026; migration 20261211170000): what the whole truck cost. With a
+                         load reference shared by other deliveries it is split between them by kg. Shown only to
+                         roles that see costs (MacPriceAccess); set_delivery_load_cost checks the same on the server. -->
+                    <div class="col-md-6" id="intakeLoadCostBox" hidden>
+                        <label for="intakeLoadCost" class="form-label">Load cost (R) <span class="text-muted small">optional</span></label>
+                        <input type="text" inputmode="decimal" class="form-control js-kg-input" id="intakeLoadCost" autocomplete="off" placeholder="e.g. 22,000">
+                        <small class="text-muted d-block" id="intakeLoadCostHint">What the whole truck cost. Blank: the rate is entered later in My Day.</small>
                     </div>
                     <div class="col-md-6">
                         <span class="form-label d-block">Pallets</span>
@@ -219,6 +223,43 @@
                     <span class="form-label d-block">Collection Point(s) <small class="text-muted">pick one or more, taken from the supplier's addresses in CRM</small></span>
                     <div id="intakeCollectionPoints" class="d-flex flex-wrap gap-2"></div>
                 </div>
+
+                <!-- Transporter's invoice (Speedy, 11 Dec 2026): usually arrives days later, so it is optional here.
+                     Without it, an "Attach transport invoice" task waits in My Day (task-transport-invoice). -->
+                <div class="row g-3 mt-1">
+                    <div class="col-md-6">
+                        <label for="intakeInvoiceRef" class="form-label">Transport invoice reference <span class="text-muted small">optional</span></label>
+                        <input type="text" class="form-control" id="intakeInvoiceRef" maxlength="80" autocomplete="off" spellcheck="false">
+                        <small class="text-muted">Usually comes later. Until it is in, a task to attach it waits in My Day.</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="intakeInvoiceFile" class="form-label">Transport invoice <span class="text-muted small">optional</span></label>
+                        <input type="file" class="form-control" id="intakeInvoiceFile" accept="image/*,application/pdf">
+                        <div id="intakeInvoiceError" class="text-danger small mt-1" style="display:none"></div>
+                        <ul class="list-unstyled small mt-1 mb-0" id="intakeInvoiceList"></ul>
+                    </div>
+                </div>
+
+                <!-- Quality on receipt (Speedy, 11 Dec 2026): PV / FFA now, or "Not tested yet". A batch cannot
+                     go into a silo without a PV (allocate_bags_to_silo, migration 20261211170000). -->
+                <h6 class="border-bottom pb-1 mt-4">Quality on receipt</h6>
+                <div class="row g-3 align-items-end" id="intakeQualityRow">
+                    <div class="col-6 col-md-3">
+                        <label for="intakeQualityPv" class="form-label">PV</label>
+                        <input type="text" inputmode="decimal" class="form-control text-end" id="intakeQualityPv" autocomplete="off" aria-describedby="intakeQualityHint">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="intakeQualityFfa" class="form-label">FFA (%)</label>
+                        <input type="text" inputmode="decimal" class="form-control text-end" id="intakeQualityFfa" autocomplete="off" aria-describedby="intakeQualityHint">
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check mb-2">
+                            <input type="checkbox" class="form-check-input" id="intakeQualityNotTested">
+                            <label class="form-check-label" for="intakeQualityNotTested">Not tested yet</label>
+                        </div>
+                    </div>
+                </div>
+                <small class="text-muted d-block mt-1" id="intakeQualityHint">Type the PV (and FFA), or tick Not tested yet. The batch cannot go into a silo until its PV is in.</small>
 
                 <div class="card mt-4" id="intakeDocsCard">
                     <div class="card-header d-flex align-items-center justify-content-between">

@@ -591,6 +591,23 @@ var _workflowViews = function () {
                         '</div></div>';
                 }
 
+                // Transporter's invoice (Speedy, 11 Dec 2026; migration 20261211170000): closed by attaching it.
+                if (task.kind === 'transport_invoice') {
+                    var imeta = [task.supplier, task.transporter, task.delivery_note ? 'delivery note ' + task.delivery_note : null,
+                        task.load_ref ? 'load ' + task.load_ref : null].filter(Boolean).join(' · ');
+                    var isub = [task.weighed_kg != null ? _common.formatKg(task.weighed_kg) + ' kg' : null,
+                        task.captured_at ? 'delivered ' + self._fmtWhen(task.captured_at) : null].filter(Boolean).join(' · ');
+                    return '<div class="workflow-task task-transport-rate" data-task-id="' + id + '">' +
+                        '<div class="task-content">' +
+                        '<div class="task-description fw-semibold">Attach transport invoice · ' + esc(task.batch_number || '') + rolePill + snoozed + '</div>' +
+                        '<div class="task-context small">' + esc(imeta) + '</div>' +
+                        '<div class="task-context text-muted small">' + esc(isub) + '</div>' +
+                        '</div><div class="task-actions d-flex gap-2">' +
+                        (task.is_snoozed ? '' : '<button type="button" class="btn btn-outline-secondary" onclick="workflowViews.snoozeTask(\'' + id + '\')" title="Hide until tomorrow 07:00">Snooze</button>') +
+                        '<button type="button" class="btn btn-primary" onclick="workflowViews.attachTransportInvoice(\'' + id + '\')">Attach invoice</button>' +
+                        '</div></div>';
+                }
+
                 if (task.kind) return self._renderKindedTask(task, rolePill, snoozed);
 
                 return '<div class="workflow-task task-' + esc(task.status) + '" data-task-id="' + id + '">' +
@@ -624,7 +641,8 @@ var _workflowViews = function () {
             transporter_docs_expiring: 'Transporter documents expired or expiring',
             intake_results_missing: 'Moisture, PV & FFA results to capture',
             intake_results_overspec: 'PV / FFA overspec, needs review',
-            invoice_request: 'Raise a batch invoice'
+            invoice_request: 'Raise a batch invoice',
+            transport_invoice: 'Attach transport invoice'
         },
 
         _kindAction: function (task) {
@@ -1091,6 +1109,91 @@ var _workflowViews = function () {
             Swal.fire({ icon: 'success', title: 'Saved', text: what + ' saved for ' + (task.batch_number || 'this delivery') + '.',
                 timer: 2500, showConfirmButton: false, toast: true, position: 'top-end' });
             await this.refreshMyDay();
+        },
+
+        /** My Day "Attach transport invoice": the invoice dialog for the task's delivery. */
+        attachTransportInvoice: async function (taskId) {
+            var task = this._findTask(taskId);
+            if (!task) return;
+            var done = await this.openInvoiceDialog({
+                kernelId: task.kernel_id, batch: task.batch_number, supplier: task.supplier,
+                transporter: task.transporter, deliveryNote: task.delivery_note, loadRef: task.load_ref
+            });
+            if (done) await this.refreshMyDay();
+        },
+
+        /**
+         * Transport invoice dialog, also opened from Find a batch > Delivery. ctx = { kernelId, batch,
+         * supplier, transporter, deliveryNote, loadRef, invoiceRef }. Resolves true when saved.
+         */
+        openInvoiceDialog: async function (ctx) {
+            var self = this, esc = this._esc.bind(this);
+            if (!ctx || !ctx.kernelId || typeof Swal === 'undefined') return false;
+            var files = [], busy = 0;
+            var row = function (k, v) { return v ? '<dt class="col-5 text-muted fw-normal">' + k + '</dt><dd class="col-7 mb-1">' + esc(v) + '</dd>' : ''; };
+            var res = await Swal.fire({
+                title: 'Transport invoice · ' + (ctx.batch || ''),
+                html: '<dl class="row small text-start bg-light rounded p-2 mx-0 mb-3">' +
+                    row('Supplier', ctx.supplier) + row('Transporter', ctx.transporter) +
+                    row('Delivery note', ctx.deliveryNote) + row('Load reference', ctx.loadRef) + '</dl>' +
+                    '<div class="text-start mb-3"><label for="wvInvRef" class="form-label fw-semibold">Invoice reference <span class="text-danger">*</span></label>' +
+                    '<input type="text" id="wvInvRef" class="form-control" maxlength="80" autocomplete="off" spellcheck="false" value="' + esc(ctx.invoiceRef || '') + '"></div>' +
+                    '<div class="text-start"><label for="wvInvFile" class="form-label fw-semibold">Invoice (photo or PDF)</label>' +
+                    '<input type="file" id="wvInvFile" class="form-control" accept="image/*,application/pdf">' +
+                    '<div class="small mt-1" id="wvInvFiles" aria-live="polite"></div></div>' +
+                    (ctx.loadRef ? '<div class="form-check text-start mt-3"><input class="form-check-input" type="checkbox" id="wvInvLoad" checked>' +
+                        '<label class="form-check-label" for="wvInvLoad">Same invoice for every delivery on load ' + esc(ctx.loadRef) + '</label></div>' : ''),
+                showCancelButton: true, confirmButtonText: 'Save invoice', focusConfirm: false,
+                didOpen: function () {
+                    var input = document.getElementById('wvInvFile');
+                    var list = document.getElementById('wvInvFiles');
+                    var paint = function (msg) {
+                        list.textContent = '';
+                        files.forEach(function (f) {
+                            var d = document.createElement('div');
+                            d.textContent = '\u2713 ' + f.name;
+                            list.appendChild(d);
+                        });
+                        if (msg) { var m = document.createElement('div'); m.className = 'text-muted'; m.textContent = msg; list.appendChild(m); }
+                    };
+                    document.getElementById('wvInvRef').focus();
+                    input.addEventListener('change', async function () {
+                        var f = input.files && input.files[0];
+                        input.value = '';
+                        if (!f) return;
+                        if (typeof _common === 'undefined' || !_common.uploadFile) { paint('Upload is not available here.'); return; }
+                        busy += 1;
+                        paint('Uploading ' + f.name + '…');
+                        try {
+                            var safe = (f.name || 'invoice').replace(/[^\w.-]/g, '_');
+                            var fileId = 'inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + safe;
+                            var up = await _common.uploadFile({ file: f, resourceFolder: 'Macavation/Deliveries', fileId: fileId });
+                            if (!up || !up.Success) throw new Error((up && up.LastErrorDescription) || 'Upload failed');
+                            var data = up.Data;
+                            files.push({ file_id: (data && data[0] && (data[0].fileId || data[0].key)) || (data && data.fileId) || fileId,
+                                file_link: (data && data[0] && data[0].fileLink) || (data && data.fileLink) || null, name: f.name });
+                            paint('');
+                        } catch (e) {
+                            paint(f.name + ' did not upload: ' + (e.message || e));
+                        } finally { busy -= 1; }
+                    });
+                },
+                preConfirm: async function () {
+                    var ref = (document.getElementById('wvInvRef').value || '').trim();
+                    if (!ref) { Swal.showValidationMessage('Type the invoice reference (the number on the invoice).'); return false; }
+                    if (busy > 0) { Swal.showValidationMessage('The invoice is still uploading. Wait a moment.'); return false; }
+                    var whole = document.getElementById('wvInvLoad') ? document.getElementById('wvInvLoad').checked : false;
+                    var r = await dataFunctions.setDeliveryInvoice(ctx.kernelId, ref, files, whole);
+                    if (!r || r.success === false) { Swal.showValidationMessage((r && r.error) || 'Could not save the invoice.'); return false; }
+                    return r;
+                }
+            });
+            if (!res.isConfirmed || !res.value) return false;
+            var n = Number(res.value.deliveries) || 1;
+            if (dataFunctions.clearCachePattern) dataFunctions.clearCachePattern('kernel_batch');
+            Swal.fire({ icon: 'success', title: 'Invoice saved', text: 'Invoice ' + res.value.invoice_ref + ' saved' + (n > 1 ? ' on ' + n + ' deliveries.' : '.'),
+                timer: 2500, showConfirmButton: false, toast: true, position: 'top-end' });
+            return true;
         },
 
         /** Re-render My Day (if open) and the menu badge. */
