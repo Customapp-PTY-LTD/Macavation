@@ -984,6 +984,7 @@ var _batchJourneyDetail = (function () {
         var h = '<dl class="bjd-dl">';
         h += dlItem('Delivery note ref', hasText(tr.delivery_note_ref) ? esc(tr.delivery_note_ref) : 'Not set', !hasText(tr.delivery_note_ref));
         h += dlItem('Consignment ref', hasText(tr.consignment_ref) ? esc(tr.consignment_ref) : '—');
+        if (hasText(tr.load_ref)) h += dlItem('Load reference', esc(tr.load_ref));
         h += dlItem('Transporter', hasText(tr.transporter_name) ? esc(tr.transporter_name) : '—');
         h += dlItem('Transport type', hasText(tr.transport_type_name) ? esc(tr.transport_type_name) : '—');
         h += dlItem('Rate (whole trip)', numOrNull(tr.rate_zar) != null ? 'R ' + esc(_common.formatKg(numOrNull(tr.rate_zar))) : 'Not entered yet', numOrNull(tr.rate_zar) == null);

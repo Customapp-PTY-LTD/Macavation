@@ -67,8 +67,27 @@ var _modal_grower_create_kernel_batch = (function () {
     var _podSeq = 0;
     /** Opened from "POD received on WhatsApp": that inbox row is closed as booked when the delivery saves. */
     var _pendingPodInboxId = null;
+    /** The WhatsApp POD the form was opened from ({item, truck, areas}), for Start again. */
+    var _podItem = null;
     /** The pipeline config load started by show(), so a WhatsApp POD can wait for the transporter lists. */
     var _configReady = Promise.resolve();
+    /**
+     * Half-typed delivery (Speedy, 11 Dec 2026): kept on this device per person, one for a plain New
+     * delivery and one per planned truck, so closing the form to look at something else loses nothing.
+     * Cleared on Save, Discard delivery or Start again. Older than DRAFT_DAYS is dropped.
+     */
+    var DRAFT_DAYS = 7;
+    var _draftKey = null;
+    var _draftTimer = null;
+    /** True while show() resets or restores the form, so those changes are not saved as typing. */
+    var _draftPaused = false;
+    /** The form as the WhatsApp POD filled it: not worth keeping until something is changed. */
+    var _draftBaseline = null;
+    /** Supplier search: matching options and the highlighted one. */
+    var _comboItems = [];
+    var _comboActive = -1;
+    /** Load references used in the last 3 weeks (get_recent_load_refs), for the suggestions and the hint. */
+    var _recentLoads = [];
 
     function esc(v) {
         if (typeof _common !== 'undefined' && _common.escapeHtml) return _common.escapeHtml(v == null ? '' : String(v));
@@ -153,10 +172,13 @@ var _modal_grower_create_kernel_batch = (function () {
             // Clear pending procurement on cancel / close
             var modalEl = document.getElementById(CONTAINER_ID);
             if (modalEl) {
+                // Keep what was typed before anything below resets it.
+                modalEl.addEventListener('hide.bs.modal', function () { api._draftFlush(); api._comboClose(); });
                 modalEl.addEventListener('hidden.bs.modal', function () {
                     _pendingProcurementId = null;
                     _pendingGrowerNameOverride = null;
                     _pendingPodInboxId = null;
+                    _podItem = null;
                     api._resetBookInUi();
                 });
                 var splitAdd = document.getElementById('intakeSplitAddBtn');
@@ -170,6 +192,10 @@ var _modal_grower_create_kernel_batch = (function () {
                     if (e.target && e.target.name === 'intakeBookInArea') api._setChosenArea(e.target.value);
                 });
             }
+            api._bindSupplierCombo();
+            api._bindDraft();
+            var loadRefEl = byId('intakeLoadRef');
+            if (loadRefEl) loadRefEl.addEventListener('input', function () { api._updateLoadRefHint(); });
             var addSupplierBtn = document.getElementById('intakeAddSupplierBtn');
             if (addSupplierBtn) addSupplierBtn.addEventListener('click', function (e) { e.preventDefault(); api.showAddSupplierForm(); });
             var newSupplierSubmit = document.getElementById('intakeNewSupplierSubmitBtn');
@@ -324,23 +350,44 @@ var _modal_grower_create_kernel_batch = (function () {
          * The form opens as usual, then fills from the reading the WhatsApp line already made, with
          * the photo already in Supporting Documents. Nothing is read again (no second AI call).
          */
-        showFromPodInbox: async function (item, truck, areas) {
+        showFromPodInbox: async function (item, truck, areas, extra) {
             if (!item) return;
-            if (truck) api.showFromProcurement(truck, areas);
-            else await api.show();
+            // Opens clean, then this POD's own kept copy (if it was half typed before) or its reading.
+            // Its own key, so it never overwrites a half-typed plain delivery or planned truck.
+            if (truck) api.showFromProcurement(truck, areas, { noDraft: true });
+            else await api.show({ noDraft: true });
             if (!byId('intakePodResult')) return;
             _pendingPodInboxId = item.id || null;
+            _podItem = { item: item, truck: truck, areas: areas };
+            _draftPaused = true;
+            _draftKey = api._draftStoreKey(truck && truck.id ? truck.id : null) + '.pod.' + (item.id || 'none');
+            var kept = extra && extra.noDraft ? null : api._draftRead(_draftKey);
             var seq = _podSeq;
+            var who = item.sent_by_name ? ' by ' + esc(item.sent_by_name) : '';
+            var res = byId('intakePodResult');
+            if (kept) {
+                api._showDraftBar(kept);
+                _draftPaused = false;
+                if (res) {
+                    res.innerHTML = '<div class="text-muted"><i class="fab fa-whatsapp me-1" aria-hidden="true"></i>Sent on WhatsApp' + who + '. Your changes to it were kept.</div>';
+                    res.style.display = '';
+                }
+                await api._draftApply(kept);
+                return;
+            }
             await _configReady;
             await api._podSupplierNames();
+            _draftPaused = false;
             if (seq !== _podSeq) return; // closed / reopened meanwhile
             if (item.file_link && /^https?:\/\//i.test(item.file_link)) {
                 _docs.push({ file_id: item.file_id || item.file_link, file_link: item.file_link, name: item.file_name || 'POD from WhatsApp' });
                 api._renderDocs();
             }
+            _draftPaused = true;
             var html = api._applyPod(item.reading || {});
-            var who = item.sent_by_name ? ' by ' + esc(item.sent_by_name) : '';
-            var res = byId('intakePodResult');
+            _draftBaseline = api._draftSig(api._draftSnapshot());
+            _draftPaused = false;
+            api._draftButtons();
             if (res) {
                 res.innerHTML = '<div class="text-muted mb-1"><i class="fab fa-whatsapp me-1" aria-hidden="true"></i>Sent on WhatsApp' + who + '.</div>' + html;
                 res.style.display = '';
@@ -471,14 +518,16 @@ var _modal_grower_create_kernel_batch = (function () {
                     sel.value = opt.value;
                     api._onGrowerChange();
                     mark(sel, sm.conf, 'Supplier', opt.textContent);
+                    api._syncSupplierBox();
                 } else if (sel.value !== opt.value) {
                     sel.classList.add('nd-pod-check');
+                    api._syncSupplierBox();
                     check.push('Supplier: the POD says ' + (sender.value || opt.textContent) + ', the form has ' + (sel.options[sel.selectedIndex] || {}).textContent + '. Left as it was.');
                 } else {
                     filled.push('Supplier: ' + opt.textContent + ' (matches)');
                 }
             } else if (sender.value && sel) {
-                if (!sel.value) sel.classList.add('nd-pod-check');
+                if (!sel.value) { sel.classList.add('nd-pod-check'); api._syncSupplierBox(); }
                 check.push('Sender on the POD: ' + sender.value + ' – not found in the supplier list. ' + (sel.value ? 'Check the supplier.' : 'Pick the supplier, or add them with +.'));
             }
 
@@ -680,6 +729,7 @@ var _modal_grower_create_kernel_batch = (function () {
         },
 
         _updatePlaced: function () {
+            api._draftSoon();
             var line = byId('intakePlacedLine');
             if (!line) return;
             var p = api._splitPlan();
@@ -736,6 +786,7 @@ var _modal_grower_create_kernel_batch = (function () {
             });
             body.innerHTML = html;
             api._updateCalcs();
+            api._draftSoon();
         },
 
         _tagHtml: function (b) {
@@ -1090,7 +1141,433 @@ var _modal_grower_create_kernel_batch = (function () {
                 }
             }
             api._renderDocs();
+            api._draftSoon();
             if (errors.length) showInline('intakeDocsError', errors.join(' | '));
+        },
+
+        // ---------- Supplier search (type to narrow the list) ----------
+
+        _bindSupplierCombo: function () {
+            var input = byId('intakeSupplierSearch');
+            var list = byId('intakeSupplierList');
+            if (!input || !list) return;
+            input.addEventListener('focus', function () { input.select(); api._comboOpen(''); });
+            input.addEventListener('click', function () { if (list.hidden) api._comboOpen(''); });
+            input.addEventListener('input', function () { api._comboOpen(input.value); });
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (list.hidden) { api._comboOpen(input.value); return; }
+                    var n = _comboItems.length;
+                    if (!n) return;
+                    _comboActive = e.key === 'ArrowDown' ? (_comboActive + 1) % n : (_comboActive <= 0 ? n - 1 : _comboActive - 1);
+                    api._comboPaintActive();
+                } else if (e.key === 'Enter') {
+                    if (list.hidden) return;
+                    e.preventDefault();
+                    if (_comboActive >= 0 && _comboItems[_comboActive]) api._comboPick(_comboItems[_comboActive]);
+                    else if (_comboItems.length === 1) api._comboPick(_comboItems[0]);
+                } else if (e.key === 'Escape') {
+                    if (!list.hidden) { e.preventDefault(); e.stopPropagation(); api._comboClose(); api._syncSupplierBox(); }
+                } else if (e.key === 'Tab') {
+                    if (!list.hidden && input.value.trim() && _comboItems.length === 1) api._comboPick(_comboItems[0]);
+                }
+            });
+            input.addEventListener('blur', function () {
+                // A click on the list is handled on mousedown, before this blur.
+                setTimeout(function () {
+                    if (document.activeElement === input) return;
+                    api._comboClose();
+                    var sel = byId('intakeBatchGrower');
+                    if (!input.value.trim() && sel && sel.value) {
+                        sel.value = '';
+                        sel.dispatchEvent(new Event('change'));
+                    }
+                    api._syncSupplierBox();
+                }, 0);
+            });
+            list.addEventListener('mousedown', function (e) {
+                var li = e.target && e.target.closest ? e.target.closest('li[data-idx], li[data-add]') : null;
+                e.preventDefault();
+                if (!li) return;
+                if (li.hasAttribute('data-add')) { api._comboClose(); api.showAddSupplierForm(input.value.trim()); return; }
+                var item = _comboItems[parseInt(li.getAttribute('data-idx'), 10)];
+                if (item) api._comboPick(item);
+            });
+        },
+
+        /** Suppliers whose name or code contains every typed word; names starting with it first. */
+        _comboMatches: function (query) {
+            var sel = byId('intakeBatchGrower');
+            if (!sel) return [];
+            var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+            var out = [];
+            Array.prototype.forEach.call(sel.options, function (o) {
+                if (!o.value) return;
+                var text = o.textContent || '';
+                var low = text.toLowerCase();
+                if (words.some(function (w) { return low.indexOf(w) < 0; })) return;
+                var first = words[0] || '';
+                var rank = !first ? 2 : low.indexOf(first) === 0 ? 0 : new RegExp('(^|[^a-z0-9])' + first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(low) ? 1 : 2;
+                out.push({ value: o.value, text: text, rank: rank });
+            });
+            out.sort(function (a, b) { return a.rank - b.rank || a.text.localeCompare(b.text); });
+            return out;
+        },
+
+        /** The name with the typed words marked; the "(code)" on the end shown quieter. */
+        _comboLabel: function (text, query) {
+            var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+            var m = /^(.*?)(\s\(\d+\))$/.exec(text);
+            var parts = m ? [m[1], m[2]] : [text, ''];
+            var mark = function (s) {
+                if (!words.length) return esc(s);
+                var low = s.toLowerCase(), hits = [];
+                words.forEach(function (w) { var at = low.indexOf(w); if (at >= 0) hits.push([at, at + w.length]); });
+                hits.sort(function (a, b) { return a[0] - b[0]; });
+                var html = '', pos = 0;
+                hits.forEach(function (h) {
+                    if (h[0] < pos) return;
+                    html += esc(s.slice(pos, h[0])) + '<mark>' + esc(s.slice(h[0], h[1])) + '</mark>';
+                    pos = h[1];
+                });
+                return html + esc(s.slice(pos));
+            };
+            return '<span>' + mark(parts[0]) + '</span>' + (parts[1] ? '<span class="nd-combo-code">' + mark(parts[1].trim()) + '</span>' : '');
+        },
+
+        _comboOpen: function (query) {
+            var input = byId('intakeSupplierSearch');
+            var list = byId('intakeSupplierList');
+            var sel = byId('intakeBatchGrower');
+            if (!input || !list || !sel) return;
+            var current = sel.options[sel.selectedIndex];
+            // Focus on a chosen supplier shows the whole list; typing narrows it.
+            var q = current && current.value && query === current.textContent ? '' : query;
+            _comboItems = api._comboMatches(q).slice(0, 80);
+            _comboActive = q && _comboItems.length ? 0 : -1;
+            var html = '';
+            if (sel.options.length <= 1) {
+                html = '<li class="nd-combo-empty">Loading suppliers…</li>';
+            } else if (!_comboItems.length) {
+                html = '<li class="nd-combo-empty">No supplier matches “' + esc(q.trim()) + '”.</li>' +
+                    '<li class="nd-combo-add" data-add="1" role="option"><i class="fas fa-plus me-1" aria-hidden="true"></i>Add “' + esc(q.trim()) + '” as a new supplier</li>';
+            } else {
+                _comboItems.forEach(function (it, i) {
+                    html += '<li id="intakeSupOpt' + i + '" role="option" data-idx="' + i + '" aria-selected="false"' +
+                        (current && current.value === it.value ? ' class="nd-combo-current"' : '') + '>' + api._comboLabel(it.text, q) + '</li>';
+                });
+            }
+            list.innerHTML = html;
+            list.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            api._comboPaintActive();
+        },
+
+        _comboPaintActive: function () {
+            var list = byId('intakeSupplierList');
+            var input = byId('intakeSupplierSearch');
+            if (!list || !input) return;
+            Array.prototype.forEach.call(list.querySelectorAll('li[data-idx]'), function (li) {
+                var on = parseInt(li.getAttribute('data-idx'), 10) === _comboActive;
+                li.setAttribute('aria-selected', on ? 'true' : 'false');
+                if (on && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
+            });
+            if (_comboActive >= 0) input.setAttribute('aria-activedescendant', 'intakeSupOpt' + _comboActive);
+            else input.removeAttribute('aria-activedescendant');
+        },
+
+        _comboClose: function () {
+            var list = byId('intakeSupplierList');
+            var input = byId('intakeSupplierSearch');
+            if (list) { list.hidden = true; list.innerHTML = ''; }
+            if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+            _comboItems = [];
+            _comboActive = -1;
+        },
+
+        _comboPick: function (item) {
+            var sel = byId('intakeBatchGrower');
+            var input = byId('intakeSupplierSearch');
+            api._comboClose();
+            if (!sel || !item) return;
+            if (input) input.classList.remove('nd-pod-check');
+            sel.classList.remove('nd-pod-check');
+            if (sel.value !== item.value) {
+                sel.value = item.value;
+                sel.dispatchEvent(new Event('change'));
+            }
+            api._syncSupplierBox();
+        },
+
+        /** The search box shows the chosen supplier (after any code sets the hidden select), and its POD colours. */
+        _syncSupplierBox: function () {
+            var sel = byId('intakeBatchGrower');
+            var input = byId('intakeSupplierSearch');
+            if (!sel || !input) return;
+            var opt = sel.value ? sel.options[sel.selectedIndex] : null;
+            input.value = opt ? opt.textContent : '';
+            ['nd-pod-check', 'nd-pod-filled'].forEach(function (c) { input.classList.toggle(c, sel.classList.contains(c)); });
+        },
+
+        // ---------- Load reference ----------
+
+        _loadRecentLoads: function () {
+            _recentLoads = [];
+            api._renderLoadRefOptions();
+            if (typeof dataFunctions === 'undefined' || !dataFunctions.getRecentLoadRefs) return;
+            dataFunctions.getRecentLoadRefs(21).then(function (loads) {
+                _recentLoads = Array.isArray(loads) ? loads : [];
+                api._renderLoadRefOptions();
+                api._updateLoadRefHint();
+            }).catch(function () { /* suggestions only */ });
+        },
+
+        _loadSummary: function (l) {
+            var names = [];
+            (l.deliveries || []).forEach(function (d) { if (d.supplier && names.indexOf(d.supplier) < 0) names.push(d.supplier); });
+            var n = (l.deliveries || []).length;
+            return n + (n === 1 ? ' delivery' : ' deliveries') + ': ' + names.join(', ');
+        },
+
+        _renderLoadRefOptions: function () {
+            var dl = byId('intakeLoadRefList');
+            if (!dl) return;
+            dl.innerHTML = _recentLoads.map(function (l) {
+                return '<option value="' + esc(l.load_ref) + '" label="' + esc(api._loadSummary(l)) + '"></option>';
+            }).join('');
+        },
+
+        /** Under the box: which deliveries are already on this load, or that it is a new one. */
+        _updateLoadRefHint: function () {
+            var el = byId('intakeLoadRef');
+            var hint = byId('intakeLoadRefHint');
+            if (!el || !hint) return;
+            var v = el.value.trim();
+            hint.classList.remove('nd-load-match');
+            if (!v) {
+                hint.textContent = 'One truck collecting from several growers: give each of their deliveries the same load reference.';
+                return;
+            }
+            var hit = _recentLoads.filter(function (l) { return String(l.load_ref || '').trim().toUpperCase() === v.toUpperCase(); })[0];
+            if (hit) {
+                hint.classList.add('nd-load-match');
+                hint.textContent = 'Same truck as ' + (hit.deliveries || []).map(function (d) {
+                    return macBatchNo.format(d.batch) + ' ' + (d.supplier || '') + (d.kg ? ' (' + fmtKg(d.kg) + ' kg)' : '');
+                }).join(', ') + '. The truck’s rate is split between them by kg in My Day.';
+            } else {
+                hint.textContent = 'New load. Use the same reference on the other growers’ deliveries from this truck.';
+            }
+        },
+
+        // ---------- Half-typed delivery (kept on this device) ----------
+
+        _bindDraft: function () {
+            var form = byId('createKernelBatchForm');
+            if (form) ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { api._draftSoon(); }); });
+            var restart = byId('intakeDraftRestartBtn');
+            if (restart) restart.addEventListener('click', function () { api._draftConfirmUi(true); });
+            var no = byId('intakeDraftRestartNo');
+            if (no) no.addEventListener('click', function () { api._draftConfirmUi(false); });
+            var yes = byId('intakeDraftRestartYes');
+            if (yes) yes.addEventListener('click', function () { api._startAgain(); });
+            var discard = byId('intakeDiscardBtn');
+            if (discard) discard.addEventListener('click', function (e) { e.preventDefault(); api._discard(); });
+        },
+
+        _draftStoreKey: function (procurementId) {
+            var uid = (typeof Session !== 'undefined' && Session.getUserId && Session.getUserId()) || 'me';
+            return 'newDelivery.draft.' + uid + '.' + (procurementId ? 'truck.' + procurementId : 'plain');
+        },
+
+        _draftRead: function (key) {
+            if (!key || typeof MacRemember === 'undefined') return null;
+            var d = MacRemember.get(key, null);
+            if (!d || d.v !== 1 || !d.saved_at || Date.now() - d.saved_at > DRAFT_DAYS * 864e5) {
+                if (d) MacRemember.set(key, null);
+                return null;
+            }
+            return d;
+        },
+
+        _draftSoon: function () {
+            if (_draftPaused || !_draftKey) return;
+            clearTimeout(_draftTimer);
+            _draftTimer = setTimeout(api._draftFlush, 400);
+            api._draftButtons();
+        },
+
+        /** Everything typed so far; null when nothing worth keeping has been entered. */
+        _draftSnapshot: function () {
+            var val = function (id) { var e = byId(id); return e ? e.value : ''; };
+            var d = {
+                v: 1,
+                saved_at: Date.now(),
+                date: val('intakeBatchReceivedDate'),
+                supplier_id: val('intakeBatchGrower'),
+                batch_number: val('intakeBatchNumber'),
+                batch_custom: !!_batchNumberUserCustom,
+                wet_nis: val('intakeBatchWetNis'),
+                spread_count: val('intakeSpreadCount'),
+                bags: _bags.map(function (b) { return { no: b.no, desc: b.desc, kg: b.kg, est: !!b.est, own: !!b.own }; }),
+                next_bag_no: _nextBagNo,
+                transporter_id: val('intakeTransporter'),
+                transport_type_id: val('intakeTransportType'),
+                consignment_ref: val('intakeConsignmentRef'),
+                delivery_note_ref: val('intakeDeliveryNoteRef'),
+                load_ref: val('intakeLoadRef'),
+                collection: _selectedCollection.slice(),
+                docs: _docs.slice(),
+                area: _chosenArea,
+                split_on: _splitOn,
+                split_bags: val('intakeSplitBags'),
+                split_area: val('intakeSplitArea'),
+                nut_price: val('intakeNutPrice'),
+                nut_final: !!(byId('intakeNutPriceFinal') && byId('intakeNutPriceFinal').checked)
+            };
+            var typed = (d.supplier_id && !_planTruck) || d.wet_nis && !_planTruck || d.consignment_ref.trim() || d.delivery_note_ref.trim() ||
+                d.load_ref.trim() || d.transporter_id || d.docs.length || d.nut_price.trim() || d.batch_custom ||
+                d.bags.some(function (b) { return !b.est && String(b.kg || '').trim(); }) || (d.bags.length > 1 && !_planTruck);
+            return typed ? d : null;
+        },
+
+        /** Compares two snapshots, leaving out when it was typed and a batch number nobody typed. */
+        _draftSig: function (d) {
+            if (!d) return '';
+            var c = Object.assign({}, d, { saved_at: 0 });
+            if (!c.batch_custom) c.batch_number = '';
+            return JSON.stringify(c);
+        },
+
+        _draftFlush: function () {
+            clearTimeout(_draftTimer);
+            if (_draftPaused || !_draftKey || typeof MacRemember === 'undefined') return;
+            var snap = api._draftSnapshot();
+            if (snap && _draftBaseline && api._draftSig(snap) === _draftBaseline) snap = null;
+            MacRemember.set(_draftKey, snap);
+            api._draftButtons();
+        },
+
+        _draftClear: function () {
+            clearTimeout(_draftTimer);
+            if (_draftKey && typeof MacRemember !== 'undefined') MacRemember.set(_draftKey, null);
+        },
+
+        /** "Discard delivery" and the "Closing keeps what you typed" note show once something is typed. */
+        _draftButtons: function () {
+            var has = !_draftPaused && !!api._draftSnapshot();
+            var dis = byId('intakeDiscardBtn'), note = byId('intakeKeptNote');
+            if (dis) dis.hidden = !has;
+            if (note) note.hidden = !has;
+        },
+
+        _draftConfirmUi: function (ask) {
+            var a = byId('intakeDraftActions'), c = byId('intakeDraftConfirm');
+            if (a) a.hidden = !!ask;
+            if (c) c.hidden = !ask;
+            var f = ask ? byId('intakeDraftRestartNo') : byId('intakeDraftRestartBtn');
+            if (f) f.focus();
+        },
+
+        _showDraftBar: function (d) {
+            var bar = byId('intakeDraftBar');
+            if (!bar) return;
+            if (!d) { bar.hidden = true; return; }
+            var t = new Date(d.saved_at);
+            var today = new Date().toDateString() === t.toDateString();
+            var when = (today ? 'today ' : t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) + ' ') +
+                t.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
+            setText('intakeDraftText', 'Carrying on where you left off (last typed ' + when + ').');
+            api._draftConfirmUi(false);
+            bar.hidden = false;
+        },
+
+        /** Start again: forget the kept delivery and open a clean form (same planned truck, if any). */
+        _startAgain: function () {
+            api._draftClear();
+            var truck = _planTruck, areas = _planAreas.slice();
+            if (_podItem && _pendingPodInboxId) api.showFromPodInbox(_podItem.item, _podItem.truck, _podItem.areas, { noDraft: true });
+            else if (truck) api.showFromProcurement(truck, areas, { noDraft: true });
+            else api.show({ noDraft: true });
+        },
+
+        _discard: async function () {
+            if (typeof Swal !== 'undefined') {
+                var r = await Swal.fire({
+                    icon: 'warning', title: 'Discard this delivery?',
+                    text: 'Everything typed on this form is cleared. Nothing has been saved yet.',
+                    showCancelButton: true, confirmButtonText: 'Discard', cancelButtonText: 'Keep it',
+                    confirmButtonColor: 'var(--mac-danger)'
+                });
+                if (!r.isConfirmed) return;
+            }
+            api._draftClear();
+            _draftKey = null; // so closing does not keep it again
+            var modalEl = document.getElementById(CONTAINER_ID);
+            var inst = modalEl && typeof bootstrap !== 'undefined' ? bootstrap.Modal.getInstance(modalEl) : null;
+            if (inst) inst.hide();
+        },
+
+        /** Puts a kept delivery back on the form (after show() has reset it). */
+        _draftApply: async function (d) {
+            _draftPaused = true;
+            try {
+                var set = function (id, v) { var e = byId(id); if (e && v != null) e.value = v; };
+                set('intakeBatchReceivedDate', d.date);
+                set('intakeBatchWetNis', d.wet_nis);
+                set('intakeSpreadCount', d.spread_count);
+                set('intakeConsignmentRef', d.consignment_ref);
+                set('intakeDeliveryNoteRef', d.delivery_note_ref);
+                set('intakeLoadRef', d.load_ref);
+                set('intakeNutPrice', d.nut_price);
+                if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = !!d.nut_final;
+                if (Array.isArray(d.bags) && d.bags.length) {
+                    _bags = d.bags.map(function (b) { return { no: b.no, desc: b.desc || 'NIS', kg: b.kg == null ? '' : b.kg, est: !!b.est, own: !!b.own }; });
+                    _nextBagNo = Math.max(d.next_bag_no || 1, _bags.reduce(function (m, b) { return Math.max(m, Number(b.no) || 0); }, 0) + 1);
+                }
+                _docs = Array.isArray(d.docs) ? d.docs.filter(function (x) { return x && x.name; }) : [];
+                api._renderDocs();
+                api._renderBags();
+                api._updateLoadRefHint();
+                if (d.area) {
+                    _chosenArea = d.area;
+                    api._renderAreaRadios();
+                    api._updateBookInSummary();
+                }
+                if (d.split_on) {
+                    api._openSplit();
+                    set('intakeSplitArea', d.split_area);
+                    set('intakeSplitBags', d.split_bags);
+                    api._updatePlaced();
+                }
+                // Transport lists come from the pipeline config.
+                await _configReady;
+                set('intakeTransporter', d.transporter_id);
+                set('intakeTransportType', d.transport_type_id);
+                api._syncEstimates(); api._renderBags(); api._updateSpread(); api._updatePlaced();
+                // Supplier last: it refreshes the batch number and the collection points.
+                if (d.supplier_id) {
+                    await api._supplierListReady;
+                    var sel = byId('intakeBatchGrower');
+                    if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === d.supplier_id; })) {
+                        sel.value = d.supplier_id;
+                        api._syncSupplierBox();
+                        await api._loadCollectionPoints(d.supplier_id);
+                        _selectedCollection = (d.collection || []).filter(function (a) { return _collectionAddresses.indexOf(a) >= 0; });
+                        api._renderCollectionPoints();
+                    }
+                }
+                if (d.batch_custom && d.batch_number) {
+                    set('intakeBatchNumber', d.batch_number);
+                    _batchNumberUserCustom = true;
+                } else if (d.supplier_id) {
+                    // Not typed by hand: ask again, the next job number may have moved on.
+                    api._refreshSuggestedBatchNumber(true);
+                }
+            } finally {
+                _draftPaused = false;
+                api._draftButtons();
+            }
         },
 
         _applyBatchNumberLock: function () {
@@ -1106,8 +1583,9 @@ var _modal_grower_create_kernel_batch = (function () {
             var sel = document.getElementById('intakeBatchGrower');
             if (!sel) return;
             sel.innerHTML = '<option value="">Select supplier</option>';
-            if (typeof dataFunctions === 'undefined' || !dataFunctions.getContacts) return;
-            dataFunctions.getContacts(null, true).then(function (raw) {
+            api._syncSupplierBox();
+            if (typeof dataFunctions === 'undefined' || !dataFunctions.getContacts) { api._supplierListReady = Promise.resolve(); return api._supplierListReady; }
+            api._supplierListReady = dataFunctions.getContacts(null, true).then(function (raw) {
                 var contacts = Array.isArray(raw) ? raw : (raw && raw.get_contacts ? raw.get_contacts : (raw && raw.data ? raw.data : []));
                 if (!Array.isArray(contacts)) return;
                 var suppliers = contacts.filter(function (c) {
@@ -1125,6 +1603,10 @@ var _modal_grower_create_kernel_batch = (function () {
                 if (preselectSupplierId) {
                     sel.value = preselectSupplierId;
                 }
+                api._syncSupplierBox();
+                // Typing while the list loaded: show the matches now.
+                var box = byId('intakeSupplierSearch');
+                if (box && document.activeElement === box) api._comboOpen(box.value);
                 sel.removeEventListener('change', api._onGrowerChange);
                 sel.addEventListener('change', api._onGrowerChange);
                 // Trigger batch number suggestion if we pre-selected a supplier
@@ -1132,9 +1614,10 @@ var _modal_grower_create_kernel_batch = (function () {
                     api._onGrowerChange();
                 }
             }).catch(function (e) { console.error('Error loading suppliers:', e); });
+            return api._supplierListReady;
         },
 
-        showAddSupplierForm: function () {
+        showAddSupplierForm: function (prefillName) {
             var formEl = document.getElementById('intakeNewSupplierForm');
             var nameEl = document.getElementById('intakeNewSupplierName');
             var errEl = document.getElementById('intakeNewSupplierError');
@@ -1142,6 +1625,7 @@ var _modal_grower_create_kernel_batch = (function () {
                 var el = document.getElementById(id);
                 if (el) el.value = '';
             });
+            if (nameEl && typeof prefillName === 'string') nameEl.value = prefillName;
             if (formEl) formEl.style.display = '';
             if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
             if (nameEl) setTimeout(function () { nameEl.focus(); }, 50);
@@ -1201,10 +1685,8 @@ var _modal_grower_create_kernel_batch = (function () {
                 var id = (res && res.id) || (res && res.data && res.data.id);
                 if (id) {
                     api.hideAddSupplierForm();
-                    api.populateSupplierDropdown();
-                    var sel = document.getElementById('intakeBatchGrower');
-                    if (sel) sel.value = id;
-                    api._onGrowerChange();
+                    // Reloads the list and selects the new supplier once it is in it (batch number, addresses).
+                    api.populateSupplierDropdown(id);
                     if (typeof Swal !== 'undefined') Swal.fire({ icon: 'success', title: 'Supplier added', timer: 1500, showConfirmButton: false });
                 } else {
                     if (typeof Swal !== 'undefined') Swal.fire('Error', (res && res.error) || 'Failed to add supplier', 'error');
@@ -1218,6 +1700,17 @@ var _modal_grower_create_kernel_batch = (function () {
             if (!canCreateIntakeBatch()) return;
             var opts = options || {};
             var today = new Date().toISOString().split('T')[0];
+            // Reopened while open (Start again): keep nothing from the form being replaced.
+            clearTimeout(_draftTimer);
+            _draftPaused = true;
+            _draftBaseline = null;
+            _draftKey = api._draftStoreKey(opts.fromProcurement ? _pendingProcurementId : null);
+            var draft = opts.noDraft ? null : api._draftRead(_draftKey);
+            api._comboClose();
+            var supBox = byId('intakeSupplierSearch');
+            if (supBox) supBox.classList.remove('nd-pod-check', 'nd-pod-filled');
+            var supSel = byId('intakeBatchGrower');
+            if (supSel) supSel.classList.remove('nd-pod-check', 'nd-pod-filled');
 
             // Use prefilled received date if provided, else today
             var receivedDate = (opts.receivedDate && String(opts.receivedDate).split('T')[0]) || today;
@@ -1247,7 +1740,7 @@ var _modal_grower_create_kernel_batch = (function () {
             _uploadsInFlight = 0;
             _collectionAddresses = [];
             _selectedCollection = [];
-            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeNutPrice'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
+            ['intakeDeliveryNoteRef', 'intakeConsignmentRef', 'intakeLoadRef', 'intakeNutPrice'].forEach(function (id) { var e = byId(id); if (e) e.value = ''; });
             if (byId('intakeNutPriceFinal')) byId('intakeNutPriceFinal').checked = false;
             // The nut price box shows only for "See costs and margins" (checked on the server).
             if (byId('intakeNutPriceBox') && dataFunctions.costsCall) {
@@ -1266,20 +1759,30 @@ var _modal_grower_create_kernel_batch = (function () {
             api._renderCollectionPoints();
             api._applyBatchNumberLock();
             _configReady = api._loadConfig().then(function () { api._renderBags(); });
+            api._loadRecentLoads();
+            api._updateLoadRefHint();
 
-            api.populateSupplierDropdown(opts.supplierId);
+            // With a kept delivery the supplier is put back by _draftApply (no batch-number fetch twice).
+            api.populateSupplierDropdown(draft && draft.supplier_id ? null : opts.supplierId);
 
             // Planned truck: title, storage area choice and "When you save" box. Plain New Delivery hides them.
             if (opts.fromProcurement && _planTruck) api._renderBookIn();
             else { api._resetBookInUi(); api._showAreaPicker(); }
 
+            api._showDraftBar(draft);
+            _draftPaused = false;
+            api._draftButtons();
+            if (draft) api._draftApply(draft);
+
             var modalEl = document.getElementById(CONTAINER_ID);
             if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modalEl).show();
             else if (typeof $ !== 'undefined' && $.fn.modal) $('#' + CONTAINER_ID).modal('show');
+            var body = modalEl && modalEl.querySelector('.modal-body');
+            if (body) body.scrollTop = 0;
         },
 
         /** Book in a planned truck (from the Expected trucks list). areas = [{code,label}] from the plan payload. */
-        showFromProcurement: function (procurement, areas) {
+        showFromProcurement: function (procurement, areas, extra) {
             if (!procurement) return;
             if (!canCreateIntakeBatch()) return;
             _pendingProcurementId = procurement.id || null;
@@ -1300,7 +1803,8 @@ var _modal_grower_create_kernel_batch = (function () {
                 growerNameOverride: procurement.grower_name || null,
                 receivedDate:      procurement.scheduled_date || null,
                 wetNisKg:          procurement.predicted_weight_kg || null,
-                fromProcurement:   true
+                fromProcurement:   true,
+                noDraft:           !!(extra && extra.noDraft)
             });
         },
 
@@ -1371,6 +1875,7 @@ var _modal_grower_create_kernel_batch = (function () {
             var transportTypeId = byId('intakeTransportType') && byId('intakeTransportType').value || '';
             var deliveryNoteRef = (byId('intakeDeliveryNoteRef') && byId('intakeDeliveryNoteRef').value || '').trim();
             var consignmentRef = (byId('intakeConsignmentRef') && byId('intakeConsignmentRef').value || '').trim();
+            var loadRef = (byId('intakeLoadRef') && byId('intakeLoadRef').value || '').trim().replace(/\s+/g, ' ');
             var weighedBags = _bags.map(function (b) {
                 var row = { no: b.no, description: b.desc, weight_kg: numOrNull(b.kg) };
                 if (b.est && estimatesAllowed()) row.estimated = true;
@@ -1470,6 +1975,7 @@ var _modal_grower_create_kernel_batch = (function () {
                             transporter_name: transporterRow ? transporterRow.name : null,
                             delivery_note_ref: deliveryNoteRef,
                             consignment_ref: consignmentRef || null,
+                            load_ref: loadRef || null,
                             collection_points: _selectedCollection.slice(),
                             transport_type_id: transportTypeId || null,
                             transport_type_name: typeRow ? typeRow.name : null,
@@ -1497,6 +2003,9 @@ var _modal_grower_create_kernel_batch = (function () {
                     deliveryProblem = (delErr && delErr.message) || 'unknown error';
                 }
 
+                // Saved: the kept half-typed copy is done with (and closing must not keep it again).
+                api._draftClear();
+                _draftKey = null;
                 var modalEl = document.getElementById(CONTAINER_ID);
                 if (modalEl && typeof bootstrap !== 'undefined') {
                     var inst = bootstrap.Modal.getInstance(modalEl);
