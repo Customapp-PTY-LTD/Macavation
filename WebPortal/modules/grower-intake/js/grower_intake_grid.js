@@ -390,6 +390,16 @@ var _growerIntakeGrid = function () {
                     Swal.fire('Error', 'Receiving checklist modal not loaded. Please refresh the page.', 'error');
                 }
             });
+            $(document).on('click', '#intakeBatchesTableBody .js-gi-fix-bags, #giKanbanBoard .js-gi-fix-bags', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var kid = $(this).data('kernel-id');
+                if (!kid || typeof MacBagFixer === 'undefined') return;
+                MacBagFixer.open({ kernelId: kid, onDone: function () {
+                    if (typeof dataFunctions !== 'undefined' && dataFunctions.clearCachePattern) dataFunctions.clearCachePattern('kernel_batches');
+                    if (typeof _growerIntakeGrid !== 'undefined' && _growerIntakeGrid.loadIntakeBatches) _growerIntakeGrid.loadIntakeBatches(true);
+                } });
+            });
             $(document).on('click', '#intakeBatchesTableBody .js-intake-archive-btn, #giKanbanBoard .js-intake-archive-btn', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1012,6 +1022,10 @@ var _growerIntakeGrid = function () {
                             : '<span class="dropdown-item text-muted">Release to production (after checklist and sample)</span>');
                     }
                     if (r.st) items.push('<a class="dropdown-item js-gib-toggle" href="#" data-kernel-id="' + id + '"><i class="fas fa-boxes-stacked me-2"></i>Bags</a>');
+                    // Wrong bags on a batch (Speedy, 11 Dec 2026): remove several, or move them to the batch they belong on.
+                    if (typeof MacBagFixer !== 'undefined' && (isIntakeStage(b) || String(b.status || '').toLowerCase() === 'production')) {
+                        items.push('<a class="dropdown-item js-gi-fix-bags" href="#" data-kernel-id="' + id + '"><i class="fas fa-right-left me-2"></i>Fix bags (remove or move to another batch)</a>');
+                    }
                     if (r.lab) items.push('<a class="dropdown-item js-gi-lab" href="#" data-kernel-id="' + id + '"><i class="fas fa-flask me-2"></i>Lab results</a>');
                     if (isIntakeStage(b) && typeof hasAction === 'function' && hasAction('kernel.batch.archive')) items.push('<a class="dropdown-item js-intake-archive-btn text-secondary" href="#" data-batch-id="' + id + '"><i class="fas fa-archive me-2"></i>Archive batch</a>');
                     var pencil = items.length ? '<div class="dropdown mac-table-actions"><button class="gi-pencil" type="button" id="giAct' + id + '" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Edit">' +

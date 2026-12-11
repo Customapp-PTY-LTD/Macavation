@@ -226,6 +226,8 @@ var _siloAllocationGrid = (function () {
         var w = Number(b.waiting_count), s = Number(b.in_silo_count);
         if (w > 0) { parts.push(w + ' waiting'); }
         if (s > 0) { parts.push(s + ' in silo'); }
+        // No PV, no silo (Speedy, 11 Dec 2026; migration 20261211170000).
+        if (w > 0 && b.pv_missing === true) { parts.push('PV not tested yet'); }
         return parts.join(' · ');
     }
 
@@ -822,6 +824,12 @@ var _siloAllocationGrid = (function () {
             h += '<span class="small text-muted">· ' + esc(kg(where.kg, 0)) + ' kg</span></div>';
         }
 
+        var pvMissing = un.length > 0 && batch.pv_missing === true;
+        if (pvMissing) {
+            h += '<div class="alert alert-warning py-2 mb-3" role="status"><i class="fas fa-flask me-1" aria-hidden="true"></i>' +
+                '<strong>PV not tested yet.</strong> This batch cannot go into a silo until its PV is entered ' +
+                '(Find a batch &gt; Samples, or Lab results on Receiving).</div>';
+        }
         if (un.length) {
             // Bags as tiles in columns, so a whole delivery fits on one screen. An estimated bag gets a
             // "Real kg" box: typing a weight ticks the bag and prefills the weigh dialog.
@@ -857,7 +865,7 @@ var _siloAllocationGrid = (function () {
                 h += '<option value="' + esc(o.no) + '"' + (o.ok ? '' : ' disabled') +
                     (firstOk && firstOk.no === o.no ? ' selected' : '') + '>' + esc(o.label) + '</option>';
             });
-            h += '</select><button type="button" class="btn btn-primary" id="siloAllocBtn">Allocate selected</button></div>';
+            h += '</select><button type="button" class="btn btn-primary" id="siloAllocBtn"' + (pvMissing ? ' disabled data-pv-missing="1"' : '') + '>Allocate selected</button></div>';
             h += '<div class="small text-muted mt-2">A silo only takes one batch. Silos holding a different batch are greyed out until they are cracked empty.</div>';
             h += '<div id="siloAllocMsg" class="mt-2"></div>';
         } else {
@@ -910,6 +918,7 @@ var _siloAllocationGrid = (function () {
             n++;
             total += state.realKg[realKey(batch, this.value)] || Number($(this).attr('data-kg')) || 0;
         });
+        if ($btn.attr('data-pv-missing') === '1') { $btn.text('PV not tested yet'); return; }
         $btn.text(n ? 'Allocate selected (' + n + ' bag' + (n === 1 ? '' : 's') + ' · ' + kg(total) + ' kg)' : 'Allocate selected');
     }
 

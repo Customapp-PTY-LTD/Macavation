@@ -235,8 +235,10 @@ var _modal_grower_link_sample_to_batch = (function () {
 
         // Ziplock sample
         var zl = intakeData.ziplock_sample;
-        if (zl && zl.completed_at) {
-            _ziplockSaved = true;
+        // PV / FFA typed at New delivery (receipt_entered_at, migration 20261211170000) fill the form too,
+        // so saving the rest of the sample keeps them. Only a completed sample counts as saved.
+        if (zl && (zl.completed_at || zl.receipt_entered_at)) {
+            _ziplockSaved = !!zl.completed_at;
             el = document.getElementById('sampleMoistureRequired');
             if (el) el.checked = !!zl.moisture_required;
             el = document.getElementById('sampleMoistureResult');

@@ -2757,6 +2757,43 @@ var _dataFunctions = function () {
             }, token);
         },
 
+        // --- New delivery round 3 (Speedy, 11 Dec 2026; migration 20261211170000) -------------------
+        /** Several bags off one batch with one reason; all or nothing. */
+        removeKernelBags: async function (kernelId, bagNos, reason, note, token = null) {
+            return this._rpcWrite('remove_kernel_bags', {
+                p_kernel_id: kernelId, p_bag_nos: (bagNos || []).map(function (n) { return parseInt(n, 10); }),
+                p_reason: reason, p_note: note || null
+            }, token);
+        },
+
+        /** Bags booked onto the wrong batch: off one, onto the other (weight, estimate and place go along). */
+        moveKernelBagsToBatch: async function (fromKernelId, bagNos, toKernelId, note, token = null) {
+            return this._rpcWrite('move_kernel_bags_to_batch', {
+                p_from_kernel_id: fromKernelId, p_bag_nos: (bagNos || []).map(function (n) { return parseInt(n, 10); }),
+                p_to_kernel_id: toKernelId, p_note: note || null
+            }, token);
+        },
+
+        /** PV / FFA typed at New delivery (into the ziplock sample), or "Not tested yet". */
+        setKernelReceiptQuality: async function (kernelId, pv, ffa, notTested, token = null) {
+            return this._rpcWrite('set_kernel_receipt_quality', {
+                p_kernel_id: kernelId, p_pv: pv == null ? null : Number(pv), p_ffa: ffa == null ? null : Number(ffa),
+                p_not_tested: !!notTested
+            }, token);
+        },
+
+        /** The whole truck's cost; split by kg over the deliveries with the same load reference. */
+        setDeliveryLoadCost: async function (kernelId, totalZar, token = null) {
+            return this._rpcWrite('set_delivery_load_cost', { p_kernel_id: kernelId, p_total_zar: Number(totalZar) }, token);
+        },
+
+        /** Transporter's invoice: reference + files, for this delivery or its whole load. */
+        setDeliveryInvoice: async function (kernelId, invoiceRef, documents, wholeLoad, token = null) {
+            return this._rpcWrite('set_delivery_invoice', {
+                p_kernel_id: kernelId, p_invoice_ref: invoiceRef, p_documents: documents || [], p_whole_load: wholeLoad !== false
+            }, token);
+        },
+
         /** Find a batch: add one bag to a batch's delivery with a reason (found / missed / other).
          *  It gets the next bag number and starts as "Not placed yet". Migration 20261112150000. */
         addKernelBag: async function (kernelId, weightKg, description, reason, note, token = null) {
