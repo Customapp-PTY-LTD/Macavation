@@ -2273,6 +2273,18 @@ var _dataFunctions = function () {
                 return null;
             }
         },
+        /** Receiving table extras per delivery (migration 20261211090000): job, PV / FFA / moisture with spec
+         *  bands, weighed status, truck R/kg (blank without "See costs and prices"). null if not available. */
+        getReceivingExtras: async function (kernelIds, token = null) {
+            try {
+                var ids = (kernelIds || []).filter(Boolean).slice(0, 1000);
+                if (!ids.length) return { rows: {}, limits: {}, prices_hidden: true };
+                var r = this._kpUnwrap(await this.callFunction('get_receiving_extras', { p_kernel_ids: ids }, token, { useCache: false }));
+                return r && r.success !== false ? r : null;
+            } catch (e) {
+                return null;
+            }
+        },
         /** decision: 'pass' | 'hold' | 'reject' | 'reviewed'. A note is needed for hold and reject. */
         reviewKernelIntakeResults: async function (kernelId, decision, note, token = null) {
             return this._kpUnwrap(await this.callFunction('review_kernel_intake_results', {
@@ -5484,7 +5496,8 @@ var _dataFunctions = function () {
                 p_unsound_rotten_g:           data.unsound_rotten_g           != null ? data.unsound_rotten_g           : null,
                 p_unsound_immature_split_g:   data.unsound_immature_split_g   != null ? data.unsound_immature_split_g   : null,
                 p_unsound_shrivelled_g:       data.unsound_shrivelled_g       != null ? data.unsound_shrivelled_g       : null,
-                p_unsound_nut_borer_g:        data.unsound_nut_borer_g        != null ? data.unsound_nut_borer_g        : null
+                p_unsound_nut_borer_g:        data.unsound_nut_borer_g        != null ? data.unsound_nut_borer_g        : null,
+                p_unsound_skin_marks_g:       data.unsound_skin_marks_g       != null ? data.unsound_skin_marks_g       : null
             };
             const result = await this.callFunction('save_kernel_intake_sample', params, token, { useCache: false });
             this.clearCachePattern('kernel_batches');

@@ -67,6 +67,45 @@ var _growerIntakeGrid = function () {
     function isoDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function pct1(v) { return v == null || !isFinite(v) ? '–' : Number(v).toFixed(1); }
 
+    // Remembered view (Speedy, 11 Dec 2026): period, search, sort, Lab testing and column filters come back
+    // as they were left when you return to Receiving (js/mac-remember.js).
+    var REMEMBER_KEY = 'receiving.view';
+    var FILTER_KEYS = ['date', 'batch', 'job', 'supplier', 'nis', 'bags', 'moist', 'skr', 'uskr', 'sample', 'pv', 'ffa', 'truck', 'storage', 'stage'];
+    var SORT_KEYS = FILTER_KEYS;
+    var NUM_COLS = { job: 1, nis: 1, bags: 1, moist: 1, skr: 1, uskr: 1, pv: 1, ffa: 1, truck: 1 };
+    var WEIGHT_WORDS = { est: 'est', estimate: 'est', estimated: 'est', act: 'act', actual: 'act', part: 'part' };
+
+    /** A number filter: 5000, >5000, >=5000, <3, =71, 1000-5000 (thousand commas and spaces ignored).
+     *  Returns null when the text is not a number filter, so it is matched as text instead. */
+    function numTest(expr) {
+        var t = String(expr || '').replace(/[\s,]/g, '').replace(/–/g, '-');
+        var m = /^(<=|>=|<|>|=)?(-?\d+(?:\.\d+)?)$/.exec(t);
+        if (m) {
+            var n = Number(m[2]), op = m[1] || '=', dp = (m[2].split('.')[1] || '').length;
+            return function (v) {
+                if (v == null || !isFinite(v)) return false;
+                // A plain number matches at the precision typed: 4 finds what shows as 4 (3.5 to 4.49), 4.2 finds 4.15 to 4.249.
+                if (op === '=') return Number(Number(v).toFixed(dp)) === n;
+                return op === '>' ? v > n : op === '>=' ? v >= n : op === '<' ? v < n : v <= n;
+            };
+        }
+        m = /^(\d+(?:\.\d+)?)(?:-|to)(\d+(?:\.\d+)?)$/i.exec(t);
+        if (m) {
+            var a = Math.min(Number(m[1]), Number(m[2])), b = Math.max(Number(m[1]), Number(m[2]));
+            return function (v) { return v != null && isFinite(v) && v >= a && v <= b; };
+        }
+        return null;
+    }
+    /** Spec band from the lab limits (sample_spec_thresholds): ok / warn / bad, or null. */
+    function specBand(limits, key, v) {
+        var l = limits && limits[key];
+        if (v == null || !isFinite(v) || !l || l.green == null || l.yellow == null) return null;
+        v = Number(v);
+        if (l.direction === 'min') return v >= l.green ? 'ok' : v >= l.yellow ? 'warn' : 'bad';
+        return v <= l.green ? 'ok' : v <= l.yellow ? 'warn' : 'bad';
+    }
+    var BAND_WORD = { ok: 'Within spec', warn: 'Marginal', bad: 'Overspec' };
+
         return {
         samples: [],
         filteredSamples: [],
@@ -80,6 +119,13 @@ var _growerIntakeGrid = function () {
         periodFilter: 'all',
         labOnly: false,
         sortAsc: false,
+        sortKey: 'date',
+        colFilters: {},     // column key -> typed filter text (see numTest)
+        showFilters: false,
+        extras: {},         // kernel id -> get_receiving_extras row (job, PV / FFA, bands, weighed, truck R/kg)
+        extrasLimits: {},
+        pricesHidden: true,
+        _extrasBusy: false,
         labById: {},        // kernel id -> get_kernel_intake_lab result (rows still at intake)
         perfByBatch: {},    // normalised batch number -> { skr, uskr, moisture } from get_supplier_performance
         _perfFrom: null,
@@ -99,11 +145,10 @@ var _growerIntakeGrid = function () {
             const scope = _growerIntakeGrid;
             if (typeof BatchStatus !== 'undefined') BatchStatus.applyModuleSubtitle('grower-intake-grid');
             scope.stageFilter = '';
-            scope.labOnly = false;
             scope.labById = {};
             scope._labBusy = {};
             scope.currentView = 'table';
-            scope.periodFilter = 'all';
+            scope.restoreView();
             scope.trucksOpen = readPref(TRUCKS_OPEN_KEY, '1') !== '0';
             scope.bindEvents();
             if (typeof HandoffDialog !== 'undefined') HandoffDialog.applyPendingSearchForRoute('grower-intake-grid');
@@ -212,14 +257,31 @@ var _growerIntakeGrid = function () {
             });
             $('#exportIntakeBatchesBtn').off('click').on('click', () => scope.exportIntakeBatches());
 
-            $('#searchIntakeBatchesInput').on('input', () => scope.filterIntakeBatches());
-            $('#giPeriodSel').on('change', function () {
+            $('#searchIntakeBatchesInput').off('input.gi').on('input.gi', () => { scope.saveView(); scope.filterIntakeBatches(); });
+            $('#giPeriodSel').off('change.gi').on('change.gi', function () {
                 scope.periodFilter = String($(this).val() || 'all');
+                scope.saveView();
                 scope.filterIntakeBatches();
             });
-            $('#clearIntakeBatchFiltersBtn').on('click', () => {
-                scope.resetFilters();
+            $('#clearIntakeBatchFiltersBtn, #giClearFiltersBtn').off('click.gi').on('click.gi', () => {
+                scope.clearFilters();
                 scope.filterIntakeBatches();
+            });
+            // Column filters: typed text filters as you type; the row stays open while any filter is on.
+            $('#giFilterBtn').off('click.gi').on('click.gi', () => {
+                scope.showFilters = !scope.showFilters;
+                scope.saveView();
+                scope._syncFilterUi();
+                if (scope.showFilters) $('#giFilterRow .gi-flt').first().trigger('focus');
+            });
+            $('#giFilterRow').off('.gi').on('input.gi change.gi', '.gi-flt', function () {
+                var k = String($(this).attr('data-flt') || ''), v = String($(this).val() || '').trim();
+                if (FILTER_KEYS.indexOf(k) < 0) return;
+                if (v) scope.colFilters[k] = v.slice(0, 60); else delete scope.colFilters[k];
+                scope.saveView();
+                scope.filterIntakeBatches();
+            }).on('keydown.gi', '.gi-flt', function (e) {
+                if (e.key === 'Escape' && $(this).val()) { e.preventDefault(); $(this).val('').trigger('input'); }
             });
             $('#giStageChips').off('click').on('click', '.gi-chip', function () {
                 scope.stageFilter = String($(this).attr('data-stage') || '');
@@ -227,10 +289,16 @@ var _growerIntakeGrid = function () {
             });
             $('#giLabReviewBtn').off('click').on('click', () => {
                 scope.labOnly = !scope.labOnly;
+                scope.saveView();
                 scope.filterIntakeBatches();
             });
-            $('#giSortDate').off('click').on('click', () => {
-                scope.sortAsc = !scope.sortAsc;
+            // Any heading sorts (MacView): click again to flip. Months group only while sorted by date.
+            $('#intakeBatchesTable').off('click.giSort').on('click.giSort', '.gi-sort', function () {
+                var k = String($(this).attr('data-sort') || '');
+                if (SORT_KEYS.indexOf(k) < 0) return;
+                if (scope.sortKey === k) scope.sortAsc = !scope.sortAsc;
+                else { scope.sortKey = k; scope.sortAsc = k === 'batch' || k === 'supplier' || k === 'storage' || k === 'job'; }
+                scope.saveView();
                 scope.filterIntakeBatches();
             });
             $('#intakeBatchesTableBody').off('click.giPlace').on('click.giPlace', '.js-gi-toplace', function (e) {
@@ -332,6 +400,55 @@ var _growerIntakeGrid = function () {
             });
         },
 
+        /** The view as it was left (period, search, sort, Lab testing, column filters), or the defaults. */
+        restoreView: () => {
+            const scope = _growerIntakeGrid;
+            var v = typeof MacRemember !== 'undefined' ? MacRemember.get(REMEMBER_KEY, null) : null;
+            v = v && typeof v === 'object' ? v : {};
+            scope.periodFilter = /^(all|\d{4}(-[1-4])?)$/.test(String(v.period || '')) ? String(v.period) : 'all';
+            scope.labOnly = v.labOnly === true;
+            scope.sortKey = SORT_KEYS.indexOf(v.sortKey) >= 0 ? v.sortKey : 'date';
+            scope.sortAsc = v.sortAsc === true;
+            scope.colFilters = {};
+            if (v.filters && typeof v.filters === 'object') {
+                FILTER_KEYS.forEach((k) => { var t = v.filters[k]; if (typeof t === 'string' && t.trim()) scope.colFilters[k] = t.slice(0, 60); });
+            }
+            scope.showFilters = v.showFilters === true || Object.keys(scope.colFilters).length > 0;
+            $('#searchIntakeBatchesInput').val(typeof v.search === 'string' ? v.search.slice(0, 100) : '');
+            $('#giPeriodSel').val(scope.periodFilter);
+            $('#giFilterRow .gi-flt').each(function () { $(this).val(scope.colFilters[$(this).attr('data-flt')] || ''); });
+        },
+
+        saveView: () => {
+            const scope = _growerIntakeGrid;
+            if (typeof MacRemember === 'undefined') return;
+            MacRemember.set(REMEMBER_KEY, {
+                period: scope.periodFilter, labOnly: scope.labOnly, sortKey: scope.sortKey, sortAsc: scope.sortAsc,
+                filters: scope.colFilters, showFilters: scope.showFilters, search: String($('#searchIntakeBatchesInput').val() || '')
+            });
+        },
+
+        /** Filter row open / closed, the count on the Filter button and the Clear link. */
+        _syncFilterUi: () => {
+            const scope = _growerIntakeGrid;
+            var n = Object.keys(scope.colFilters).length;
+            $('#giFilterRow').prop('hidden', !scope.showFilters);
+            $('#giFilterBtn').toggleClass('active', scope.showFilters).attr('aria-pressed', scope.showFilters ? 'true' : 'false');
+            $('#giFilterCount').prop('hidden', !n).text(n ? ' · ' + n : '');
+            var anyOn = n > 0 || scope.labOnly || String($('#searchIntakeBatchesInput').val() || '').trim() !== '';
+            $('#giClearFiltersBtn').prop('hidden', !anyOn);
+            var $st = $('#giStageFlt');
+            if ($st.length && $st.children().length <= 1) {
+                $st.append(STAGES.map((x) => '<option value="' + escHtml(x.key) + '">' + escHtml(x.label) + '</option>').join(''));
+                $st.val(scope.colFilters.stage || '');
+            }
+            $('#intakeBatchesTable .gi-sort').each(function () {
+                var on = $(this).attr('data-sort') === scope.sortKey;
+                $(this).toggleClass('is-sorted', on).find('.gi-sarr').html(on ? (scope.sortAsc ? ' &#9652;' : ' &#9662;') : '');
+                $(this).closest('th').attr('aria-sort', on ? (scope.sortAsc ? 'ascending' : 'descending') : null);
+            });
+        },
+
         filterSamples: () => {
             const scope = _growerIntakeGrid;
             const searchTerm = ($('#searchSamplesInput').val() || '').toLowerCase();
@@ -398,11 +515,20 @@ var _growerIntakeGrid = function () {
         /** Search box, period, stage chip and Lab review back to "everything". */
         resetFilters: () => {
             const scope = _growerIntakeGrid;
-            $('#searchIntakeBatchesInput').val('');
             $('#giPeriodSel').val('all');
             scope.periodFilter = 'all';
+            scope.clearFilters();
+        },
+
+        /** Clear filters: search, column filters and Lab testing. The period stays as chosen. */
+        clearFilters: () => {
+            const scope = _growerIntakeGrid;
+            $('#searchIntakeBatchesInput').val('');
+            $('#giFilterRow .gi-flt').val('');
+            scope.colFilters = {};
             scope.stageFilter = '';
             scope.labOnly = false;
+            scope.saveView();
         },
 
         /** Period box like MacView's: All years, then each financial year (April-March) and its quarters. */
@@ -418,6 +544,7 @@ var _growerIntakeGrid = function () {
                 yes[m >= 4 ? y + 1 : y] = 1;
             });
             var list = Object.keys(yes).map(Number).sort((a, b) => b - a);
+            if (!list.length) return;   // nothing loaded yet: keep the remembered period until there are years to show
             var key = list.join(',');
             if ($s.data('years') === key) return;
             $s.data('years', key);
@@ -469,18 +596,77 @@ var _growerIntakeGrid = function () {
                 return matchesSearch && matchesPeriod;
             });
             if (scope.labOnly) rows = rows.filter(scope._labNeedsLook);
+            rows = scope._applyColumnFilters(rows);
             var dir = scope.sortAsc ? 1 : -1;
-            rows = rows.slice().sort((a, b) => {
+            var byDate = (a, b) => {
                 var da = String(a.received_date || ''), db = String(b.received_date || '');
                 if (da !== db) return da < db ? -dir : dir;
-                return String(a.batch_number || '').localeCompare(String(b.batch_number || '')) * dir;
-            });
+                return String(a.batch_number || '').localeCompare(String(b.batch_number || ''), 'en', { numeric: true }) * dir;
+            };
+            if (scope.sortKey === 'date') {
+                rows = rows.slice().sort(byDate);
+            } else {
+                // Other columns: blanks always last, ties in date order (newest first).
+                var key = scope.sortKey, vals = new Map();
+                rows.forEach((b) => vals.set(b, scope._colVal(key, b, scope._rowInfo(b))));
+                rows = rows.slice().sort((a, b) => {
+                    var x = vals.get(a), y = vals.get(b);
+                    var xe = x == null || x === '', ye = y == null || y === '';
+                    if (xe || ye) return xe && ye ? 0 : xe ? 1 : -1;
+                    var c = NUM_COLS[key] ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true, sensitivity: 'base' });
+                    if (c) return c * dir;
+                    return String(b.received_date || '').localeCompare(String(a.received_date || ''));
+                });
+            }
             scope.filteredIntakeBatches = rows;
             scope.renderTotals(rows);
-            $('#giSortArrow').html(scope.sortAsc ? '&#9652;' : '&#9662;');
+            scope._syncFilterUi();
             $('#giLabReviewBtn').toggleClass('active', scope.labOnly).attr('aria-pressed', scope.labOnly ? 'true' : 'false');
             scope.renderIntakeBatches();
             scope._loadQuality(all);
+        },
+
+        /** A column's value for one row, as filtered and sorted (numbers for number columns, text otherwise). */
+        _colVal: (key, b, r) => {
+            switch (key) {
+                case 'date': return String(b.received_date || '').slice(0, 10);
+                case 'batch': return macBatchNo.format(String(b.batch_number || ''));
+                case 'job': return r.job != null && r.job !== '' && isFinite(Number(r.job)) ? Number(r.job) : null;
+                case 'supplier': return String(b.grower_name || '').trim();
+                case 'sample': return !isIntakeStage(b) ? ((b._released || (b.has_ziplock_sample && b.has_5kg_sample)) ? 'done' : '') : ((b.has_ziplock_sample && b.has_5kg_sample) ? 'done' : 'due');
+                case 'storage':
+                    if (!r.st) return '';
+                    if (r.st.notPlaced > 0) return 'To place';
+                    if (r.st.allCracked) return 'Cracked';
+                    return (r.st.places || []).join(', ');
+                case 'stage': return r.stage;
+                case 'truck': return r.truck;
+                default: return r[key] != null ? r[key] : null;
+            }
+        },
+
+        /** Keep the rows that pass every column filter (text contains; number columns take numTest's forms). */
+        _applyColumnFilters: (rows) => {
+            const scope = _growerIntakeGrid;
+            var keys = Object.keys(scope.colFilters).filter((k) => FILTER_KEYS.indexOf(k) >= 0);
+            if (scope.pricesHidden) keys = keys.filter((k) => k !== 'truck');
+            if (!keys.length) return rows;
+            var tests = keys.map((k) => {
+                var raw = String(scope.colFilters[k]), low = raw.toLowerCase().trim();
+                if (k === 'sample' || k === 'stage') return (b, r) => scope._colVal(k, b, r) === raw;
+                if (k === 'nis' && WEIGHT_WORDS[low]) return (b, r) => r.weight === WEIGHT_WORDS[low];
+                if (k === 'batch') return (b) => macBatchNo.matches(String(b.batch_number || ''), raw) ||
+                    macBatchNo.format(String(b.batch_number || '')).toLowerCase().indexOf(low) >= 0;
+                if (k === 'date') return (b) => {
+                    var d = String(b.received_date || '').slice(0, 10);
+                    var shown = /^\d{4}-\d{2}-\d{2}$/.test(d) ? (parseInt(d.slice(8, 10), 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parseInt(d.slice(5, 7), 10) - 1] + ' ' + d.slice(0, 4)) : '';
+                    return d.indexOf(low) >= 0 || shown.toLowerCase().indexOf(low) >= 0;
+                };
+                var nt = NUM_COLS[k] ? numTest(raw) : null;
+                if (nt) return (b, r) => nt(scope._colVal(k, b, r));
+                return (b, r) => { var v = scope._colVal(k, b, r); return v != null && String(v).toLowerCase().indexOf(low) >= 0; };
+            });
+            return rows.filter((b) => { var r = scope._rowInfo(b); return tests.every((t) => t(b, r)); });
         },
 
         /** Figures for one row: kg, bags, quality and where the bags are. */
@@ -492,30 +678,41 @@ var _growerIntakeGrid = function () {
             var perf = scope.perfByBatch[batchNorm(b.batch_number)] || null;
             var num = function (v) { return v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); };
             var nis = num(b.actual_wet_nis_kg) != null ? num(b.actual_wet_nis_kg) : num(b.wet_nis_received_kg);
+            var ex = scope.extras[b.id] || null;
             var moist = lab && lab.values ? num(lab.values.moisture) : null;
             var pv = lab && lab.values ? num(lab.values.pv) : null;
             var ffa = lab && lab.values ? num(lab.values.ffa) : null;
             if (moist == null && perf) moist = num(perf.moisture);
+            // Every other row (past intake, or MacView's imported deliveries): get_receiving_extras.
+            if (moist == null && ex) moist = num(ex.moisture);
+            if (pv == null && ex) pv = num(ex.pv);
+            if (ffa == null && ex) ffa = num(ex.ffa);
             return {
                 stage: stageKey(b), nis: nis, st: st, lab: lab,
-                bags: st ? st.bags : null,
+                bags: st ? st.bags : (ex && ex.bags != null ? num(ex.bags) : null),
                 moist: moist, pv: pv, ffa: ffa,
+                job: ex && ex.job != null ? String(ex.job) : null,
+                weight: ex ? ex.weight || null : null,
+                weighed: ex && ex.weighed != null ? num(ex.weighed) : null,
+                truck: ex && !scope.pricesHidden ? num(ex.truck_per_kg) : null,
+                sharedN: ex && ex.shared_n != null ? num(ex.shared_n) : null,
                 skr: perf ? num(perf.skr) : null,
                 uskr: perf ? num(perf.uskr) : null,
                 stockKg: st ? st.stockKg : (b._inProduction ? 0 : (nis || 0))
             };
         },
 
-        /** MacView's summary line. Transport is left out: this screen gets no transport rates (price gate). */
+        /** MacView's summary line. Transport (R/kg, weighted by kg) only for roles that see prices. */
         renderTotals: (rows) => {
             const scope = _growerIntakeGrid;
             var $t = $('#giTotals');
             if (!$t.length) return;
-            var kg = 0, stock = 0, awaiting = 0, over = 0, marginal = 0;
+            var kg = 0, stock = 0, awaiting = 0, over = 0, marginal = 0, trR = 0, trKg = 0;
             var w = { skr: [0, 0], uskr: [0, 0], moist: [0, 0] };
             rows.forEach((b) => {
                 var r = scope._rowInfo(b);
                 kg += r.nis || 0;
+                if (r.truck != null && r.nis > 0) { trR += r.truck * r.nis; trKg += r.nis; }
                 stock += r.stockKg || 0;
                 ['skr', 'uskr', 'moist'].forEach((k) => {
                     if (r[k] != null && r.nis > 0) { w[k][0] += r[k] * r.nis; w[k][1] += r.nis; }
@@ -528,6 +725,7 @@ var _growerIntakeGrid = function () {
             var part = function (label, value) { return '<span>' + escHtml(label) + ': <b>' + escHtml(value) + '</b></span>'; };
             $t.html(part('Deliveries', rows.length) + part('Nut in shell', _common.formatKg(kg) + ' kg') +
                 part('SKR (weighted)', avg('skr')) + part('USKR', avg('uskr')) + part('Moisture', avg('moist')) +
+                (scope.pricesHidden ? '' : part('Transport', trKg > 0 ? 'R ' + (trR / trKg).toFixed(2) + '/kg' : '–')) +
                 part('Awaiting sample analysis', awaiting) + part('Overspec', over) + part('Marginal', marginal) +
                 part('Still in stock', _common.formatKg(stock) + ' kg'));
         },
@@ -539,6 +737,7 @@ var _growerIntakeGrid = function () {
             const scope = _growerIntakeGrid;
             var df = typeof dataFunctions !== 'undefined' ? dataFunctions : null;
             if (!df) return;
+            scope._loadExtras(all, df);
             var earliest = '';
             all.forEach((b) => { var d = String(b.received_date || '').slice(0, 10); if (d && (!earliest || d < earliest)) earliest = d; });
             if (earliest && typeof df.getSupplierPerformance === 'function' && !scope._perfBusy && (!scope._perfFrom || earliest < scope._perfFrom)) {
@@ -578,6 +777,30 @@ var _growerIntakeGrid = function () {
             Promise.all([worker(), worker(), worker(), worker()]).then(() => scope.filterIntakeBatches());
         },
 
+        /** Job, PV / FFA, spec bands, weighed status and truck R/kg for every row, in one call
+         *  (get_receiving_extras, migration 20261211090000). Before that is applied the cells stay as they were. */
+        _loadExtras: (all, df) => {
+            const scope = _growerIntakeGrid;
+            if (scope._extrasBusy || typeof df.getReceivingExtras !== 'function') return;
+            var want = all.map((b) => b.id).filter((id) => id && !(id in scope.extras));
+            if (!want.length) return;
+            scope._extrasBusy = true;
+            df.getReceivingExtras(want.slice(0, 1000)).then((r) => {
+                var rows = (r && r.rows) || {};
+                want.forEach((id) => { scope.extras[id] = rows[id] || null; });
+                if (r) {
+                    scope.extrasLimits = r.limits || {};
+                    scope.pricesHidden = r.prices_hidden !== false;
+                }
+                $('#intakeBatchesTable').toggleClass('gi-no-truck', scope.pricesHidden);
+            }).catch(() => {
+                want.forEach((id) => { scope.extras[id] = null; });
+            }).then(() => {
+                scope._extrasBusy = false;
+                scope.filterIntakeBatches();
+            });
+        },
+
         loadIntakeBatches: async (forceRefresh) => {
             const scope = _growerIntakeGrid;
             const df =
@@ -603,7 +826,7 @@ var _growerIntakeGrid = function () {
                 // Every active delivery whatever its status (the period box does the filtering); 500 is the server's page size.
                 const all = await df.getKernelBatches(null, forceRefresh, { status: null, limit: 500 });
                 scope.intakeBatches = all || [];
-                if (forceRefresh) { scope.labById = {}; scope._labBusy = {}; }
+                if (forceRefresh) { scope.labById = {}; scope._labBusy = {}; scope.extras = {}; }
                 scope.filterIntakeBatches();
                 if (typeof _giBags !== 'undefined') _giBags.load();
             } catch (e) {
@@ -647,12 +870,41 @@ var _growerIntakeGrid = function () {
             const scope = _growerIntakeGrid;
             const tbody = $('#intakeBatchesTableBody');
             if (!tbody.length) return;
-            var COLS = 15;
+            var COLS = 16;
             if (scope.filteredIntakeBatches.length === 0) {
+                var filtered = Object.keys(scope.colFilters).length || scope.labOnly || String($('#searchIntakeBatchesInput').val() || '').trim();
                 tbody.html('<tr><td colspan="' + COLS + '" class="text-center text-muted py-4">' +
-                    (scope.intakeBatches.length === 0 ? 'No deliveries at intake. Use + New delivery to book a truck in.' : 'No deliveries match the search or period.') + '</td></tr>');
+                    (scope.intakeBatches.length === 0 ? 'No deliveries at intake. Use + New delivery to book a truck in.'
+                        : 'No deliveries match ' + (filtered ? 'the filters in this period. <button type="button" class="btn btn-link btn-sm p-0 align-baseline js-gi-clear">Clear filters</button>' : 'this period.')) + '</td></tr>');
+                tbody.find('.js-gi-clear').on('click', () => { scope.clearFilters(); scope.filterIntakeBatches(); });
                 return;
             }
+            var limits = scope.extrasLimits || {};
+            // MacView's spec colours on Moist / PV / FFA: green within spec, amber marginal, red overspec.
+            var specCell = function (key, v, dp) {
+                if (v == null || !isFinite(v)) return '<td class="text-end">–</td>';
+                var txt = escHtml(Number(v).toFixed(dp)), band = specBand(limits, key, v), l = limits[key];
+                if (!band) return '<td class="text-end">' + txt + '</td>';
+                var tip = BAND_WORD[band] + (l ? ' · within ' + (l.direction === 'min' ? '≥ ' : '≤ ') + l.green + ', marginal to ' + l.yellow : '');
+                return '<td class="text-end"><span class="gi-spec gi-spec-' + band + '" title="' + escHtml(tip) + '">' + txt + '</span></td>';
+            };
+            var WT = {
+                act: ['ACT', 'Actual weight: every bag weighed'],
+                part: [null, 'Some bags weighed; the rest are still estimates'],
+                est: ['EST', 'Estimate / supplier declared until weighed']
+            };
+            var wtTag = function (r) {
+                var t = WT[r.weight];
+                if (!t) return '';
+                var label = r.weight === 'part' ? (r.weighed + '/' + r.bags) : t[0];
+                var tip = r.weight === 'part' ? r.weighed + ' of ' + r.bags + ' bags weighed; the rest are still estimates' : t[1];
+                return '<span class="gi-wt gi-wt-' + r.weight + '" title="' + escHtml(tip) + '">' + escHtml(label) + '</span>';
+            };
+            var truckCell = function (r) {
+                if (r.truck == null) return '<td class="text-end gi-col-truck">–</td>';
+                return '<td class="text-end gi-col-truck">R ' + escHtml(r.truck.toFixed(2)) +
+                    (r.sharedN > 1 ? '<span class="text-muted" title="' + escHtml('Shared truck: ' + r.sharedN + ' deliveries, cost split by kg') + '"> &#8644;</span>' : '') + '</td>';
+            };
             var gib = (typeof _giBags !== 'undefined') ? _giBags : null;
             var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
             var shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -666,9 +918,11 @@ var _growerIntakeGrid = function () {
                 return n > 0 ? a / n : null;
             };
 
+            // Month breaks only make sense in date order (MacView); any other sort is one flat list.
+            var monthly = scope.sortKey === 'date';
             var groups = [], byKey = {};
             scope.filteredIntakeBatches.forEach((b) => {
-                var key = String(b.received_date || '').slice(0, 7);
+                var key = monthly ? String(b.received_date || '').slice(0, 7) : 'all';
                 if (!byKey[key]) { byKey[key] = { key: key, rows: [] }; groups.push(byKey[key]); }
                 byKey[key].rows.push(b);
             });
@@ -694,12 +948,18 @@ var _growerIntakeGrid = function () {
                 }
                 var nSup = Object.keys(sup).length;
                 var pc = function (v, dp) { return '<td class="text-end">' + (v == null ? '' : escHtml(Number(v).toFixed(dp == null ? 1 : dp))) + '</td>'; };
+                var trAvg = wavg(infos.map((r) => ({ v: r.truck, nis: r.nis })), 'v');
+                if (!monthly) {
+                    label = 'Sorted by ' + $('#intakeBatchesTable .gi-sort[data-sort="' + scope.sortKey + '"]').clone().children().remove().end().text().trim();
+                    fy = 'sort by Date to group by month again';
+                }
                 html += '<tr class="mrow mlabel"><td colspan="' + COLS + '"><b>' + escHtml(label) + '</b>' + (fy ? '<span>' + escHtml(fy) + '</span>' : '') + '</td></tr>' +
                     '<tr class="mrow mfig"><td></td><td>' + g.rows.length + (g.rows.length === 1 ? ' batch' : ' batches') + '</td><td></td>' +
                     '<td>' + nSup + (nSup === 1 ? ' supplier' : ' suppliers') + '</td>' +
                     '<td class="text-end">' + escHtml(_common.formatKg(kg)) + '</td><td class="text-end">' + (bags ? escHtml(bags) : '') + '</td>' +
                     pc(wavg(infos, 'moist')) + pc(wavg(infos, 'skr')) + pc(wavg(infos, 'uskr')) +
                     '<td>' + (due ? due + ' due' : '') + '</td>' + pc(wavg(infos, 'pv'), 2) + pc(wavg(infos, 'ffa'), 2) +
+                    '<td class="text-end gi-col-truck">' + (trAvg == null ? '' : 'R ' + escHtml(trAvg.toFixed(2))) + '</td>' +
                     '<td></td><td>' + (inStock ? inStock + ' in stock' : '') + '</td><td></td></tr>';
 
                 g.rows.forEach((b, i) => {
@@ -763,12 +1023,12 @@ var _growerIntakeGrid = function () {
                     var wetTitle = (b.actual_wet_nis_kg != null ? 'Weighed ' + fmtKg(b.actual_wet_nis_kg) + ' kg' : 'Not weighed yet') + (b.wet_nis_received_kg != null ? ' · declared ' + fmtKg(b.wet_nis_received_kg) + ' kg' : '');
                     html += '<tr class="js-intake-batch-row" data-batch-id="' + id + '">' +
                         '<td title="' + escHtml(_common.formatDateDDMMYYYY ? _common.formatDateDDMMYYYY(b.received_date) : d) + '">' + escHtml(dateTxt) + '</td>' +
-                        '<td>' + batchCell + '</td><td class="text-end">–</td>' +
-                        '<td class="intake-col-grower">' + escHtml(b.grower_name || '') + '</td>' +
-                        '<td class="text-end" title="' + escHtml(wetTitle) + '">' + escHtml(fmtKg(r.nis)) + '</td>' +
+                        '<td>' + batchCell + '</td><td class="text-end">' + (r.job ? escHtml(r.job) : '–') + '</td>' +
+                        '<td class="intake-col-grower" title="' + escHtml(b.grower_name || '') + '">' + escHtml(b.grower_name || '') + '</td>' +
+                        '<td class="text-end" title="' + escHtml(wetTitle) + '">' + escHtml(fmtKg(r.nis)) + wtTag(r) + '</td>' +
                         '<td class="text-end">' + (r.bags == null ? '–' : escHtml(r.bags)) + '</td>' +
-                        num(r.moist) + num(r.skr) + num(r.uskr) +
-                        '<td>' + sample + '</td>' + num(r.pv, 2) + num(r.ffa, 2) +
+                        specCell('moisture', r.moist, 1) + num(r.skr) + num(r.uskr) +
+                        '<td>' + sample + '</td>' + specCell('pv', r.pv, 2) + specCell('ffa', r.ffa, 2) + truckCell(r) +
                         '<td>' + store + '</td><td class="gi-stage-cell">' + stage + '</td>' +
                         '<td class="intake-col-actions mac-table-actions-col">' + pencil + '</td></tr>' +
                         (gib ? gib.tableRow(b.id, COLS) : '');
@@ -960,7 +1220,7 @@ var _growerIntakeGrid = function () {
 
         exportIntakeBatches: () => {
             const scope = _growerIntakeGrid;
-            // The deliveries on screen (search, period, stage and Lab review applied), with the table's columns.
+            // The deliveries on screen (search, period, column filters and Lab testing applied), in the table's order.
             var list = scope.filteredIntakeBatches || [];
             if (!list.length) {
                 if (typeof Swal !== 'undefined') Swal.fire('Info', 'No deliveries to export', 'info');
@@ -976,13 +1236,18 @@ var _growerIntakeGrid = function () {
                 return {
                     received_date: String(b.received_date || '').slice(0, 10),
                     batch_number: macBatchNo.format(b.batch_number || ''),
+                    job: r.job || '',
                     grower_name: b.grower_name || '',
                     declared_kg: b.wet_nis_received_kg != null ? Number(b.wet_nis_received_kg) : '',
                     weighed_kg: b.actual_wet_nis_kg != null ? Number(b.actual_wet_nis_kg) : '',
+                    weight_status: r.weight === 'part' ? r.weighed + ' of ' + r.bags + ' bags weighed' : ({ act: 'Actual', est: 'Estimate' }[r.weight] || ''),
                     bags: r.bags != null ? r.bags : '',
                     moisture: r.moist != null ? pct1(r.moist) : '',
                     skr: r.skr != null ? pct1(r.skr) : '',
                     uskr: r.uskr != null ? pct1(r.uskr) : '',
+                    pv: r.pv != null ? Number(r.pv).toFixed(2) : '',
+                    ffa: r.ffa != null ? Number(r.ffa).toFixed(2) : '',
+                    truck_per_kg: r.truck != null ? r.truck.toFixed(2) : '',
                     lab: labText(r.lab),
                     storage: r.st ? (r.st.allCracked ? 'cracked' : (r.st.notPlaced ? 'To place' : r.st.places.join('; '))) : '',
                     stage: stageLabel(r.stage),
@@ -992,18 +1257,23 @@ var _growerIntakeGrid = function () {
             const columns = [
                 { key: 'received_date', label: 'Received date' },
                 { key: 'batch_number', label: 'Batch' },
+                { key: 'job', label: 'Job' },
                 { key: 'grower_name', label: 'Supplier' },
                 { key: 'declared_kg', label: "Supplier's declared (kg)" },
                 { key: 'weighed_kg', label: 'Weighed total (kg)' },
+                { key: 'weight_status', label: 'Weight' },
                 { key: 'bags', label: 'Bags' },
                 { key: 'moisture', label: 'Moisture %' },
                 { key: 'skr', label: 'SKR %' },
                 { key: 'uskr', label: 'USKR %' },
+                { key: 'pv', label: 'PV' },
+                { key: 'ffa', label: 'FFA %' }
+            ].concat(scope.pricesHidden ? [] : [{ key: 'truck_per_kg', label: 'Truck R/kg' }]).concat([
                 { key: 'lab', label: 'Lab' },
                 { key: 'storage', label: 'Storage' },
                 { key: 'stage', label: 'Stage' },
                 { key: 'still_in_stock_kg', label: 'Still in stock (kg)' }
-            ];
+            ]);
             if (typeof exportUtils !== 'undefined' && exportUtils.exportToCSV) {
                 exportUtils.exportToCSV(rows, 'receiving_deliveries', columns);
             } else if (typeof Swal !== 'undefined') {

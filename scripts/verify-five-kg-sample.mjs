@@ -67,6 +67,13 @@ check('workbook "Correct" table', () => {
   near(r.final_shell_pct, 73.62, 'final shell %');
 });
 
+check('Skin marks counts in Unsound Kernel (11 Dec 2026)', () => {
+  const r = F.calc({ ...workbook, unsound: { ...workbook.unsound, skin_marks_g: 12 } });
+  assert.ok(F.UNSOUND_KEYS.includes('skin_marks_g'), 'skin_marks_g is a breakdown key');
+  near(r.unsound_kernel_g, 237, 'crack-out unsound includes skin marks');
+  near(r.final_unsound_kernel_g, 343.25, 'final USK includes skin marks');
+});
+
 check('saved-sample shape gives the same answer', () => {
   const r = F.fromSaved({
     crack_out: { sound_kernel_g: 850, unsound_kernel_g: 225, shell_g: 3000 },

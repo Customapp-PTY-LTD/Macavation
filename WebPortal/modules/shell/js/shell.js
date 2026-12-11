@@ -178,6 +178,7 @@ var _shell = (function () {
         // MacView period bar (js/mac-period-bar.js); opens on the last 7 days, as MacView does.
         state.bar = MacPeriodBar.mount(document.getElementById('shlPeriodBar'), {
             preset: '7d',
+            remember: 'shell.period',
             onChange: function (r) { state.range = r; render(); }
         });
         $m.on('click' + NS, '#shlAdd', function () { openForm(null); });
