@@ -2661,6 +2661,12 @@ var _dataFunctions = function () {
             }, token);
         },
 
+        /** Load references on deliveries of the last `days` days, with their deliveries (migration 20261211140000). [] when unavailable. */
+        getRecentLoadRefs: async function (days, token = null) {
+            var r = await this._rpcRead('get_recent_load_refs', { p_days: days || 21 }, token);
+            return r && Array.isArray(r.loads) ? r.loads : [];
+        },
+
         // --- Procurement plan ---------------------------------------------------------------
         getProcurementPlan: async function (from, to, token = null) {
             return this._rpcRead('get_procurement_plan', { p_from: from || null, p_to: to || null }, token);
