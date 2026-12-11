@@ -388,3 +388,29 @@ input.nd-est { color: var(--mac-info); font-style: italic; }
 .gi-spec-warn { color: color-mix(in srgb, var(--mac-warning) 55%, var(--mac-text)); background: color-mix(in srgb, var(--mac-warning) 20%, transparent); }
 .gi-spec-bad { color: color-mix(in srgb, var(--mac-danger) 80%, var(--mac-text)); background: color-mix(in srgb, var(--mac-danger) 15%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .gi-rx-table .gi-flt { transition: border-color .15s, box-shadow .15s; } }
+
+/* New delivery: supplier search (type to narrow), kept draft bar (Speedy, 11 Dec 2026) */
+.nd-combo { position: relative; }
+.nd-combo-list {
+    position: absolute; z-index: 1060; top: calc(100% + 2px); left: 0; right: 0;
+    max-height: 280px; overflow-y: auto; margin: 0; padding: 0.25rem 0; list-style: none;
+    background: var(--mac-bg-secondary); color: var(--mac-text);
+    border: 1px solid var(--mac-border-strong); border-radius: var(--mac-radius-md);
+    box-shadow: var(--mac-shadow-lg);
+}
+.nd-combo-list li { padding: 0.45rem 0.75rem; cursor: pointer; display: flex; gap: 0.5rem; align-items: baseline; min-height: 36px; }
+.nd-combo-list li[aria-selected="true"] { background: rgba(var(--mac-green-rgb), 0.12); }
+.nd-combo-list li.nd-combo-current::after { content: '\2713'; margin-left: auto; color: var(--mac-green); }
+.nd-combo-list li .nd-combo-code { color: var(--mac-text-tertiary); font-size: 0.85em; }
+.nd-combo-list li mark { padding: 0; background: rgba(var(--mac-warning-rgb), 0.35); color: inherit; border-radius: 2px; }
+.nd-combo-list li.nd-combo-empty { cursor: default; color: var(--mac-text-secondary); flex-wrap: wrap; }
+.nd-combo-list li.nd-combo-add { color: var(--mac-green); font-weight: 600; border-top: 1px solid var(--mac-border); }
+.nd-draft {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem;
+    background: rgba(var(--mac-info-rgb), 0.07); border: 1px solid rgba(var(--mac-info-rgb), 0.3);
+    border-radius: var(--mac-radius-md);
+}
+.nd-draft[hidden], .nd-draft [hidden] { display: none !important; }
+.nd-load-match { color: var(--mac-green); }
+@media (prefers-reduced-motion: no-preference) { .nd-combo-list { animation: ndComboIn 0.08s ease-out; } }
+@keyframes ndComboIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }

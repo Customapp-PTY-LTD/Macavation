@@ -9,6 +9,19 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
+            <!-- Half-typed delivery kept on this device (Speedy, 11 Dec 2026): shown when the form reopens with it. -->
+            <div class="nd-draft mb-3" id="intakeDraftBar" role="status" hidden>
+                <i class="fas fa-clock-rotate-left me-1" aria-hidden="true"></i>
+                <span id="intakeDraftText">Carrying on where you left off.</span>
+                <span class="ms-auto d-flex gap-2 align-items-center" id="intakeDraftActions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="intakeDraftRestartBtn">Start again</button>
+                </span>
+                <span class="ms-auto d-flex gap-2 align-items-center" id="intakeDraftConfirm" hidden>
+                    <span class="small fw-semibold">Clear everything typed?</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="intakeDraftRestartYes">Yes, start again</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="intakeDraftRestartNo">No</button>
+                </span>
+            </div>
             <form id="createKernelBatchForm" novalidate>
                 <!-- Read the transporter's proof of delivery with AI (read-import-file / read_pod). Fills the form; nothing is saved until Save. -->
                 <div class="nd-pod mb-3" id="intakePodCard">
@@ -25,14 +38,22 @@
                     <input type="date" class="form-control" id="intakeBatchReceivedDate">
                 </div>
                 <div class="mb-3">
-                    <label for="intakeBatchGrower" class="form-label">Supplier <span class="text-danger">*</span></label>
-                    <div class="d-flex gap-2">
-                        <select class="form-select flex-grow-1" id="intakeBatchGrower">
-                            <option value="">Select supplier</option>
-                        </select>
+                    <label for="intakeSupplierSearch" class="form-label">Supplier <span class="text-danger">*</span></label>
+                    <div class="d-flex gap-2 align-items-start">
+                        <!-- Type to narrow the list (Speedy, 11 Dec 2026). The hidden select stays the value
+                             everything else reads and sets (POD reader, add supplier, save). -->
+                        <div class="nd-combo flex-grow-1">
+                            <input type="text" class="form-control" id="intakeSupplierSearch" role="combobox" aria-autocomplete="list"
+                                aria-expanded="false" aria-controls="intakeSupplierList" autocomplete="off" spellcheck="false"
+                                placeholder="Type part of the name or the supplier code">
+                            <ul class="nd-combo-list" id="intakeSupplierList" role="listbox" aria-label="Suppliers" hidden></ul>
+                            <select class="d-none" id="intakeBatchGrower" tabindex="-1" aria-hidden="true">
+                                <option value="">Select supplier</option>
+                            </select>
+                        </div>
                         <button type="button" class="btn btn-outline-primary" id="intakeAddSupplierBtn" title="Add new supplier"><i class="fas fa-plus"></i></button>
                     </div>
-                    <small class="text-muted">Supplier code is used in batch naming (e.g. BN 01.26.01).</small>
+                    <small class="text-muted">Supplier code is used in batch naming (e.g. BN 01.26.91: supplier 01, year 26, job 91).</small>
                     <!-- Inline Add new supplier form (no SweetAlert – avoids focus/aria-hidden issues) -->
                     <div id="intakeNewSupplierForm" class="mt-3 p-3 border rounded bg-light" style="display: none;">
                         <h6 class="mb-2">Add new supplier</h6>
@@ -145,6 +166,14 @@
                         <input type="text" class="form-control" id="intakeDeliveryNoteRef" autocomplete="off">
                         <small class="text-muted">From the transporter's paperwork</small>
                     </div>
+                    <!-- Load reference (Speedy, 11 Dec 2026; MacView's load group): one truck that collects from
+                         several growers. Same text on each delivery = one truck, its rate split by kg in My Day. -->
+                    <div class="col-md-6">
+                        <label for="intakeLoadRef" class="form-label">Load Reference <span class="text-muted small">optional</span></label>
+                        <input type="text" class="form-control" id="intakeLoadRef" list="intakeLoadRefList" maxlength="60" autocomplete="off" spellcheck="false">
+                        <datalist id="intakeLoadRefList"></datalist>
+                        <small class="text-muted d-block" id="intakeLoadRefHint">One truck collecting from several growers: give each of their deliveries the same load reference.</small>
+                    </div>
                     <div class="col-md-6">
                         <label for="intakeTransportType" class="form-label">Transport Type <span class="text-danger">*</span></label>
                         <select class="form-select" id="intakeTransportType"><option value="">Select transport type</option></select>
@@ -233,7 +262,9 @@
             </form>
         </div>
         <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-outline-danger me-auto" id="intakeDiscardBtn" hidden>Discard delivery</button>
+            <span class="small text-muted me-2" id="intakeKeptNote" hidden>Closing keeps what you typed.</span>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
             <button type="button" class="btn btn-primary" id="saveCreateKernelBatchBtn" data-action-perm="grower.intake.create"><i class="fas fa-save me-1"></i><span id="saveCreateKernelBatchLabel">Save delivery</span></button>
         </div>
     </div>

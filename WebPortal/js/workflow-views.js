@@ -960,14 +960,22 @@ var _workflowViews = function () {
             var others = (this._lastTasks || []).filter(function (t) {
                 return t.kind === 'transport_rate' && String(t.id) !== String(taskId) && t.kernel_id && Number(t.weighed_kg) > 0;
             });
+            // Load reference typed at New delivery (Speedy, 11 Dec 2026; migration 20261211140000): the other
+            // deliveries with the same one came on this truck, so they are listed first and ticked already.
+            var loadKey = String(task.load_ref || '').trim().toUpperCase();
+            var onLoad = function (t) { return !!loadKey && String(t.load_ref || '').trim().toUpperCase() === loadKey; };
+            others.sort(function (a, b) { return (onLoad(b) ? 1 : 0) - (onLoad(a) ? 1 : 0); });
+            var loadMates = others.filter(onLoad).length;
             var sharedHtml = '<div class="form-check text-start mt-2"><input class="form-check-input" type="checkbox" id="wvShared"' + (others.length && kg > 0 ? '' : ' disabled') + '>' +
                 '<label class="form-check-label" for="wvShared">Shared load: this truck also brought other deliveries' +
                 (others.length && kg > 0 ? '' : ' <span class="text-muted">(no other deliveries are waiting for a rate)</span>') + '</label></div>' +
                 '<div class="text-start small d-none mt-1 border rounded p-2" id="wvSharedBox">' +
-                '<div class="text-muted mb-1">Tick the deliveries on the same truck. Type the rate for the whole truck above; it is split by kg.</div>' +
+                '<div class="text-muted mb-1">' + (loadMates
+                    ? 'Load ' + esc(task.load_ref) + ': the deliveries with the same load reference are ticked. '
+                    : 'Tick the deliveries on the same truck. ') + 'Type the rate for the whole truck above; it is split by kg.</div>' +
                 others.map(function (t, i) {
-                    return '<div class="form-check"><input class="form-check-input wv-shared-pick" type="checkbox" id="wvSh' + i + '" data-kernel="' + esc(t.kernel_id) + '" data-kg="' + esc(Number(t.weighed_kg)) + '" data-batch="' + esc(t.batch_number || '') + '">' +
-                        '<label class="form-check-label" for="wvSh' + i + '">' + esc((t.batch_number || '') + ' · ' + (t.supplier || '') + ' · ' + _common.formatKg(Number(t.weighed_kg)) + ' kg' + (t.transporter ? ' · ' + t.transporter : '')) + '</label></div>';
+                    return '<div class="form-check"><input class="form-check-input wv-shared-pick" type="checkbox" id="wvSh' + i + '" data-kernel="' + esc(t.kernel_id) + '" data-kg="' + esc(Number(t.weighed_kg)) + '" data-batch="' + esc(t.batch_number || '') + '"' + (onLoad(t) ? ' checked' : '') + '>' +
+                        '<label class="form-check-label" for="wvSh' + i + '">' + esc((t.batch_number || '') + ' · ' + (t.supplier || '') + ' · ' + _common.formatKg(Number(t.weighed_kg)) + ' kg' + (t.transporter ? ' · ' + t.transporter : '') + (t.load_ref ? ' · load ' + t.load_ref : '')) + '</label></div>';
                 }).join('') + '<div class="mt-2" id="wvSharedSplit"></div></div>';
             var result = await Swal.fire({
                 title: 'Transport rate · ' + (task.batch_number || ''),
@@ -975,6 +983,7 @@ var _workflowViews = function () {
                     row('Supplier', task.supplier) +
                     row('Transporter', task.transporter ? task.transporter + (task.transport_type ? ' (' + task.transport_type + ')' : '') : '') +
                     row('Delivery note', task.delivery_note) +
+                    (task.load_ref ? row('Load reference', task.load_ref) : '') +
                     row('Pallets · weighed', (pallets || '—') + ' · ' + (kg ? _common.formatKg(kg) + ' kg' : '—')) + '</dl>' +
                     (pickerHtml ? '<div class="mb-3">' + pickerHtml + '</div>' : '') +
                     '<div class="text-start"><label for="wvRateZar" class="form-label fw-semibold">Transport Rate (R, whole trip)</label>' +
@@ -1019,6 +1028,7 @@ var _workflowViews = function () {
                         showSplit();
                     });
                     document.querySelectorAll('.wv-shared-pick').forEach(function (p) { p.addEventListener('change', showSplit); });
+                    if (loadMates && kg > 0) { sharedTick.checked = true; sharedTick.dispatchEvent(new Event('change')); }
                     input.addEventListener('input', showSplit);
                     input.addEventListener('input', showRates);
                     if (pickerHtml) {
