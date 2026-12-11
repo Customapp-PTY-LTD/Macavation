@@ -223,7 +223,7 @@ var _kpCracking = (function () {
         bind();
         var barHost = document.getElementById('kpCrackPeriod');
         if (typeof MacPeriodBar !== 'undefined' && barHost) {
-            state.bar = MacPeriodBar.mount(barHost, { preset: '7d', onChange: function (r) { state.range = { from: r.from, to: r.to }; load(); } });
+            state.bar = MacPeriodBar.mount(barHost, { preset: '7d', remember: 'kernelProduction.cracking.period', onChange: function (r) { state.range = { from: r.from, to: r.to }; load(); } });
         }
         var r0 = state.bar ? state.bar.range() : null;
         state.range = r0 ? { from: r0.from, to: r0.to } : { from: MacTargetChart.addDays(today(), -6), to: today() };

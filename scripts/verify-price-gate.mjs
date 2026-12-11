@@ -27,6 +27,8 @@ const GATED = [
   'get_customer_performance', 'get_kernel_stock_prices', 'get_shell_overview',
   // round 4: budgets and the Targets screen's rand rows
   'get_budget_year', 'set_budget_month', 'get_report_targets_grid', 'upsert_report_period_target',
+  // 11 Dec 2026: Receiving's truck R/kg
+  'get_receiving_extras',
 ];
 
 const problems = [];

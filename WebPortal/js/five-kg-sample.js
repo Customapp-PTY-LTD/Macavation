@@ -6,7 +6,7 @@
  * table) is the spec:
  *   floating dry = floating wet / total wet x pre-float sound kernel     -> final Sound Kernel
  *   sinking dry  = sinking wet  / total wet x pre-float sound kernel     -> "Sinkers" row
- *   unsound (crack-out) = sum of the 9 breakdown weights
+ *   unsound (crack-out) = sum of the breakdown weights (10 since Skin marks, 11 Dec 2026)
  *   final Unsound Kernel = unsound (crack-out) + sinking dry
  *   water weight = total wet - pre-float sound kernel (% of pre-float)
  * Shell and the grand total do not change.
@@ -20,7 +20,7 @@
     'use strict';
 
     var UNSOUND_KEYS = ['germination_g', 'late_stinkbug_g', 'early_stinkbug_g', 'dark_centre_g', 'mould_g',
-        'rotten_g', 'immature_split_g', 'shrivelled_g', 'nut_borer_g'];
+        'rotten_g', 'immature_split_g', 'shrivelled_g', 'nut_borer_g', 'skin_marks_g'];
 
     function num(v) {
         if (v === null || v === undefined || v === '') return null;

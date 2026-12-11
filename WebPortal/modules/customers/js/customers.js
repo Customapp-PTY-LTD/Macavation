@@ -405,11 +405,15 @@ var _customers = (function () {
         var $m = $('#cusModule');
         $m.off(NS);
         state.history = null;
+        // Reopen on the period last chosen here (js/mac-remember.js); a custom date range is not kept.
+        var keptPeriod = typeof MacRemember !== 'undefined' ? MacRemember.get('customers.period', null) : null;
+        if (keptPeriod && keptPeriod !== 'custom' && MacPeriods.optionsHtml(state.period).indexOf('value="' + keptPeriod + '"') >= 0) state.period = keptPeriod;
         $('#cusPeriod').html(MacPeriods.optionsHtml(state.period));
         $('#cusKind').val(state.kind); $('#cusMkt').val(state.mkt); $('#cusShow').val(state.show); $('#cusSearch').val(state.q);
         $('.cus-custom').toggleClass('d-none', state.period !== 'custom');
         $m.on('change' + NS, '#cusPeriod', function () {
             state.period = this.value;
+            if (typeof MacRemember !== 'undefined') MacRemember.set('customers.period', state.period);
             $('.cus-custom').toggleClass('d-none', state.period !== 'custom');
             if (state.period === 'custom' && !$('#cusFrom').val() && state.range) { $('#cusFrom').val(state.range.from); $('#cusTo').val(state.range.to); }
             load();

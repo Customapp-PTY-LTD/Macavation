@@ -227,6 +227,7 @@ var _kernelSalesView = (function () {
         if (typeof MacPeriodBar === 'undefined' || typeof MacPeriods === 'undefined') return;
         state.bar = MacPeriodBar.mount(document.getElementById('kdPeriodBar'), {
             preset: '7d',
+            remember: 'kernelSales.period',
             onChange: function (r) { state.range = r; load(false); }
         });
         state.range = state.bar ? state.bar.range() : MacPeriods.range('7d');
