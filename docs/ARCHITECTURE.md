@@ -123,6 +123,22 @@ sequenceDiagram
   be executed by the `anon` role, and only 10 of them read `role_permissions`. `X-User-Id` is set by the
   browser and can be spoofed. Tables themselves are closed (anon has no table privileges; everything goes
   through functions). See `docs/RBAC_GUIDE.md` and section 3a.
+- **The gatekeeper (being rolled out, December 2026).** `public.mac_check_request()` is a PostgREST
+  pre-request function that runs before every anon-key request. It checks the `x-mac-session` header
+  (the login token, matched against `assistant_sessions`), then the user's `role_permissions`
+  (`function:<name>:EXECUTE`), like the old Lambda did. Functions any signed-in user may call, and the
+  three login-page functions, are listed in `gatekeeper_open_functions`. A verified session also becomes
+  the audit actor (`app.user_id`), so the trail no longer trusts `X-User-Id`. The mode is set in
+  `gatekeeper_settings`:
+  - `log` writes `MAC_GATEKEEPER would_refuse ...` to the Postgres log;
+  - `enforce` refuses with 401 or 403;
+  - `off` does nothing.
+
+  Status 2026-12-08: dev = `log`; production = not installed. Undo in seconds:
+  `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';`.
+  Migrations `20261208150000_db_gatekeeper.sql` and `20261208160000_gatekeeper_unassigned_functions.sql`.
+  **A new function needs `role_permissions` rows (or a `gatekeeper_open_functions` row), or it will be
+  refused once enforced.**
 
 ### 3a. Permissions: three layers, one of them enforced on the server
 
