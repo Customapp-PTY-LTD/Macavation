@@ -990,7 +990,7 @@ var _growerIntakeGrid = function () {
                     if (!isIntakeStage(b)) sample = (b._released || sampleDone) ? '<span class="rsabtn done is-ro">&#10003; Done</span>' : '–';
                     else if (!checklistDone) sample = '<button type="button" class="rsabtn js-intake-checklist-btn" data-batch-id="' + id + '" title="Receiving checklist, then the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
                     else if (!sampleDone) sample = '<button type="button" class="rsabtn js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="Take the intake sample"><i class="fas fa-vial" aria-hidden="true"></i> Do</button>';
-                    else sample = '<button type="button" class="rsabtn done js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="View the intake sample">&#10003; Done</button>';
+                    else sample = '<button type="button" class="rsabtn done js-intake-sample-btn" data-batch-id="' + id + '" data-batch-number="' + escHtml(batchNum) + '" title="View the 5 kg sample analysis (sound kernel)">&#10003; Done</button>';
 
                     var store = '–';
                     if (r.st) {

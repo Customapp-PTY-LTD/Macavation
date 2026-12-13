@@ -2827,6 +2827,14 @@ var _dataFunctions = function () {
             }, token);
         },
 
+        /** Stockholding cog (MacView location levels): ideal and capacity of one storage area; blank = none. */
+        setNisStorageAreaLevels: async function (code, idealKg, capacityKg, token = null) {
+            var n = function (v) { return (v === '' || v == null) ? null : Number(v); };
+            return this._rpcWrite('set_nis_storage_area_levels', {
+                p_code: code, p_ideal_kg: n(idealKg), p_capacity_kg: n(capacityKg)
+            }, token);
+        },
+
         // --- Kernel style prices --------------------------------------------------------------
         getKernelStylePrices: async function (customerId, asOf, token = null) {
             return this._rpcRead('get_kernel_style_prices', { p_customer_id: customerId || null, p_as_of: asOf || null }, token);
