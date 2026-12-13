@@ -342,6 +342,8 @@ var _suppliers = (function () {
                     '<div class="w-100 small text-muted" id="supGpsHint">In Google Maps, press and hold (or right-click) on the farm and copy the numbers that appear.</div>';
             }
             h += '</div></div></div>';
+            // Grower statements for this supplier (13 Dec 2026, js/grower-statement.js); hidden without prices.
+            if (typeof GrowerStatement !== 'undefined') h += '<div class="card mb-3 gs-card"><div class="card-body p-2"><h6 class="mb-2">Batch statements</h6><div id="supGs"></div></div></div>';
         }
         // By financial year
         var fy = {};
@@ -375,6 +377,7 @@ var _suppliers = (function () {
         }
         if (!rows.length && !orows.length) h += '<div class="text-muted">No deliveries recorded for this supplier yet.</div>';
         $('#supModalBody').html(h);
+        if (s && document.getElementById('supGs')) GrowerStatement.list(document.getElementById('supGs'), { supplierId: s.id, quietIfHidden: true, filter: 'all' });
     }
 
     async function savePin(id, clear) {

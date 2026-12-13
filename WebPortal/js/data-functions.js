@@ -2154,7 +2154,9 @@ var _dataFunctions = function () {
                 'save_transfer_price', 'remove_transfer_price', 'save_cost_category', 'save_margin_floor',
                 'set_delivery_nut_price', 'get_delivery_nut_cost', 'portal_actor_sees_margins',
                 'get_monthly_costs', 'save_monthly_costs',
-                'get_costs_margins', 'get_batch_margins'];
+                'get_costs_margins', 'get_batch_margins',
+                'save_grower_price_scale', 'remove_grower_price_scale', 'save_grower_deduction', 'remove_grower_deduction',
+                'get_grower_pay_preview', 'save_kernel_cost_split'];
             if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown costs function.' };
             // The save_* / set_* functions declare no DEFAULTs, so every argument must reach PostgREST -
             // a stripped null (new row p_id, cleared margin floor, p_notes) makes it "Could not find the
@@ -2245,6 +2247,16 @@ var _dataFunctions = function () {
             } catch (e) {
                 return null;
             }
+        },
+        /** Grower statements (js/grower-statement.js, migration 20261213160000). Sends p_user_id where the function takes it. */
+        growerStatementCall: async function (fn, params, token = null) {
+            const withUser = ['approve_grower_statement', 'reopen_grower_statement', 'send_grower_statement', 'record_grower_invoice', 'mark_grower_paid'];
+            const allowed = withUser.concat(['get_grower_statement', 'list_grower_statements']);
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown statement function.' };
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
+            if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
+            return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
         },
         requestKernelInvoice: async function (kernelId, note, token = null) {
             return this._kpUnwrap(await this.callFunction('request_kernel_invoice', {

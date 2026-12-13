@@ -1,12 +1,16 @@
 /**
  * Costs settings (route 'costs-settings'; MacView round 5, phase 1, 30 Nov 2026).
  *
- * Four tabs, all from get_costs_settings (migration 20261130090000):
+ * Five tabs, all from get_costs_settings (migrations 20261130090000, 20261213120000):
  *   Nut prices      which price sources are used and in what order (first found wins), and the
  *                   contract / supplier price list / season default prices, valid from/to.
  *                   The price typed on one delivery is entered on the delivery itself.
+ *   Grower pay      the season sliding scale (SKR bands -> price per kg sound kernel, rand or US$)
+ *                   and the deductions off the grower's payout (SAMAC levy etc.), a calculator, and
+ *                   the last batches worked out on the scale (get_grower_pay_preview).
  *   Cost categories the rows of the Monthly costs grid; which plants each is entered for and how
- *                   each plant's share is split. Each category is also a Budgets cost line.
+ *                   each plant's share is split. Each category is also a Budgets cost line. Also how
+ *                   the kernel cost is shared between kernel products (by selling price or per kg).
  *   Transfer prices price per kg for material the kernel plant sends to the oil plant.
  *   Margin alerts   the lowest acceptable margin % per product.
  *
@@ -19,14 +23,18 @@ var _costsSettings = (function () {
     'use strict';
 
     var NS = '.cst';
-    var state = { tab: 'nut', data: null, editNut: null, editTransfer: null };
+    var state = { tab: 'nut', data: null, editNut: null, editTransfer: null, editScale: null, editDed: null, preview: null, calc: { skr: '', kg: '' } };
 
     var SOURCES = {
         delivery: { label: 'Price on the delivery', help: 'Typed on the delivery at intake or afterwards. Tick "paid / confirmed" to make it final.' },
+        sliding_scale: { label: 'Grower sliding scale', help: 'Kg sound kernel x the season scale price for the batch\'s SKR (Grower pay tab). Final once the job card is approved.' },
         contract: { label: 'Supplier contract price', help: 'A price per kg agreed with one supplier, valid from/to.' },
         supplier_list: { label: 'Supplier price list', help: 'A supplier\'s default price per kg, valid from/to.' },
         season_default: { label: 'Season default price', help: 'One price per kg for every supplier, valid from/to.' }
     };
+    var DED_BASES = { pct_of_amount: '% of the amount', per_kg_sound: 'R per kg sound kernel', per_kg_nis: 'R per kg nut-in-shell' };
+    var PAY_BASIS = { job_card: 'Job card', packed: 'Packed so far (estimate)', sample: 'Intake sample (estimate)', none: '' };
+    var MISSING = { no_scale: 'No scale for this date', no_yield: 'No yield yet (no job card, packing or sample SKR)', no_price: 'Scale has no price' };
     var KINDS = { contract: 'Contract', supplier_list: 'Price list', season_default: 'Season default' };
     var MATERIALS = { oil_kernel: 'Oil kernel (unsound kernel)', cracker_dust: 'Cracker dust', kernel_dust: 'Kernel dust' };
     var BASES = {
@@ -63,6 +71,7 @@ var _costsSettings = (function () {
 
     async function load() {
         var d = await dataFunctions.costsCall('get_costs_settings', {});
+        if (d && d.success !== false && state.tab === 'grower') state.preview = null;
         if (!d || d.success === false) {
             $('#cstBody').html('<div class="alert alert-warning">' + esc((d && d.error) || 'Costs settings are not set up on this database yet.') + '</div>');
             return;
@@ -73,9 +82,10 @@ var _costsSettings = (function () {
 
     function render() {
         $('#cstModule [data-csttab]').each(function () { $(this).toggleClass('active', $(this).attr('data-csttab') === state.tab); });
-        var h = { nut: renderNut, cat: renderCategories, transfer: renderTransfer, floor: renderFloors }[state.tab]();
+        var h = { nut: renderNut, grower: renderGrower, cat: renderCategories, transfer: renderTransfer, floor: renderFloors }[state.tab]();
         if (!canEdit()) h = '<p class="cst-help">You can look at these settings. Procurement and admins change them.</p>' + h;
         $('#cstBody').html(h);
+        if (state.tab === 'grower') { refreshCovers(); if (!state.preview) loadPreview(); }
         if (!canEdit()) {
             // Look-only: no edit buttons, inputs shown but not changeable (tabs live outside #cstBody).
             $('#cstBody').find('button').remove();
@@ -159,6 +169,204 @@ var _costsSettings = (function () {
         if (r) { toast('Nut price saved.'); state.editNut = null; load(); }
     }
 
+
+    // ------------------------------------------------------------------ Grower pay
+    function money(v, cur) { if (!has(v)) return '—'; return (cur === 'USD' ? 'US$ ' : 'R ') + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function kg(v) { return has(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' kg' : '—'; }
+    function pct(v) { return has(v) ? Number(v).toFixed(2) + ' %' : '—'; }
+    function sortedBands(b) { return (b || []).slice().sort(function (x, y) { return Number(x.from_pct) - Number(y.from_pct); }); }
+    function bandRange(bands, i) {
+        var next = bands[i + 1];
+        return pct(bands[i].from_pct).replace(' %', '') + (next ? ' – ' + (Number(next.from_pct) - 0.01).toFixed(2) + ' %' : ' % and up');
+    }
+    function currentScale() { return (state.data.grower_scales || []).filter(function (g) { return g.status === 'current'; })[0] || null; }
+    function currentDeds() { return (state.data.grower_deductions || []).filter(function (d) { return d.status === 'current'; }); }
+    function dedText(d) { return d.basis === 'pct_of_amount' ? Number(d.rate) + ' %' : 'R ' + Number(d.rate).toFixed(4).replace(/0{1,2}$/, '') + ' per kg ' + (d.basis === 'per_kg_sound' ? 'sound kernel' : 'NIS'); }
+
+    /** Same arithmetic as _grower_pay_for_delivery, for the calculator only. */
+    function calcPay(scale, deds, skr, soundKg, wetKg) {
+        if (!scale || !(skr >= 0) || !(soundKg > 0)) return null;
+        var band = null;
+        sortedBands(scale.bands).forEach(function (b) { if (Number(b.from_pct) <= skr) band = b; });
+        if (!band) return null;
+        var fx = scale.currency === 'USD' ? Number(scale.fx_rate) : 1;
+        var gross = Math.round(soundKg * Number(band.price_per_kg) * fx * 100) / 100, tot = 0;
+        var lines = deds.map(function (d) {
+            var a = d.basis === 'pct_of_amount' ? gross * d.rate / 100 : d.basis === 'per_kg_sound' ? soundKg * d.rate : (wetKg || 0) * d.rate;
+            a = Math.round(a * 100) / 100; tot += a;
+            return { label: d.label, text: dedText(d), amount: a };
+        });
+        return { band: band, gross: gross, lines: lines, ded: Math.round(tot * 100) / 100, pay: Math.round((gross - tot) * 100) / 100, fx: fx };
+    }
+
+    function renderGrower() {
+        var D = state.data, h = '', cur = currentScale(), deds = currentDeds();
+        h += '<p class="cst-help">Growers are paid per kg of <strong>sound kernel</strong>. The batch\'s sound kernel recovery (SKR = sound kernel kg / wet nut-in-shell kg) picks the band, and the band sets the price per kg. ' +
+            'Sound kernel = styles ' + esc((D.sound_styles || []).join(', ')) + ' (7/8 is butter and is not counted). The job card sets the final figure; until it is approved the cost is an estimate.</p>';
+
+        // Scales
+        var scales = D.grower_scales || [];
+        h += '<div class="row g-3"><div class="col-xl-7"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><strong>Season sliding scales</strong>' +
+            (state.editScale ? '' : '<button type="button" class="btn btn-primary btn-sm" id="cstScaleNew"><i class="fas fa-plus me-1"></i>New scale</button>') + '</div>';
+        if (state.editScale) h += '<div class="card-body">' + scaleForm(state.editScale) + '</div>';
+        else if (!scales.length) h += '<div class="card-body text-muted">No scale yet. Until there is one, batches use the next price source on the Nut prices tab.</div>';
+        else {
+            h += '<div class="table-responsive"><table class="table table-sm mb-0 align-middle"><thead><tr><th>Scale</th><th>Valid</th><th>Status</th><th class="d-none d-md-table-cell">Bands</th><th></th></tr></thead><tbody>' +
+                scales.map(function (g) {
+                    var b = sortedBands(g.bands);
+                    return '<tr><td><strong>' + esc(g.name) + '</strong><div class="cst-help">' + (g.currency === 'USD' ? 'US$, R ' + esc(Number(g.fx_rate).toFixed(2)) + ' per US$' : 'Rand') + (g.notes ? ' · ' + esc(g.notes) : '') + '</div></td>' +
+                        '<td class="text-nowrap">' + esc(day(g.valid_from)) + ' – ' + esc(day(g.valid_to) || 'open') + '</td><td>' + statusHtml(g.status) + '</td>' +
+                        '<td class="cst-help d-none d-md-table-cell">' + b.length + ' band' + (b.length === 1 ? '' : 's') + ', ' + esc(money(b[0].price_per_kg, g.currency)) + (b.length > 1 ? ' to ' + esc(money(b[b.length - 1].price_per_kg, g.currency)) : '') + ' /kg</td>' +
+                        '<td class="text-end text-nowrap"><button type="button" class="btn btn-link btn-sm p-0 me-2" data-scaleedit="' + esc(g.id) + '">Change</button>' +
+                        '<button type="button" class="btn btn-link btn-sm p-0 me-2" data-scalecopy="' + esc(g.id) + '">Copy to new season</button>' +
+                        '<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-scaledel="' + esc(g.id) + '">Remove</button></td></tr>' +
+                        (g.status === 'current' ? '<tr><td colspan="5" class="pt-0 cst-bands-cell">' + bandTable(b, g.currency) + '</td></tr>' : '');
+                }).join('') + '</tbody></table></div>';
+        }
+        h += '</div></div>';
+
+        // Deductions + calculator
+        h += '<div class="col-xl-5">' + dedCard(D) + calcCard(cur, deds) + '</div></div>';
+        h += previewCard();
+        return h;
+    }
+
+    function bandTable(b, cur) {
+        return '<div class="cst-bands">' + b.map(function (x, i) {
+            return '<span class="cst-band"><span class="cst-help">SKR ' + esc(bandRange(b, i)) + '</span><strong>' + esc(money(x.price_per_kg, cur)) + '</strong></span>';
+        }).join('') + '</div>';
+    }
+
+    function scaleForm(e) {
+        var bands = e.bands && e.bands.length ? e.bands : [{ from_pct: 0, price_per_kg: '' }];
+        var h = '<div class="row g-2">' +
+            '<div class="col-sm-5"><label class="form-label small mb-0" for="cstScName">Name</label><input type="text" class="form-control form-control-sm" id="cstScName" maxlength="60" placeholder="e.g. 2027 season" value="' + esc(e.name || '') + '"></div>' +
+            '<div class="col-sm-3"><label class="form-label small mb-0" for="cstScCur">Currency</label><select class="form-select form-select-sm" id="cstScCur"><option value="ZAR"' + (e.currency !== 'USD' ? ' selected' : '') + '>Rand</option><option value="USD"' + (e.currency === 'USD' ? ' selected' : '') + '>US dollar</option></select></div>' +
+            '<div class="col-sm-4' + (e.currency === 'USD' ? '' : ' d-none') + '" id="cstScFxWrap"><label class="form-label small mb-0" for="cstScFx">Rand per US$</label><input type="text" inputmode="decimal" class="form-control form-control-sm cst-num" id="cstScFx" value="' + esc(has(e.fx_rate) ? e.fx_rate : '') + '"></div>' +
+            '<div class="col-sm-4"><label class="form-label small mb-0" for="cstScFrom">Valid from</label><input type="date" class="form-control form-control-sm" id="cstScFrom" value="' + esc(e.valid_from || state.data.today || '') + '"></div>' +
+            '<div class="col-sm-4"><label class="form-label small mb-0" for="cstScTo">Valid to (blank = open)</label><input type="date" class="form-control form-control-sm" id="cstScTo" value="' + esc(e.valid_to || '') + '"></div>' +
+            '<div class="col-sm-4"><label class="form-label small mb-0" for="cstScNotes">Notes</label><input type="text" class="form-control form-control-sm" id="cstScNotes" maxlength="300" value="' + esc(e.notes || '') + '"></div>' +
+            '<div class="col-12"><table class="table table-sm mb-1 align-middle w-auto"><thead><tr><th class="small">SKR from (%)</th><th class="small">Price per kg sound kernel</th><th class="small cst-help fw-normal">Covers</th><th></th></tr></thead><tbody id="cstBands">' +
+            bands.map(function (b, i) { return bandRow(b, i); }).join('') + '</tbody></table>' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstBandAdd"><i class="fas fa-plus me-1"></i>Add band</button>' +
+            '<div class="cst-help mt-1">Type each band\'s lowest SKR. The first band starts at 0 %. A batch at exactly a band\'s "from" SKR gets that band\'s price.</div></div>' +
+            '<div class="col-12 d-flex gap-2"><button type="button" class="btn btn-primary btn-sm" id="cstScSave">' + (e.id ? 'Save changes' : 'Add scale') + '</button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstScCancel">Cancel</button></div></div>';
+        return h;
+    }
+    function bandRow(b, i) {
+        return '<tr data-band="' + i + '"><td><input type="text" inputmode="decimal" class="form-control form-control-sm cst-num cst-input-sm" data-bandfrom value="' + esc(has(b.from_pct) ? b.from_pct : '') + '"' + (i === 0 ? ' readonly' : '') + ' aria-label="SKR from %"></td>' +
+            '<td><input type="text" inputmode="decimal" class="form-control form-control-sm cst-num cst-input-sm" data-bandprice value="' + esc(has(b.price_per_kg) ? b.price_per_kg : '') + '" aria-label="Price per kg sound kernel"></td>' +
+            '<td class="cst-help" data-bandcovers></td>' +
+            '<td>' + (i === 0 ? '' : '<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-banddel title="Remove band"><i class="fas fa-times"></i></button>') + '</td></tr>';
+    }
+    function readBands() {
+        var out = [];
+        $('#cstBands tr').each(function () { out.push({ from_pct: num($(this).find('[data-bandfrom]').val()), price_per_kg: num($(this).find('[data-bandprice]').val()) }); });
+        return out;
+    }
+    function refreshCovers() {
+        var rows = $('#cstBands tr').toArray().map(function (tr) { return { tr: tr, f: num($(tr).find('[data-bandfrom]').val()) }; });
+        var sorted = rows.filter(function (r) { return isFinite(r.f); }).sort(function (a, b) { return a.f - b.f; });
+        rows.forEach(function (r) {
+            var i = sorted.indexOf(r), next = sorted[i + 1];
+            $(r.tr).find('[data-bandcovers]').text(i < 0 ? '' : r.f.toFixed(2) + (next ? ' – ' + (next.f - 0.01).toFixed(2) + ' %' : ' % and up'));
+        });
+    }
+
+    function dedCard(D) {
+        var e = state.editDed, rows = D.grower_deductions || [];
+        var h = '<div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><strong>Deductions off the grower\'s payout</strong>' +
+            (e ? '' : '<button type="button" class="btn btn-outline-primary btn-sm" id="cstDedNew"><i class="fas fa-plus me-1"></i>Add</button>') + '</div>';
+        if (e) {
+            h += '<div class="card-body"><div class="row g-2">' +
+                '<div class="col-sm-6"><label class="form-label small mb-0" for="cstDedLabel">Name</label><input type="text" class="form-control form-control-sm" id="cstDedLabel" maxlength="60" placeholder="SAMAC levy" value="' + esc(e.label || '') + '"></div>' +
+                '<div class="col-sm-6"><label class="form-label small mb-0" for="cstDedBasis">Worked out as</label><select class="form-select form-select-sm" id="cstDedBasis">' +
+                Object.keys(DED_BASES).map(function (k) { return '<option value="' + k + '"' + (k === (e.basis || 'pct_of_amount') ? ' selected' : '') + '>' + esc(DED_BASES[k]) + '</option>'; }).join('') + '</select></div>' +
+                '<div class="col-sm-4"><label class="form-label small mb-0" for="cstDedRate">Rate</label><input type="text" inputmode="decimal" class="form-control form-control-sm cst-num" id="cstDedRate" value="' + esc(has(e.rate) ? e.rate : '') + '"></div>' +
+                '<div class="col-sm-4"><label class="form-label small mb-0" for="cstDedFrom">Valid from</label><input type="date" class="form-control form-control-sm" id="cstDedFrom" value="' + esc(e.valid_from || D.today || '') + '"></div>' +
+                '<div class="col-sm-4"><label class="form-label small mb-0" for="cstDedTo">Valid to</label><input type="date" class="form-control form-control-sm" id="cstDedTo" value="' + esc(e.valid_to || '') + '"></div>' +
+                '<div class="col-12"><label class="form-label small mb-0" for="cstDedNotes">Notes</label><input type="text" class="form-control form-control-sm" id="cstDedNotes" maxlength="300" value="' + esc(e.notes || '') + '"></div>' +
+                '<div class="col-12 d-flex gap-2"><button type="button" class="btn btn-primary btn-sm" id="cstDedSave">' + (e.id ? 'Save changes' : 'Add deduction') + '</button><button type="button" class="btn btn-outline-secondary btn-sm" id="cstDedCancel">Cancel</button></div>' +
+                '<div class="col-12 cst-help">When a rate changes, end the old one (valid to) and add the new one from the next day, so older batches keep the old rate.</div></div></div>';
+        } else if (!rows.length) {
+            h += '<div class="card-body text-muted">None yet. Add the SAMAC levy when the rate is known.</div>';
+        } else {
+            h += '<ul class="list-group list-group-flush">' + rows.map(function (d) {
+                return '<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span><strong>' + esc(d.label) + '</strong> ' + esc(dedText(d)) +
+                    '<div class="cst-help">' + esc(day(d.valid_from)) + ' – ' + esc(day(d.valid_to) || 'open') + ' · ' + statusHtml(d.status) + (d.notes ? ' · ' + esc(d.notes) : '') + '</div></span>' +
+                    '<span class="text-nowrap"><button type="button" class="btn btn-link btn-sm p-0 me-2" data-ededit="' + esc(d.id) + '">Change</button><button type="button" class="btn btn-link btn-sm p-0 text-danger" data-ededdel="' + esc(d.id) + '">Remove</button></span></li>';
+            }).join('') + '</ul>';
+        }
+        return h + '<div class="card-footer cst-help">Deductions come off what the grower is paid. They do not lower our nut cost: the levy is paid on to SAMAC.</div></div>';
+    }
+
+    function calcCard(cur, deds) {
+        var c = state.calc;
+        var h = '<div class="card"><div class="card-header"><strong>Try it</strong> <span class="cst-help">on the current scale' + (cur ? ' (' + esc(cur.name) + ')' : '') + '</span></div><div class="card-body">';
+        if (!cur) return h + '<span class="text-muted">Add a scale that is valid today to try it.</span></div></div>';
+        h += '<div class="row g-2 mb-2"><div class="col-6"><label class="form-label small mb-0" for="cstCalcWet">Wet nut-in-shell</label><div class="input-group input-group-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstCalcWet" value="' + esc(c.kg) + '" placeholder="30000"><span class="input-group-text">kg</span></div></div>' +
+            '<div class="col-6"><label class="form-label small mb-0" for="cstCalcSkr">SKR</label><div class="input-group input-group-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstCalcSkr" value="' + esc(c.skr) + '" placeholder="31.5"><span class="input-group-text">%</span></div></div></div>' +
+            '<div id="cstCalcOut">' + calcOut(cur, deds) + '</div></div></div>';
+        return h;
+    }
+    function calcOut(cur, deds) {
+        var wet = num(state.calc.kg), skr = num(state.calc.skr);
+        if (!(wet > 0) || !(skr >= 0)) return '<span class="cst-help">Type the kg and the SKR.</span>';
+        var sound = Math.round(wet * skr) / 100;
+        var r = calcPay(cur, deds, skr, sound, wet);
+        if (!r) return '<span class="cst-help">No band for that SKR.</span>';
+        return '<table class="table table-sm mb-0"><tbody>' +
+            '<tr><td>Sound kernel</td><td class="cst-num">' + esc(kg(sound)) + '</td></tr>' +
+            '<tr><td>Band from ' + esc(pct(r.band.from_pct)) + '</td><td class="cst-num">' + esc(money(r.band.price_per_kg, cur.currency)) + ' /kg' + (cur.currency === 'USD' ? ' × R ' + esc(r.fx.toFixed(2)) : '') + '</td></tr>' +
+            '<tr><td><strong>Amount excl VAT</strong> <span class="cst-help">(our nut cost)</span></td><td class="cst-num"><strong>' + esc(money(r.gross)) + '</strong></td></tr>' +
+            r.lines.map(function (l) { return '<tr><td>less ' + esc(l.label) + ' <span class="cst-help">' + esc(l.text) + '</span></td><td class="cst-num">−' + esc(money(l.amount)) + '</td></tr>'; }).join('') +
+            '<tr><td><strong>Grower subtotal excl VAT</strong> <span class="cst-help">+ VAT on their invoice</span></td><td class="cst-num"><strong>' + esc(money(r.pay)) + '</strong></td></tr></tbody></table>';
+    }
+
+    function previewCard() {
+        var h = '<div class="card mt-3"><div class="card-header"><strong>Latest batches on the scale</strong> <span class="cst-help">what each would be paid with today\'s settings</span></div>';
+        var P = state.preview;
+        if (!P) return h + '<div class="card-body text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Working it out&hellip;</div></div>';
+        if (P.error) return h + '<div class="card-body text-muted">' + esc(P.error) + '</div></div>';
+        if (!P.rows.length) return h + '<div class="card-body text-muted">No batches yet.</div></div>';
+        h += '<div class="table-responsive"><table class="table table-sm mb-0 align-middle"><thead><tr><th>Batch</th><th>Supplier</th><th>Received</th><th class="text-end">Wet NIS</th><th class="text-end">Sound kernel</th><th class="text-end">SKR</th><th>From</th><th class="text-end">Per kg</th><th class="text-end">Amount excl VAT</th><th class="text-end">Deductions</th><th class="text-end">Grower subtotal</th></tr></thead><tbody>' +
+            P.rows.map(function (r) {
+                var est = r.basis === 'packed' || r.basis === 'sample';
+                var cells = has(r.gross_zar)
+                    ? '<td class="cst-num">' + esc(money(r.price_per_kg_sound, r.currency)) + '</td><td class="cst-num">' + esc(money(r.gross_zar)) + '</td><td class="cst-num">' + esc(has(r.deductions_zar) && Number(r.deductions_zar) ? '−' + money(r.deductions_zar) : '—') + '</td><td class="cst-num"><strong>' + esc(money(r.payout_excl_vat_zar)) + '</strong></td>'
+                    : '<td colspan="4" class="cst-help">' + esc(MISSING[r.missing] || '') + '</td>';
+                return '<tr><td class="text-nowrap">' + esc(r.batch || '') + '</td><td>' + esc(r.supplier || '') + '</td><td class="text-nowrap">' + esc(day(r.delivery_date)) + '</td>' +
+                    '<td class="cst-num">' + esc(kg(r.wet_kg)) + '</td><td class="cst-num">' + esc(kg(r.sound_kg)) + '</td>' +
+                    '<td class="cst-num">' + esc(pct(r.skr_pct)) + (has(r.sample_skr_pct) && r.basis !== 'sample' ? '<div class="cst-help">sample ' + esc(pct(r.sample_skr_pct)) + '</div>' : '') + '</td>' +
+                    '<td class="' + (est ? 'cst-est' : '') + '">' + esc(PAY_BASIS[r.basis] || '') + '</td>' + cells + '</tr>';
+            }).join('') + '</tbody></table></div>';
+        return h + '</div>';
+    }
+
+    async function loadPreview() {
+        var r = await dataFunctions.costsCall('get_grower_pay_preview', { p_limit: 25 });
+        state.preview = (!r || r.success === false) ? { error: (r && r.error) || 'Could not work out the batches.' } : { rows: r.rows || [] };
+        if (state.tab === 'grower') render();
+    }
+
+    async function saveScale() {
+        var e = state.editScale || {}, bands = readBands();
+        if (bands.some(function (b) { return !isFinite(b.from_pct) || !isFinite(b.price_per_kg); })) { toast('Every band needs an SKR % and a price.', 'error'); return; }
+        var r = await call('save_grower_price_scale', { p_id: e.id || null, p_data: {
+            name: $('#cstScName').val(), currency: $('#cstScCur').val(), fx_rate: $('#cstScCur').val() === 'USD' ? num($('#cstScFx').val()) : null,
+            valid_from: $('#cstScFrom').val() || null, valid_to: $('#cstScTo').val() || null, notes: $('#cstScNotes').val() || null, bands: bands } });
+        if (r) { toast('Scale saved.'); state.editScale = null; state.preview = null; load(); }
+    }
+    async function saveDed() {
+        var e = state.editDed || {}, rate = num($('#cstDedRate').val());
+        if (!(rate >= 0)) { toast('Type the rate.', 'error'); return; }
+        var r = await call('save_grower_deduction', { p_id: e.id || null, p_data: {
+            label: $('#cstDedLabel').val(), basis: $('#cstDedBasis').val(), rate: rate,
+            valid_from: $('#cstDedFrom').val() || null, valid_to: $('#cstDedTo').val() || null, notes: $('#cstDedNotes').val() || null } });
+        if (r) { toast('Deduction saved.'); state.editDed = null; state.preview = null; load(); }
+    }
+
     // ------------------------------------------------------------------ Cost categories
     function basisSelect(id, field, value) {
         return '<select class="form-select form-select-sm" data-catfield="' + field + '" data-catid="' + esc(id) + '">' +
@@ -190,6 +398,14 @@ var _costsSettings = (function () {
             }).join('') + '</td><td colspan="4" class="cst-help">Split rules can be changed after it is added.</td>' +
             '<td class="text-end"><button type="button" class="btn btn-primary btn-sm" id="cstAddCat">Add</button></td></tr>';
         h += '</tbody></table></div></div>';
+        var sv = state.data.kernel_cost_split !== 'per_kg';
+        h += '<div class="card mt-3"><div class="card-header"><strong>Sharing the kernel cost between kernel products</strong></div><div class="card-body">' +
+            '<p class="cst-help">Sound kernel, butter and fines all come out of the same nuts. This decides how that cost is shared on Costs &amp; margins.</p>' +
+            '<div class="form-check"><input class="form-check-input" type="radio" name="cstSplit" id="cstSplitSv" value="sales_value"' + (sv ? ' checked' : '') + '>' +
+            '<label class="form-check-label" for="cstSplitSv"><strong>By selling price</strong> (recommended) <span class="cst-help">Each product carries cost in line with what it sells for, so butter is not shown at a loss and sound kernel is not flattered. Over the running period every kernel product then shows about the same margin %.</span></label></div>' +
+            '<div class="form-check mt-1"><input class="form-check-input" type="radio" name="cstSplit" id="cstSplitKg" value="per_kg"' + (sv ? '' : ' checked') + '>' +
+            '<label class="form-check-label" for="cstSplitKg"><strong>Same cost per kg</strong> <span class="cst-help">Every kg of kernel costs the same, whatever it sells for.</span></label></div>' +
+            '<p class="cst-help mt-2 mb-0">Selling price = what customers actually paid per kg for that product over the running period. A product not sold yet takes the average.</p></div></div>';
         return h;
     }
 
@@ -244,7 +460,7 @@ var _costsSettings = (function () {
     function init() {
         var $m = $('#cstModule');
         $m.off(NS);
-        state.editNut = null; state.editTransfer = null;
+        state.editNut = null; state.editTransfer = null; state.editScale = null; state.editDed = null; state.preview = null;
         $m.on('click' + NS, '[data-csttab]', function () { state.tab = $(this).attr('data-csttab'); if (state.data) render(); });
 
         $m.on('click' + NS, '[data-srcmove]', function () {
@@ -272,6 +488,51 @@ var _costsSettings = (function () {
             if (await call('remove_nut_price', { p_id: $(this).attr('data-nutdel') })) { toast('Removed.'); load(); }
         });
 
+
+        // Grower pay
+        $m.on('click' + NS, '#cstScaleNew', function () { state.editScale = { currency: 'ZAR', bands: [{ from_pct: 0, price_per_kg: '' }] }; render(); });
+        $m.on('click' + NS, '[data-scaleedit], [data-scalecopy]', function () {
+            var id = $(this).attr('data-scaleedit') || $(this).attr('data-scalecopy');
+            var g = (state.data.grower_scales || []).filter(function (x) { return x.id === id; })[0];
+            if (!g) return;
+            state.editScale = $.extend(true, {}, g, { bands: sortedBands(g.bands) });
+            if ($(this).is('[data-scalecopy]')) { delete state.editScale.id; state.editScale.name = ''; state.editScale.valid_from = ''; state.editScale.valid_to = ''; }
+            render(); window.scrollTo(0, 0);
+        });
+        $m.on('click' + NS, '[data-scaledel]', async function () {
+            if (!window.confirm('Remove this scale? Batches on it fall back to the next price source.')) return;
+            if (await call('remove_grower_price_scale', { p_id: $(this).attr('data-scaledel') })) { toast('Removed.'); state.preview = null; load(); }
+        });
+        $m.on('change' + NS, '#cstScCur', function () { $('#cstScFxWrap').toggleClass('d-none', this.value !== 'USD'); });
+        $m.on('click' + NS, '#cstBandAdd', function () {
+            var b = readBands(), last = b[b.length - 1] || { from_pct: 0 };
+            $('#cstBands').append(bandRow({ from_pct: isFinite(last.from_pct) ? Math.round((last.from_pct + 1) * 100) / 100 : '', price_per_kg: '' }, b.length));
+            refreshCovers();
+        });
+        $m.on('click' + NS, '[data-banddel]', function () { $(this).closest('tr').remove(); refreshCovers(); });
+        $m.on('input' + NS, '[data-bandfrom]', refreshCovers);
+        $m.on('click' + NS, '#cstScSave', saveScale);
+        $m.on('click' + NS, '#cstScCancel', function () { state.editScale = null; render(); });
+        $m.on('click' + NS, '#cstDedNew', function () { state.editDed = { basis: 'pct_of_amount' }; render(); });
+        $m.on('click' + NS, '[data-ededit]', function () {
+            var id = $(this).attr('data-ededit');
+            state.editDed = (state.data.grower_deductions || []).filter(function (x) { return x.id === id; })[0] || null; render();
+        });
+        $m.on('click' + NS, '[data-ededdel]', async function () {
+            if (!window.confirm('Remove this deduction?')) return;
+            if (await call('remove_grower_deduction', { p_id: $(this).attr('data-ededdel') })) { toast('Removed.'); state.preview = null; load(); }
+        });
+        $m.on('click' + NS, '#cstDedSave', saveDed);
+        $m.on('click' + NS, '#cstDedCancel', function () { state.editDed = null; render(); });
+        $m.on('input' + NS, '#cstCalcWet, #cstCalcSkr', function () {
+            state.calc = { kg: $('#cstCalcWet').val(), skr: $('#cstCalcSkr').val() };
+            $('#cstCalcOut').html(calcOut(currentScale(), currentDeds()));
+        });
+
+        $m.on('change' + NS, 'input[name="cstSplit"]', async function () {
+            if (await call('save_kernel_cost_split', { p_mode: this.value })) { toast('Saved. Costs & margins now use this.'); state.data.kernel_cost_split = this.value; }
+            else render();
+        });
         $m.on('click' + NS, '[data-catsave]', async function () {
             if (await call('save_cost_category', { p_id: $(this).attr('data-catsave'), p_data: catPayload($(this).attr('data-catsave')) })) { toast('Category saved.'); load(); }
         });

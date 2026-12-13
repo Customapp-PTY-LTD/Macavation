@@ -5,6 +5,9 @@
  * MacView's own shape. Everything here is a cross-check: nothing on this step adds to stock.
  *
  * All values are written with esc() before they reach markup; numbers go through num()/fmt().
+ *
+ * Grower statements (13 Dec 2026): a list on top, one row per batch from "Cleared for Transfer" on, with where
+ * its statement stands (js/grower-statement.js). Hidden for people without "see costs and prices".
  */
 var _kpReports = (function () {
     'use strict';
@@ -161,8 +164,11 @@ var _kpReports = (function () {
         var el = document.getElementById('kpReports');
         if (!el) return;
         if (state.loading && !state.loaded) { el.innerHTML = '<div class="card mac-crkcard"><div class="text-muted py-2"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>'; return; }
+        var gs = typeof GrowerStatement !== 'undefined'
+            ? '<div class="card mac-crkcard gs-card">' + secHead('Grower statements', 'Each finished batch\'s report for the grower: approve, send, invoice received, paid.') + '<div id="kprGs"></div></div>' : '';
         var html = sheetsPanel() + dailyProdPanel() + jobCardsPanel();
-        el.innerHTML = html || '<div class="card mac-crkcard"><div class="text-muted py-2">No production sheets, daily summaries or job cards to show.</div></div>';
+        el.innerHTML = gs + (html || '<div class="card mac-crkcard"><div class="text-muted py-2">No production sheets, daily summaries or job cards to show.</div></div>');
+        if (gs) GrowerStatement.list(document.getElementById('kprGs'), { quietIfHidden: true });
     }
 
     function bind() {
