@@ -390,13 +390,43 @@ var _siloAllocationGrid = (function () {
         $t.html(h);
     }
 
-    // One location card (MacView stockVisual card()).
+    // Who may set a location's ideal and capacity (the cog): same right as Kernel Pipeline Settings.
+    function canEditLevels() { return typeof window.hasAction === 'function' && !!window.hasAction('kernel_settings.edit'); }
+
+    // "12,500" / "12 500" -> 12500; blank -> null; anything else -> NaN.
+    function kgInput(v) {
+        var t = String(v == null ? '' : v).replace(/[\s,]/g, '');
+        if (t === '') { return null; }
+        return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+    }
+
+    // The cog (MacView silo-gear): opens the Ideal / Capacity box on the card. code 'silos' = every drying silo.
+    function gearBtn(code, name) {
+        if (!canEditLevels()) { return ''; }
+        return '<button type="button" class="silo-gear sh-levelgear' + (state.gear === code ? ' on' : '') + '" data-code="' + esc(code) + '" aria-expanded="' + (state.gear === code) + '"' +
+            ' title="Ideal level and capacity for ' + esc(name) + '" aria-label="Ideal level and capacity for ' + esc(name) + '"><i class="fas fa-gear" aria-hidden="true"></i></button>';
+    }
+
+    function levelEditor(code, name, ideal, cap, perSilo) {
+        if (state.gear !== code) { return ''; }
+        var val = function (n) { return n > 0 ? esc(String(n)) : ''; };
+        return '<div class="silo-edit" role="group" aria-label="' + esc(name) + ' levels"><div class="se-t">' + esc(name) + (perSilo ? ' <span class="muted">(each silo)</span>' : '') + '</div>' +
+            '<label class="se-row"><span>Ideal (kg)</span><input type="text" inputmode="decimal" class="form-control form-control-sm" id="shLvIdeal" value="' + val(ideal) + '" placeholder="none"></label>' +
+            '<label class="se-row"><span>Capacity (kg)</span><input type="text" inputmode="decimal" class="form-control form-control-sm" id="shLvCap" value="' + val(cap) + '" placeholder="' + (perSilo ? 'required' : 'none') + '"></label>' +
+            '<div class="se-btns"><button type="button" class="btn btn-sm btn-primary sh-levelsave" data-code="' + esc(code) + '">Save</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary sh-levelcancel">Cancel</button></div></div>';
+    }
+
+    // One location card (MacView stockVisual card()). Status follows MacSiloView.level:
+    // green between ideal and capacity, amber just under ideal, red over capacity or well under ideal.
     function locCard(name, items, lv, opts) {
         var v = items.reduce(function (s, x) { return s + x.kg; }, 0), ideal = Number(lv.ideal) || 0, cap = Number(lv.cap) || 0;
-        var over = cap > 0 && v > cap, low = ideal > 0 && v < ideal;
-        var stt = over ? '<div class="silo-st bad">Over capacity by ' + esc(fkg(v - cap)) + '</div>'
-            : low ? '<div class="silo-st bad">' + esc(fkg(ideal - v)) + ' below ideal</div>'
-            : ideal > 0 ? '<div class="silo-st good">At or above ideal</div>' : '';
+        var level = MacSiloView.level(v, ideal, cap);
+        var stt = level === 'over' ? '<div class="silo-st bad">Over capacity by ' + esc(fkg(v - cap)) + '</div>'
+            : level === 'near' ? '<div class="silo-st warn">' + esc(fkg(ideal - v)) + ' below ideal</div>'
+            : level === 'low' ? '<div class="silo-st bad">' + esc(fkg(ideal - v)) + ' below ideal</div>'
+            : ideal > 0 ? '<div class="silo-st good">' + (cap > 0 ? 'Between ideal and capacity' : 'At or above ideal') + '</div>' : '';
+        if (opts.retired) { stt += '<div class="silo-st warn">No longer used · move these bags out</div>'; }
         var nb = {}, nbags = 0;
         items.forEach(function (x) { nb[x.key] = 1; nbags += x.bagsN || 0; });
         var n = Object.keys(nb).length;
@@ -405,9 +435,10 @@ var _siloAllocationGrid = (function () {
                 '<div class="sb-top"><b class="mono">' + esc(x.label) + '</b><span class="sb-kg">' + esc(fkg(x.kg)) + '</span></div>' +
                 '<div class="sb-sub">' + x.subHtml + '</div></li>';
         }).join('') : '<li class="sb-empty">No batches here' + (opts.canMove ? ' · place one here' : '') + '</li>';
-        return '<div class="silo-card"><div class="silo-head"><span class="silo-name">' + esc(name) + '</span>' + (opts.gear || '') + '</div>' +
+        return '<div class="silo-card' + (opts.retired ? ' is-retired' : '') + '"><div class="silo-head"><span class="silo-name">' + esc(name) + '</span>' + (opts.gear || '') + '</div>' +
             '<div class="silo-unit">' + siloSvg(v, ideal, cap, false) + '<div class="silo-det"><div class="silo-val">' + esc(fkg(v)) + '</div>' +
             '<div class="silo-sub">' + n + (n === 1 ? ' batch' : ' batches') + (nbags ? ' · ' + nbags + ' bags' : '') + '</div>' + stt + '</div></div>' +
+            (opts.editor || '') +
             '<ul class="silo-batches">' + list + '</ul></div>';
     }
 
@@ -423,8 +454,12 @@ var _siloAllocationGrid = (function () {
                 title: macBatchNo.format(x.batch_number || '') + ' · ' + (x.grower || ''),
                 subHtml: '<b class="sb-silo">Silo ' + esc(x.silo) + '</b> · ' + esc(x.grower || '') + (x.bags.length ? ' · ' + x.bags.length + (x.bags.length === 1 ? ' bag' : ' bags') : '') + (d != null ? ' · ' + d + 'd' : '') };
         });
+        // The cog on Drying Silos sets every silo's ideal and capacity (the card shows their totals).
+        var idealEach = silos.length ? Number(silos[0].ideal_kg) || 0 : 0, capEach = silos.length ? Number(silos[0].capacity_kg) || 0 : 0;
+        var same = silos.every(function (s) { return (Number(s.ideal_kg) || 0) === idealEach && (Number(s.capacity_kg) || 0) === capEach; });
         var h = locCard('Drying Silos', sitems, { ideal: ideal, cap: cap }, { code: 'silos',
-            gear: '<button type="button" class="silo-gear sh-dryjump" title="See each silo below">&darr;</button>' });
+            gear: '<span class="sh-gears"><button type="button" class="silo-gear sh-dryjump" title="See each silo below">&darr;</button>' + (silos.length ? gearBtn('silos', 'Drying Silos') : '') + '</span>',
+            editor: levelEditor('silos', 'Drying Silos', same ? idealEach : 0, same ? capEach : 0, true) });
         snap.areas.forEach(function (a) {
             var its = (by[a.code] || []).map(function (x) {
                 var total = x.b.bags.length;
@@ -432,10 +467,46 @@ var _siloAllocationGrid = (function () {
                     title: macBatchNo.format(x.b.batch_number || '') + ' · ' + (x.b.grower_name || '') + (mv ? '\nClick to move it' : ''),
                     subHtml: esc(x.b.grower_name || '') + ' · ' + x.bags.length + (x.bags.length === 1 ? ' bag' : ' bags') + (x.bags.length < total ? ' of ' + total : '') + (x.days != null ? ' · ' + x.days + 'd' : '') };
             });
-            h += locCard(a.label, its, { ideal: 0, cap: Number(a.capacity_kg) || 0 }, { code: a.code, canMove: mv,
-                gear: '<button type="button" class="silo-gear sh-areagear" title="Capacity for ' + esc(a.label) + ' (Kernel Pipeline Settings)"><i class="fas fa-gear" aria-hidden="true"></i></button>' });
+            if (a.retired) {
+                // A retired place (Silo floor, 13 Dec 2026) shows only while bags are still tagged there.
+                if (!its.length) { return; }
+                h += locCard(a.label, its, { ideal: 0, cap: 0 }, { code: a.code, canMove: mv, retired: true });
+                return;
+            }
+            var aIdeal = Number(a.ideal_kg) || 0, aCap = Number(a.capacity_kg) || 0;
+            h += locCard(a.label, its, { ideal: aIdeal, cap: aCap }, { code: a.code, canMove: mv,
+                gear: gearBtn(a.code, a.label), editor: levelEditor(a.code, a.label, aIdeal, aCap, false) });
         });
         $l.html(h);
+    }
+
+    // Save the cog's Ideal / Capacity: one storage area, or every drying silo ('silos').
+    async function saveLevels(code, $btn) {
+        var ideal = kgInput($('#shLvIdeal').val()), cap = kgInput($('#shLvCap').val());
+        var fail = function (msg) { _common.showErrorToast(msg); };
+        if ((ideal !== null && !(ideal > 0)) || (cap !== null && !(cap > 0))) { return fail('Type a number of kg more than 0, or leave it blank.'); }
+        if (ideal !== null && cap !== null && ideal > cap) { return fail('The ideal level cannot be more than the capacity.'); }
+        $btn.prop('disabled', true);
+        var res;
+        if (code === 'silos') {
+            if (cap === null) { $btn.prop('disabled', false); return fail('Each drying silo needs a capacity.'); }
+            res = { success: true };
+            var silos = state.overview || [];
+            for (var i = 0; i < silos.length && res.success !== false; i++) {
+                var n = Number(silos[i].silo_number);
+                res = await safe(dataFunctions.upsertSiloCapacity(n, cap)) || { success: false };
+                if (res.success !== false) { res = await safe(dataFunctions.setSiloIdeal(n, ideal)) || { success: false }; }
+            }
+        } else {
+            res = await dataFunctions.setNisStorageAreaLevels(code, ideal, cap);
+        }
+        if (!res || res.success === false) {
+            $btn.prop('disabled', false);
+            return fail((res && res.error) || 'Could not save the levels. Please try again.');
+        }
+        state.gear = null;
+        _common.showSuccessToast('Levels saved');
+        if (code === 'silos') { load(); } else if (typeof _giBags !== 'undefined') { _giBags.load(); }
     }
 
     // Batches with bags not placed anywhere yet, oldest first (MacView waitingPanel).
@@ -1892,9 +1963,18 @@ var _siloAllocationGrid = (function () {
                 if (code === 'silos') { $(this).closest('.silo-card').find('.sh-dryjump').trigger('click'); return; }
                 if (_giBags.placeDialog) { _giBags.placeDialog(code, $(this).attr('data-kernel')); }
             })
-            .on('click.siloAlloc', '.sh-areagear', function () {
-                if (typeof _appRouter !== 'undefined' && _appRouter.routeTo) { _appRouter.routeTo('kernel-pipeline-settings', true); }
+            .on('click.siloAlloc', '.sh-levelgear', function () {
+                var code = String($(this).attr('data-code') || '');
+                state.gear = state.gear === code ? null : code;
+                renderLocations();
+                if (state.gear) { $('#shLvIdeal').trigger('focus'); }
             })
+            .on('click.siloAlloc', '.sh-levelcancel', function () { state.gear = null; renderLocations(); })
+            .on('keydown.siloAlloc', '#shLvIdeal, #shLvCap', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); $('.sh-levelsave').trigger('click'); }
+                else if (e.key === 'Escape') { state.gear = null; renderLocations(); }
+            })
+            .on('click.siloAlloc', '.sh-levelsave', function () { saveLevels(String($(this).attr('data-code') || ''), $(this)); })
             .on('click.siloAlloc', '.sh-rec-edit', function () { if (_giBags.placeDialog) { _giBags.placeDialog($(this).attr('data-code'), $(this).attr('data-kernel')); } })
             .on('input.siloAlloc change.siloAlloc', '#shRecSearch, #shRecYear', renderRecords)
             .on('click.siloAlloc', '#shRecSort', function () { state.recAsc = !state.recAsc; renderRecords(); })

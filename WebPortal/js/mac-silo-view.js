@@ -25,8 +25,20 @@ var MacSiloView = (function () {
     function kshort(v) { var n = Number(v) || 0; return n >= 1000 ? (Math.round(n / 100) / 10) + 'k' : String(Math.round(n)); }
     function fmtBatch(b) { return (typeof macBatchNo !== 'undefined') ? macBatchNo.format(b || '') : String(b || ''); }
 
-    // MacView siloSvg. Fill: success at or above ideal, danger below ideal (warning in the small cells)
-    // or over capacity, tan when no levels are set.
+    // Speedy (13 Dec 2026): within NEAR of the ideal but not there yet is amber, not red.
+    var NEAR = 0.9;
+
+    // 'over' (above capacity), 'near' (under ideal by 10% or less), 'low' (further under ideal),
+    // 'good' (at or above ideal, within capacity), 'none' (no levels set).
+    function level(v, ideal, cap) {
+        v = Number(v) || 0; ideal = Number(ideal) || 0; cap = Number(cap) || 0;
+        if (cap > 0 && v > cap) { return 'over'; }
+        if (ideal > 0 && v < ideal) { return v >= ideal * NEAR ? 'near' : 'low'; }
+        return (ideal > 0 || cap > 0) ? 'good' : 'none';
+    }
+
+    // MacView siloSvg. Fill: green between ideal and capacity, amber just under ideal, red over
+    // capacity or further under ideal (the small cells keep amber for any level under ideal), tan when no levels are set.
     function svg(v, ideal, cap, compact) {
         v = Number(v) || 0; ideal = Number(ideal) || 0; cap = Number(cap) || 0;
         var W = 60, H = 112, top = 16, bottom = H - 2, fillH = bottom - (top + 12), IP = 0.7;
@@ -36,8 +48,9 @@ var MacSiloView = (function () {
             if (ideal > 0) { return Math.min(1, x / ideal * IP); }
             return v > 0 ? 0.55 : 0;
         }
-        var h = pos(v) * fillH, over = cap > 0 && v > cap, low = ideal > 0 && v < ideal && !(compact && !v);
-        var col = over ? 'var(--mac-danger)' : low ? (compact ? 'var(--mac-warning)' : 'var(--mac-danger)') : (ideal > 0 || cap > 0) ? 'var(--mac-success)' : 'var(--mac-tan)';
+        var lv = level(v, ideal, cap), h = pos(v) * fillH, over = lv === 'over', low = (lv === 'low' || lv === 'near') && !(compact && !v);
+        var warm = compact || lv === 'near';
+        var col = over ? 'var(--mac-danger)' : low ? (warm ? 'var(--mac-warning)' : 'var(--mac-danger)') : (ideal > 0 || cap > 0) ? 'var(--mac-success)' : 'var(--mac-tan)';
         var shape = 'M5 ' + (top + 12) + ' Q5 ' + top + ' 30 ' + (top - 10) + ' Q55 ' + top + ' 55 ' + (top + 12) + ' L55 ' + (H - 6) + ' Q55 ' + bottom + ' 51 ' + bottom + ' L9 ' + bottom + ' Q5 ' + bottom + ' 5 ' + (H - 6) + ' Z';
         var id = 'msv' + (++seq);
         var pct = cap > 0 ? Math.round(v / cap * 100) : null, ty = bottom - 10;
@@ -50,7 +63,7 @@ var MacSiloView = (function () {
         }
         var capY = bottom - fillH, iy = ideal > 0 ? bottom - pos(ideal) * fillH : 0;
         var VW = compact ? 112 : 126;
-        var stroke = over || (low && !compact) ? 'var(--mac-danger)' : low ? 'var(--mac-warning)' : 'var(--mac-accent2)';
+        var stroke = over || (low && !warm) ? 'var(--mac-danger)' : low ? 'var(--mac-warning)' : 'var(--mac-accent2)';
         return '<svg class="silo-svg' + (compact ? ' ds-svg' : '') + '" viewBox="0 0 ' + VW + ' ' + H + '"' + (compact ? '' : ' width="126" height="' + H + '"') + ' aria-hidden="true">' +
             '<clipPath id="' + id + '"><path d="' + shape + '"/></clipPath><clipPath id="' + id + 't"><rect x="0" y="' + (bottom - h) + '" width="' + W + '" height="' + Math.max(0, h) + '"/></clipPath>' +
             '<g clip-path="url(#' + id + ')"><rect width="' + W + '" height="' + H + '" class="sh-svg-bg"/>' + txt('var(--mac-text)') +
@@ -124,6 +137,6 @@ var MacSiloView = (function () {
         });
     }
 
-    return { svg: svg, cell: cell, totalsHtml: totalsHtml, tick: tick, esc: esc };
+    return { svg: svg, level: level, cell: cell, totalsHtml: totalsHtml, tick: tick, esc: esc };
 })();
 window.MacSiloView = MacSiloView;

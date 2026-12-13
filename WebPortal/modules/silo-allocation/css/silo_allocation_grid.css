@@ -469,6 +469,16 @@
 .stockvis .silo-st { font-size: 13.5px; font-weight: 500; margin-top: 4px; }
 .stockvis .silo-st.bad { color: var(--mac-danger); }
 .stockvis .silo-st.good { color: var(--mac-success); }
+.stockvis .silo-st.warn { color: var(--mac-warning); }
+/* Cog box: ideal and capacity of a location (MacView silo-edit). */
+.stockvis .sh-gears { display: inline-flex; align-items: center; gap: 2px; }
+.stockvis .silo-gear.on { color: var(--mac-accent2); transform: rotate(45deg); }
+.stockvis .silo-edit { margin: 10px 0 0; padding: 10px; border: 1px solid var(--mac-border); border-radius: 10px; background: var(--mac-hover); }
+.stockvis .silo-edit .se-t { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.stockvis .silo-edit .se-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 12.5px; }
+.stockvis .silo-edit .se-row input { max-width: 120px; text-align: right; }
+.stockvis .silo-edit .se-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.stockvis .silo-card.is-retired { border-top-color: var(--mac-warning); opacity: .9; }
 .stockvis .silo-batches { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--mac-border); max-height: 240px; overflow-y: auto; }
 .stockvis .silo-batches li.sb { padding: 5px 4px; border-bottom: 1px dashed var(--mac-border); border-radius: 4px; cursor: pointer; }
 .stockvis .silo-batches li.sb:last-child { border-bottom: 0; }
