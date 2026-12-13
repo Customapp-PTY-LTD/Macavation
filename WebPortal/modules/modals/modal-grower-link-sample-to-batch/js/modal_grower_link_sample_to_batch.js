@@ -436,10 +436,12 @@ var _modal_grower_link_sample_to_batch = (function () {
             updateTabIndicators();
             loadSpecThresholds(); // not awaited: a config failure must never block the modal
 
-            // Always open on ziplock tab
-            var tabZiplock = document.getElementById('tab-ziplock-bag');
-            if (tabZiplock && typeof bootstrap !== 'undefined') {
-                bootstrap.Tab.getOrCreateInstance(tabZiplock).show();
+            // Open on the 5 kg sample (crack-out / sound kernel analysis, MacView's "intake sample
+            // analysis") once the ziplock is in, so the Sample tick shows it (Speedy, 13 Dec 2026);
+            // on the ziplock tab only while that is still to do.
+            var firstTab = document.getElementById(_ziplockSaved ? 'tab-5kg-sample' : 'tab-ziplock-bag');
+            if (firstTab && typeof bootstrap !== 'undefined') {
+                bootstrap.Tab.getOrCreateInstance(firstTab).show();
             }
 
             var modalEl = document.getElementById(CONTAINER_ID);

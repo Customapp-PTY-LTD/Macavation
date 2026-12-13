@@ -13,7 +13,9 @@ var _giBags = (function () {
     'use strict';
 
     var NS = '.giBags';
-    var LETTER = { silo: 'F', drying: 'D', shelter: 'S', fuels_depot: 'P' };
+    var LETTER = { silo: 'F', drying: 'D', shelter: 'C', fuels_depot: 'E' };  // Container Shelter, Engo Depot (13 Dec 2026)
+    // Retired areas, for old moves once nothing is left there (Silo floor retired 13 Dec 2026).
+    var OLD_LABEL = { silo: 'Silo floor' };
     var KNOWN = { silo: 1, drying: 1, shelter: 1, fuels_depot: 1 };
     var UNDO_MS = 8000;
     var LONG_PRESS_MS = 450;
@@ -110,8 +112,11 @@ var _giBags = (function () {
         }).join('') + '</div>';
     }
 
+    /** Places bags can go: a retired area (Silo floor) is listed only while bags are still in it, never as a target. */
+    function targets() { return state.areas.filter(function (a) { return !a.retired; }); }
+
     function areaOptions(exclude, selected) {
-        return state.areas.filter(function (a) { return a.code !== exclude; }).map(function (a) {
+        return targets().filter(function (a) { return a.code !== exclude; }).map(function (a) {
             return '<option value="' + esc(a.code) + '"' + (a.code === selected ? ' selected' : '') + '>' + esc(a.label) + '</option>';
         }).join('');
     }
@@ -176,8 +181,8 @@ var _giBags = (function () {
         var keys = Object.keys(here);
         var current = keys.length === 1 ? keys[0] : null;
         var chosen = state.to[b.kernel_id];
-        if (chosen && chosen !== current && areaOf(chosen)) return chosen;
-        var first = state.areas.filter(function (a) { return a.code !== current; })[0];
+        if (chosen && chosen !== current && areaOf(chosen) && !areaOf(chosen).retired) return chosen;
+        var first = targets().filter(function (a) { return a.code !== current; })[0];
         return first ? first.code : '';
     }
 
@@ -574,7 +579,7 @@ var _giBags = (function () {
         var list = state.moves || [];
         if (!state.loaded || !list.length) { $m.prop('hidden', true).empty(); return; }
         var wasOpen = $m.find('details').prop('open');
-        var place = function (code) { return code ? ((areaOf(code) || {}).label || code) : ''; };
+        var place = function (code) { return code ? ((areaOf(code) || {}).label || OLD_LABEL[code] || code) : ''; };
         var rows = list.map(function (m) {
             var chip = MOVE_CHIP[m.movement_type] || ['Moved', 'badge-stage-mid'];
             var from = place(m.from_area), to = place(m.to_area);

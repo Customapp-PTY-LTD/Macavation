@@ -681,6 +681,8 @@ var _modal_grower_create_kernel_batch = (function () {
 
         _renderAreaRadios: function () {
             var html = '';
+            // A truck planned to a place no longer used (Silo floor, retired 13 Dec 2026) starts with no pick.
+            if (_chosenArea && _planAreas.length && !_planAreas.some(function (a) { return a.code === _chosenArea; })) _chosenArea = '';
             _planAreas.forEach(function (a) {
                 var on = a.code === _chosenArea;
                 html += '<div class="col-12 col-sm-6"><label class="d-flex align-items-center gap-2 border rounded px-3 py-2 w-100' + (on ? ' border-success bg-success-subtle' : '') + '" style="min-height:44px">' +
