@@ -2062,6 +2062,14 @@ var _dataFunctions = function () {
                 { p_id: id || null, p_data: data || {}, p_user_id: this.getCurrentUserId() || null },
                 token, { useCache: false, preserveNullParams: true }));
         },
+        /**
+         * Delete a transporter that no rate line or planned truck uses (migration 20261213090000).
+         * Answers { success, name, deliveries } or { success: false, in_use, rates, planned, error }.
+         */
+        deleteTransporter: async function (id, token = null) {
+            return this._kpUnwrap(await this.callFunction('delete_transporter',
+                { p_id: id, p_user_id: this.getCurrentUserId() || null }, token, { useCache: false, preserveNullParams: true }));
+        },
         saveTransportRoute: async function (route, token = null) {
             return this._kpUnwrap(await this.callFunction('save_transport_route', {
                 p_id: route.id || null, p_code: route.code, p_origin: route.origin, p_destination: route.destination || null,

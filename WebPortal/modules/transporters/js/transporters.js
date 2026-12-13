@@ -7,6 +7,9 @@
  *   Rates         transporter + route + rate per load + valid from / to; Renew starts the next one
  * Editing needs the transport_rates.edit action; everyone with the screen can look.
  * My Day hands over { tab, transporterId } (rates expiring) or { tab, editTransporterId } (documents).
+ * Delete (13 Dec 2026, Mike): the transporter dialog has "Delete transporter" (delete_transporter, migration
+ * 20261213090000). A transporter on a rate line or a planned truck can't be deleted: the dialog then offers
+ * "Set to Inactive", which hides it from every pick list. Deliveries keep the transporter's name.
  *
  * Security: every DB-sourced or typed string goes into the DOM through esc() or .text().
  */
@@ -429,7 +432,8 @@ var _transporters = (function () {
         $('#trpModalBody').html(bodyHtml);
         $('#trpModalError').text('');
         $('#trpModalSave').toggleClass('d-none', !canEdit()).prop('disabled', false);
-        $('#trpModalRemove').toggleClass('d-none', !(kind === 'rate' && rec && rec.id && canEdit()));
+        $('#trpModalRemove').toggleClass('d-none', !((kind === 'rate' || kind === 'transporter') && rec && rec.id && canEdit()))
+            .text(kind === 'transporter' ? 'Delete transporter' : 'Remove rate');
         bootstrap.Modal.getOrCreateInstance(document.getElementById('trpModal')).show();
     }
 
@@ -642,6 +646,48 @@ var _transporters = (function () {
         await load();
     }
 
+    /** Delete the open transporter; when it is still in use, offer to set it Inactive instead. */
+    async function removeTransporter() {
+        var m = state.modal;
+        if (!m || m.kind !== 'transporter' || !m.rec || !m.rec.id || !canEdit()) return;
+        var rec = m.rec;
+        if (typeof Swal !== 'undefined') {
+            var ok = await Swal.fire({ title: 'Delete ' + rec.name + '?',
+                text: 'It disappears from the Transporters page and every pick list. Deliveries that used it keep its name.',
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Delete transporter', confirmButtonColor: 'var(--bs-danger)' });
+            if (!ok.isConfirmed) return;
+        } else if (!window.confirm('Delete ' + rec.name + '?')) return;
+        $('#trpModalRemove, #trpModalSave').prop('disabled', true);
+        var res;
+        try {
+            res = await dataFunctions.deleteTransporter(rec.id);
+        } catch (e) {
+            res = { success: false, error: (e && e.message) || 'Could not delete the transporter.' };
+        } finally {
+            $('#trpModalRemove, #trpModalSave').prop('disabled', false);
+        }
+        if (res && res.success) {
+            closeModal();
+            toast(rec.name + ' deleted.');
+            await load();
+            return;
+        }
+        if (res && res.in_use) {
+            $('#trpModalError').text(res.error || 'Still in use, so it cannot be deleted.');
+            if (rec.status === 'inactive') return;
+            var go = typeof Swal === 'undefined' ? window.confirm(res.error + ' Set it to Inactive now?')
+                : (await Swal.fire({ title: 'Can\'t delete ' + rec.name, text: res.error, icon: 'info', showCancelButton: true,
+                    confirmButtonText: 'Set to Inactive', cancelButtonText: 'Keep as is' })).isConfirmed;
+            if (!go) return;
+            $('#trpStatus').val('inactive');
+            await save();
+            return;
+        }
+        var why = 'Could not delete: ' + ((res && res.error) || 'no answer from the server') + ' The transporter is still there.';
+        $('#trpModalError').text(why);
+        toast(why, 'error');
+    }
+
     // ------------------------------------------------------------------ events
 
     function showTab(tab) {
@@ -699,7 +745,9 @@ var _transporters = (function () {
             uploadFiles(files);
         });
         $m.on('click' + NS, '#trpModalSave', save);
-        $m.on('click' + NS, '#trpModalRemove', removeRate);
+        $m.on('click' + NS, '#trpModalRemove', function () {
+            if (state.modal && state.modal.kind === 'transporter') removeTransporter(); else removeRate();
+        });
     }
 
     async function init() {
