@@ -345,13 +345,21 @@ var _reportsPage = function () {
 
     function showTab(tab, opts) {
         opts = opts || {};
-        if (tab !== 'weekly' && tab !== 'monthly' && tab !== 'all') tab = 'weekly';
-        state.tab = tab === 'all' ? state.tab : tab;
+        if (tab !== 'weekly' && tab !== 'monthly' && tab !== 'all' && tab !== 'macview') tab = 'macview';
+        state.tab = (tab === 'all' || tab === 'macview') ? state.tab : tab;
         var shown = tab;
         try { if (typeof Session !== 'undefined' && Session.set) Session.set('reportsActiveTab', tab); } catch (e) { /* ignore */ }
         $('#reportsTabs [data-reports-tab]').each(function () {
             $(this).toggleClass('active', $(this).attr('data-reports-tab') === tab);
         });
+        // Reports: MacView's live A4 report (mv_reports.js), the default tab since 13 Dec 2026.
+        $('#reportsPaneMacview').toggleClass('d-none', shown !== 'macview');
+        if (shown === 'macview') {
+            $('#reportsPaneReport').addClass('d-none');
+            $('#reportsPaneAll').addClass('d-none');
+            if (window._mvReports && window._mvReports.show) window._mvReports.show(document.getElementById('reportsPaneMacview'));
+            return Promise.resolve();
+        }
         if (shown === 'all') {
             $('#reportsPaneReport').addClass('d-none');
             $('#reportsPaneAll').removeClass('d-none');
@@ -450,10 +458,10 @@ var _reportsPage = function () {
         lastOpenedId = null;
         bindEvents();
 
-        var tab = 'weekly';
-        try { tab = (typeof Session !== 'undefined' && Session.get && Session.get('reportsActiveTab')) || 'weekly'; } catch (e) { /* ignore */ }
-        if (tab !== 'weekly' && tab !== 'monthly' && tab !== 'all') tab = 'weekly';
-        if (tab === 'all') state.tab = 'weekly';
+        var tab = 'macview';
+        // The page always opens on Reports (MacView's report); the old tabs are one click away.
+        if (tab !== 'weekly' && tab !== 'monthly' && tab !== 'all' && tab !== 'macview') tab = 'macview';
+        if (tab === 'all' || tab === 'macview') state.tab = 'weekly';
 
         // History renders straight away; today's drafts are ensured in parallel and, if any were
         // created, the history is read again so they appear.
@@ -480,6 +488,7 @@ var _reportsPage = function () {
 
     function destroy() {
         $(document).off('.reportsPage');
+        if (window._mvReports && window._mvReports.destroy) window._mvReports.destroy();
         state.initHostEl = null;
         state.openToken++;
         state.historyToken++;
