@@ -7,6 +7,9 @@
  *   Request invoice   batch_stages.request_invoice  (opens a My Day task + WhatsApp nudge for admin)
  *   Mark invoiced     batch_stages.mark_invoiced
  *   Move back         batch_stages.move_back        (only the invoice stages; senior roles)
+ * Grower statement (13 Dec 2026, js/grower-statement.js): from stage 6 on, a "Statement" link. People with
+ * grower_statement.approve get "Send statement" at stage 7 (sending asks for the invoice) and "Invoice
+ * received" at stage 8 (records the grower's invoice and the pay date); the old buttons stay for the rest.
  * Buttons are gated with hasAction() at render time (rows are dynamic, so data-action-perm is inert).
  * All typed values (batch numbers, grower names, notes) go through _common.escapeHtml.
  */
@@ -50,18 +53,34 @@ var _batchStages = function () {
         return h + '</div>';
     }
 
+    function gsOk() { return typeof GrowerStatement !== 'undefined'; }
+    function gsLink(b, label) {
+        return gsOk() ? ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-stg-act="statement" data-id="' + esc(b.kernel_id) + '">' + esc(label || 'Statement') + '</button>' : '';
+    }
+
     function nextCell(b) {
         var no = Number(b.stage_no);
+        var gsCan = gsOk() && can('grower_statement.approve');
+        if (no === 7 && gsCan) {
+            return '<button type="button" class="btn btn-sm btn-primary" data-stg-act="statement" data-id="' + esc(b.kernel_id) + '">Send statement ▸</button>' +
+                (can('batch_stages.request_invoice') ? ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-stg-act="request" data-id="' + esc(b.kernel_id) + '">Ask for invoice only</button>' : '');
+        }
+        if (no === 8 && gsCan) {
+            var g8 = '<button type="button" class="btn btn-sm btn-primary" data-stg-act="statement" data-id="' + esc(b.kernel_id) + '">Invoice received ▸</button>';
+            if (can('batch_stages.move_back')) g8 += ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-stg-act="back" data-id="' + esc(b.kernel_id) + '">Move back</button>';
+            if (b.invoice && b.invoice.requested_at) g8 += '<div class="bj-stage-why">Asked ' + esc(day(b.invoice.requested_at)) + (b.invoice.note ? ': ' + esc(b.invoice.note) : '') + '</div>';
+            return g8;
+        }
         if (no === 9) {
             var done = b.invoice && b.invoice.legacy ? 'Completed' : 'Invoiced' + (b.invoice && b.invoice.invoice_ref ? ' · ' + esc(b.invoice.invoice_ref) : '');
-            return '<span class="text-muted small">' + done + '</span>' +
+            return '<span class="text-muted small">' + done + '</span>' + (b.invoice && b.invoice.legacy ? '' : gsLink(b)) +
                 (can('batch_stages.move_back') && !(b.invoice && b.invoice.legacy)
                     ? ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-stg-act="back" data-id="' + esc(b.kernel_id) + '">Move back</button>' : '');
         }
         if (no === 7) {
             return can('batch_stages.request_invoice')
                 ? '<button type="button" class="btn btn-sm btn-primary" data-stg-act="request" data-id="' + esc(b.kernel_id) + '">Request invoice ▸</button>'
-                : '<span class="text-muted small">Waiting for someone to ask for the invoice</span>';
+                : '<span class="text-muted small">Waiting for someone to ask for the invoice</span>' + gsLink(b);
         }
         if (no === 8) {
             var h = can('batch_stages.mark_invoiced')
@@ -82,6 +101,7 @@ var _batchStages = function () {
               '" data-batch="' + esc(b.batch_number) + '" title="' + esc('Open ' + (ROUTES[route] || '')) + '">' + label + ' ▸</button>'
             : '<span class="small">' + label + '</span>';
         if (b.blocked) h2 += '<div class="bj-stage-why"><i class="fas fa-lock me-1" aria-hidden="true"></i>' + esc(b.blocked) + '</div>';
+        if (no === 6) h2 += gsLink(b, gsCan ? 'Approve statement' : 'Statement');
         return h2;
     }
 
@@ -274,6 +294,7 @@ var _batchStages = function () {
             if (act === 'request') requestInvoice(id);
             else if (act === 'invoiced') markInvoiced(id);
             else if (act === 'back') moveBack(id);
+            else if (act === 'statement' && gsOk()) GrowerStatement.open(id, { onChange: load });
             else if (act === 'history') showHistory(id, btn.getAttribute('data-batch'));
             else if (act === 'open' && typeof _batchJourneyGrid !== 'undefined' && _batchJourneyGrid.openBatch) _batchJourneyGrid.openBatch(id);
             else if (act === 'go' && typeof HandoffDialog !== 'undefined' && HandoffDialog.navigateToRoute) {
