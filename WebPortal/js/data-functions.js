@@ -2248,6 +2248,16 @@ var _dataFunctions = function () {
                 return null;
             }
         },
+        /** Grower statements (js/grower-statement.js, migration 20261213160000). Sends p_user_id where the function takes it. */
+        growerStatementCall: async function (fn, params, token = null) {
+            const withUser = ['approve_grower_statement', 'reopen_grower_statement', 'send_grower_statement', 'record_grower_invoice', 'mark_grower_paid'];
+            const allowed = withUser.concat(['get_grower_statement', 'list_grower_statements']);
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown statement function.' };
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
+            if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
+            return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
+        },
         requestKernelInvoice: async function (kernelId, note, token = null) {
             return this._kpUnwrap(await this.callFunction('request_kernel_invoice', {
                 p_kernel_id: kernelId, p_note: note || null, p_user_id: this.getCurrentUserId() || null
