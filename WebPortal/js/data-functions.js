@@ -2474,6 +2474,32 @@ var _dataFunctions = function () {
          * roles that may see prices), oil raws, oil pressing, packing and the kernel stock count.
          * Migration 20261207120000. Returns null when the read fails (the page says so).
          */
+        /** MacView-style Reports page: every figure the report reads (migration 20261213150000). Null when unavailable. */
+        getMacviewReportData: async function (token = null) {
+            try {
+                var raw = this._kpUnwrap(await this.callFunction('get_macview_report_data', {}, token, { useCache: false }));
+                if (Array.isArray(raw) && raw[0]) raw = raw[0];
+                if (raw && raw.get_macview_report_data) raw = raw.get_macview_report_data;
+                return raw && raw.success ? raw : null;
+            } catch (e) {
+                console.warn('[Reports] get_macview_report_data failed. Apply migration 20261213150000_macview_reports.sql if needed.', e.message);
+                return null;
+            }
+        },
+        /** Comments on one MacView-style report (key: type_from_to). Returns the notes object ({} when none). */
+        getMacviewReportNotes: async function (key, token = null) {
+            var raw = this._kpUnwrap(await this.callFunction('get_macview_report_notes', { p_key: key }, token, { useCache: false }));
+            if (Array.isArray(raw) && raw[0]) raw = raw[0];
+            if (raw && raw.get_macview_report_notes) raw = raw.get_macview_report_notes;
+            return (raw && raw.notes && typeof raw.notes === 'object') ? raw.notes : {};
+        },
+        saveMacviewReportNotes: async function (key, notes, token = null) {
+            var raw = this._kpUnwrap(await this.callFunction('save_macview_report_notes',
+                { p_key: key, p_notes: notes, p_user_id: this.getCurrentUserId() || null }, token, { useCache: false, preserveNullParams: true }));
+            if (Array.isArray(raw) && raw[0]) raw = raw[0];
+            if (raw && raw.save_macview_report_notes) raw = raw.save_macview_report_notes;
+            return raw || { success: false };
+        },
         getMacviewDashboardData: async function (token = null) {
             try {
                 var raw = this._kpUnwrap(await this.callFunction('get_macview_dashboard_data', {}, token, { useCache: false }));

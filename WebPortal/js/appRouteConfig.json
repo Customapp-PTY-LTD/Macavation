@@ -663,13 +663,15 @@
                 "js/report_figures.js",
                 "js/report-figures-pdf.js",
                 "js/report_view.js",
+                "js/mv_reports.js",
                 "js/reports_page.js",
                 "js/reports_all_figures.js",
                 "js/report_list_grid.js"
             ],
             "css": [
                 "css/sales_reports.css",
-                "css/reports_all_figures.css"
+                "css/reports_all_figures.css",
+                "css/mv_reports.css"
             ]
         },
         "sales-report-editor": {
