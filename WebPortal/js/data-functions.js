@@ -2154,7 +2154,9 @@ var _dataFunctions = function () {
                 'save_transfer_price', 'remove_transfer_price', 'save_cost_category', 'save_margin_floor',
                 'set_delivery_nut_price', 'get_delivery_nut_cost', 'portal_actor_sees_margins',
                 'get_monthly_costs', 'save_monthly_costs',
-                'get_costs_margins', 'get_batch_margins'];
+                'get_costs_margins', 'get_batch_margins',
+                'save_grower_price_scale', 'remove_grower_price_scale', 'save_grower_deduction', 'remove_grower_deduction',
+                'get_grower_pay_preview'];
             if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown costs function.' };
             // The save_* / set_* functions declare no DEFAULTs, so every argument must reach PostgREST -
             // a stripped null (new row p_id, cleared margin floor, p_notes) makes it "Could not find the
