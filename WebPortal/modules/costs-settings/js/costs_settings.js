@@ -9,7 +9,8 @@
  *                   and the deductions off the grower's payout (SAMAC levy etc.), a calculator, and
  *                   the last batches worked out on the scale (get_grower_pay_preview).
  *   Cost categories the rows of the Monthly costs grid; which plants each is entered for and how
- *                   each plant's share is split. Each category is also a Budgets cost line.
+ *                   each plant's share is split. Each category is also a Budgets cost line. Also how
+ *                   the kernel cost is shared between kernel products (by selling price or per kg).
  *   Transfer prices price per kg for material the kernel plant sends to the oil plant.
  *   Margin alerts   the lowest acceptable margin % per product.
  *
@@ -397,6 +398,14 @@ var _costsSettings = (function () {
             }).join('') + '</td><td colspan="4" class="cst-help">Split rules can be changed after it is added.</td>' +
             '<td class="text-end"><button type="button" class="btn btn-primary btn-sm" id="cstAddCat">Add</button></td></tr>';
         h += '</tbody></table></div></div>';
+        var sv = state.data.kernel_cost_split !== 'per_kg';
+        h += '<div class="card mt-3"><div class="card-header"><strong>Sharing the kernel cost between kernel products</strong></div><div class="card-body">' +
+            '<p class="cst-help">Sound kernel, butter and fines all come out of the same nuts. This decides how that cost is shared on Costs &amp; margins.</p>' +
+            '<div class="form-check"><input class="form-check-input" type="radio" name="cstSplit" id="cstSplitSv" value="sales_value"' + (sv ? ' checked' : '') + '>' +
+            '<label class="form-check-label" for="cstSplitSv"><strong>By selling price</strong> (recommended) <span class="cst-help">Each product carries cost in line with what it sells for, so butter is not shown at a loss and sound kernel is not flattered. Over the running period every kernel product then shows about the same margin %.</span></label></div>' +
+            '<div class="form-check mt-1"><input class="form-check-input" type="radio" name="cstSplit" id="cstSplitKg" value="per_kg"' + (sv ? '' : ' checked') + '>' +
+            '<label class="form-check-label" for="cstSplitKg"><strong>Same cost per kg</strong> <span class="cst-help">Every kg of kernel costs the same, whatever it sells for.</span></label></div>' +
+            '<p class="cst-help mt-2 mb-0">Selling price = what customers actually paid per kg for that product over the running period. A product not sold yet takes the average.</p></div></div>';
         return h;
     }
 
@@ -520,6 +529,10 @@ var _costsSettings = (function () {
             $('#cstCalcOut').html(calcOut(currentScale(), currentDeds()));
         });
 
+        $m.on('change' + NS, 'input[name="cstSplit"]', async function () {
+            if (await call('save_kernel_cost_split', { p_mode: this.value })) { toast('Saved. Costs & margins now use this.'); state.data.kernel_cost_split = this.value; }
+            else render();
+        });
         $m.on('click' + NS, '[data-catsave]', async function () {
             if (await call('save_cost_category', { p_id: $(this).attr('data-catsave'), p_data: catPayload($(this).attr('data-catsave')) })) { toast('Category saved.'); load(); }
         });
