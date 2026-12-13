@@ -251,9 +251,13 @@ var _costsMargins = (function () {
         });
         var poolCov = has(D.pool_nut_coverage_pct) ? D.pool_nut_coverage_pct : last.pool_nut_coverage_pct;
         var covWords = has(poolCov) ? 'Nut cost entered for ' + Math.floor(Number(poolCov)) + '% of kg cracked. ' : '';
+        // Kernel cost shared by selling price (costing fix 2): one cost per kg per kernel product.
+        var by = last.kernel_cost_by_product || {}, bySplit = D.kernel_split !== 'per_kg' && Object.keys(by).length > 0;
+        var byWords = !bySplit || last.kernel_cost_known === false ? '' : 'Shared by selling price: ' + ['kernel_sound', 'kernel_butter', 'kernel_other'].filter(function (k) { return has(by[k]); })
+            .map(function (k) { return PRODUCTS[k] + ' ' + rpk(by[k]); }).join(' · ') + '. ';
         var h = '<div class="row g-2 mb-3">' +
-            tile('Kernel cost per kg now', last.kernel_cost_known === false ? 'Not known yet' : rpk(last.kernel_cost_per_kg_used),
-                (last.kernel_cost_known === false ? covWords : '') + 'Running average: ' + kg(pool.packed_kg) + ' kg packed from ' + kg(pool.cracked_kg) + ' kg NIS cracked since ' + monthName(D.pool_start)) +
+            tile(bySplit ? 'Kernel cost per kg now (average)' : 'Kernel cost per kg now', last.kernel_cost_known === false ? 'Not known yet' : rpk(last.kernel_cost_per_kg_used),
+                (last.kernel_cost_known === false ? covWords : '') + byWords + 'Running average: ' + kg(pool.packed_kg) + ' kg packed from ' + kg(pool.cracked_kg) + ' kg NIS cracked since ' + monthName(D.pool_start)) +
             tile('Oil cost per kg now', last.oil_cost_known === false ? 'Not known yet' : rpk(last.oil_cost_per_kg_used),
                 (last.oil_cost_known === false ? covWords + (Number(last.oil_cost_per_kg_used) > 0 ? '' : 'Oil plant costs not entered yet. ') : '') +
                 'Running average over ' + kg(pool.oil_kg) + ' kg crude and food grade oil made') + '</div>';
@@ -261,7 +265,7 @@ var _costsMargins = (function () {
             h += '<div class="alert alert-warning small">Only ' + esc(kg(pool.packed_kg)) + ' kg kernel packed is recorded against ' + esc(kg(pool.cracked_kg)) +
                 ' kg NIS cracked. Packing is saved when a job card is approved, so the kernel cost per kg is too high until the job cards are approved.</div>';
         }
-        h += '<div class="card"><div class="card-header"><strong>Year to date by product</strong> <span class="small text-muted">cost of sales = kg sold x the running average cost per kg in the month sold</span></div>' +
+        h += '<div class="card"><div class="card-header"><strong>Year to date by product</strong> <span class="small text-muted">cost of sales = kg sold x the running average cost per kg in the month sold' + (D.kernel_split !== 'per_kg' ? '; kernel cost is shared between kernel products by what each sells for' : '') + '</span></div>' +
             '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Product</th><th class="text-end">Made (kg)</th><th class="text-end">Sold (kg)</th><th class="text-end">Sales</th><th class="text-end">Cost of sales</th><th class="text-end">Margin</th><th class="text-end">Margin %</th><th class="text-end">Floor</th></tr></thead><tbody>';
         Object.keys(PRODUCTS).forEach(function (k) {
             var t = tot[k]; if (!t || (!t.made && !t.sold && !t.sales)) return;
