@@ -2268,6 +2268,17 @@ var _dataFunctions = function () {
             if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
             return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
         },
+        // Yearly customer price review (migration 20261215110000). Write calls get p_user_id.
+        priceReviewCall: async function (fn, params, token = null) {
+            const withUser = ['start_price_review', 'add_price_review_customer', 'remove_price_review_customer', 'save_price_review_line',
+                'mark_price_letter_sent', 'record_price_acceptance', 'undo_price_acceptance', 'close_price_review', 'save_price_review_settings'];
+            const allowed = withUser.concat(['get_price_review']);
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown price review function.' };
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
+            if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
+            return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
+        },
         requestKernelInvoice: async function (kernelId, note, token = null) {
             return this._kpUnwrap(await this.callFunction('request_kernel_invoice', {
                 p_kernel_id: kernelId, p_note: note || null, p_user_id: this.getCurrentUserId() || null
