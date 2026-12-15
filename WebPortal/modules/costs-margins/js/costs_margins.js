@@ -87,7 +87,7 @@ var _costsMargins = (function () {
     // The flags the engine raises, in plain words.
     function flagWords(f) {
         var p = String(f).split(':'), k = p[0], x = p[1];
-        var mats = { oil_kernel: 'oil kernel', cracker_dust: 'cracker dust', kernel_dust: 'kernel dust' };
+        var mats = { oil_kernel: 'oil kernel', cracker_dust: 'cracker dust', kernel_dust: 'kernel dust', butter: 'butter sent to oil' };
         return {
             nut_price_missing: x + ' batch' + (x === '1' ? '' : 'es') + ' cracked with no nut price',
             nut_price_estimated: x + ' batch' + (x === '1' ? '' : 'es') + ' on an estimated (not yet paid) nut price',

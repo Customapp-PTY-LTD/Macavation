@@ -360,6 +360,7 @@ var _salesHub = (function () {
             state.pricesMounted = true;
             _kernelStylePrices.init();
         }
+        if (typeof PriceReview !== 'undefined') PriceReview.panel(document.getElementById('shPriceReview'));
         var $sel = $('#shPriceCustomer');
         if ($sel.children().length <= 1) {
             try {

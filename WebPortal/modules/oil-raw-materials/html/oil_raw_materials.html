@@ -13,6 +13,7 @@
         <button type="button" role="tab" class="or-tab" id="orTabCount" aria-selected="false" aria-controls="orPane_count" data-or-tab="count">Month-end count</button>
         <button type="button" role="tab" class="or-tab" id="orTabRecipe" aria-selected="false" aria-controls="orPane_recipe" data-or-tab="recipe">Daily recipe</button>
         <button type="button" role="tab" class="or-tab" id="orTabRecon" aria-selected="false" aria-controls="orPane_recon" data-or-tab="recon">Supplier recon</button>
+        <button type="button" role="tab" class="or-tab" id="orTabKernel" aria-selected="false" aria-controls="orPane_kernel" data-or-tab="kernel">From kernel plant</button>
     </div>
 
     <div id="orPane_stock" role="tabpanel" aria-labelledby="orTabStock"></div>
@@ -21,6 +22,8 @@
     <div id="orPane_recipe" role="tabpanel" aria-labelledby="orTabRecipe" class="d-none"></div>
     <!-- Kg received per supplier and month, for invoice checks (rendered by oil_raw_recon.js) -->
     <div id="orPane_recon" role="tabpanel" aria-labelledby="orTabRecon" class="d-none"></div>
+    <!-- Loads from the kernel plant: oil kernel, cracker dust, butter; weighed out and weighed in (js/oil-transfer.js) -->
+    <div id="orPane_kernel" role="tabpanel" aria-labelledby="orTabKernel" class="d-none"><div class="card"><div class="card-body" id="orKernelTransfers"></div></div></div>
 
     <!-- Move bags to Production: weigh every bag before it goes -->
     <div class="modal fade" id="orMoveModal" tabindex="-1" aria-labelledby="orMoveModalTitle" aria-hidden="true">

@@ -37,7 +37,7 @@ var _oilRawMaterials = (function () {
         { key: 'crush', name: 'Crush' },
         { key: 'cake', name: 'Oil Cake' }
     ];
-    var TABS = ['stock', 'weekly', 'count', 'recipe', 'recon'];
+    var TABS = ['stock', 'weekly', 'count', 'recipe', 'recon', 'kernel'];
     var LEVELS = {
         critical: { label: 'Stock Level Critical', short: 'Critical', icon: 'fa-triangle-exclamation' },
         low: { label: 'Stock Level Low', short: 'Low', icon: 'fa-arrow-down' },
@@ -122,6 +122,7 @@ var _oilRawMaterials = (function () {
         if (tab === 'count') { loadCount(); }
         if (tab === 'recipe') { loadRecipes(); }
         if (tab === 'recon' && typeof _oilRawRecon !== 'undefined') { _oilRawRecon.show(); }
+        if (tab === 'kernel' && window.OilTransfer) { window.OilTransfer.panel(document.getElementById('orKernelTransfers'), {}); }
     }
 
     // ------------------------------------------------------------------
