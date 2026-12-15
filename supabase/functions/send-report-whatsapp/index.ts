@@ -29,6 +29,50 @@
  * this function is the only caller a browser can ever reach.
  */
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { sendTemplate, type WaTemplateComponent } from '../_shared/wa-send.ts';
+
+/**
+ * PDF template (Henry, 15 Dec 2026). A plain text message only reaches someone who has messaged the
+ * business number in the last 24 hours; an approved template reaches anyone. When the secret
+ * REPORT_PDF_TEMPLATE names an approved template (scripts/wa-template-report-pdf.mjs, normally
+ * `macavation_report_pdf`), each recipient is sent that template with the report PDF attached as
+ * its document header; if Meta refuses it, the old text message with the link is tried next. Unset
+ * (the default until Meta approves the template), the text message is sent exactly as before.
+ */
+const REPORT_PDF_TEMPLATE = (Deno.env.get('REPORT_PDF_TEMPLATE') ?? '').trim();
+
+/** Meta rejects a template parameter with a newline, a tab or a run of 4+ spaces. */
+function sanitizeParam(s: string): string {
+  return s.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
+/** "Director's report (weekly)" -> "Director's report"; the old builder's templates -> "Sales & Production report". */
+function reportTitle(payload: Record<string, unknown>): string {
+  const t = typeof payload.template_name === 'string' ? payload.template_name.trim() : '';
+  const m = t.match(/^(.*\S)\s*\((weekly|monthly)\)$/i);
+  return m ? m[1] : 'Sales & Production report';
+}
+
+function shortDate(iso: unknown): string {
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return '—';
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${+iso.slice(8, 10)} ${M[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+}
+
+/** The template's {{1}} report, {{2}} period, {{3}} published date, and the text it renders to. */
+function buildTemplateParts(payload: Record<string, unknown>, signedUrl: string, filename: string) {
+  const params = [
+    reportTitle(payload),
+    typeof payload.period_label === 'string' && payload.period_label ? payload.period_label : '—',
+    shortDate(payload.published_at),
+  ].map(sanitizeParam);
+  const components: WaTemplateComponent[] = [
+    { type: 'header', parameters: [{ type: 'document', document: { link: signedUrl, filename } }] },
+    { type: 'body', parameters: params.map((text) => ({ type: 'text' as const, text })) },
+  ];
+  const rendered = `[PDF: ${filename}]\nMacavation: your ${params[0]} for ${params[1]} is attached.\nPublished ${params[2]}.`;
+  return { components, rendered };
+}
 
 const CONTROL_ROOM_BASE_URL = 'https://dev-control-room-supabase.customapp.co.za/functions/v1';
 
@@ -199,7 +243,7 @@ function buildMessageText(payload: Record<string, unknown>, signedUrl: string): 
   const summary = rawSummary.replace(/\s+/g, ' ').trim();
   const truncatedSummary = summary.length > 400 ? summary.slice(0, 400) + '…' : summary;
 
-  const lines = [`Macavation — ${periodLabel} Sales & Production report`, `Published ${publishedAt}`, ''];
+  const lines = [`Macavation — ${reportTitle(payload)}, ${periodLabel}`, `Published ${publishedAt}`, ''];
 
   // Omit the summary block AND its blank line when the summary is empty, rather than
   // sending a gap.
@@ -384,6 +428,7 @@ Deno.serve(async (req) => {
 
   // ---- 9. Message text, built server-side --------------------------------------------------
   const messageText = buildMessageText(reportPayload, signedUrl);
+  const reportKind = reportPayload.period_type === 'monthly' ? 'monthly' : 'weekly';
 
   // ---- 10. Per-recipient send, in sequence -------------------------------------------------
   // Not Promise.all: a partial failure must leave a coherent log, and the recipient cap
@@ -505,6 +550,56 @@ Deno.serve(async (req) => {
     }
     // ---- End opt-out refusal ------------------------------------------------------------------
 
+    // ---- PDF template first (when REPORT_PDF_TEMPLATE is set) ---------------------------------
+    // Its own delivery row (message_kind 'template'). Sent -> done with this recipient. Refused ->
+    // that row is recorded as failed with Meta's reason, and the text message below is tried, on a
+    // row of its own, so the log shows both attempts.
+    if (REPORT_PDF_TEMPLATE) {
+      let templateError: string | null = null;
+      try {
+        const tpl = buildTemplateParts(reportPayload, signedUrl, filename);
+        const tBegin = (await rpc(sb, 'begin_report_delivery', {
+          p_report_instance_id: reportInstanceId,
+          p_phone: phone,
+          p_display_name: displayName,
+          p_recipient_id: recipientId,
+          p_message_body: tpl.rendered,
+          p_pdf_storage_bucket: 'report-pdfs',
+          p_pdf_storage_path: objectPath,
+          p_link_expires_at: linkExpiresAt,
+          p_actor_user_id: userId,
+          p_report_kind: reportKind,
+          p_report_date: null,
+          p_message_kind: 'template',
+          p_template_name: REPORT_PDF_TEMPLATE,
+        }))[0];
+        if (tBegin && tBegin.success === 1) {
+          const r = await sendTemplate(normalizePhone(phone), REPORT_PDF_TEMPLATE, 'en', tpl.components);
+          try {
+            await rpc(sb, 'complete_report_delivery', {
+              p_delivery_id: tBegin.id,
+              p_status: r.ok ? 'sent' : 'failed',
+              p_external_message_id: r.ok ? r.wamid : null,
+              p_error: r.ok ? null : r.error,
+            });
+          } catch (e) {
+            console.error('[send-report-whatsapp] complete_report_delivery (template) failed:', e);
+          }
+          if (r.ok) {
+            results.push({ phone, display_name: displayName, status: 'sent', external_message_id: r.wamid, error: null });
+            sent++;
+            continue;
+          }
+          templateError = r.error || 'Template refused.';
+        } else {
+          templateError = tBegin?.error || 'Could not start delivery.';
+        }
+      } catch (e) {
+        templateError = String((e as Error)?.message || e);
+      }
+      console.warn('[send-report-whatsapp] PDF template not sent, trying text for', phone, '-', templateError);
+    }
+
     try {
       const beginRows = await rpc(sb, 'begin_report_delivery', {
         p_report_instance_id: reportInstanceId,
@@ -523,6 +618,10 @@ Deno.serve(async (req) => {
         p_pdf_storage_path: objectPath,
         p_link_expires_at: linkExpiresAt,
         p_actor_user_id: userId,
+        p_report_kind: reportKind,
+        p_report_date: null,
+        p_message_kind: 'text',
+        p_template_name: null,
       });
       const beginRow = beginRows[0];
 
