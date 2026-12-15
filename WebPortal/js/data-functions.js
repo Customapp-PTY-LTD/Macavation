@@ -2512,6 +2512,15 @@ var _dataFunctions = function () {
             if (raw && raw.save_macview_report_notes) raw = raw.save_macview_report_notes;
             return raw || { success: false };
         },
+        // Reports tab -> WhatsApp: records the approved Director's report (whole week / month) as a
+        // published report_instances row and returns { success, report_instance_id, period_label }.
+        publishMacviewReport: async function (key, token = null) {
+            var raw = this._kpUnwrap(await this.callFunction('publish_macview_report',
+                { p_key: key, p_user_id: this.getCurrentUserId() || null }, token, { useCache: false, preserveNullParams: true }));
+            if (Array.isArray(raw) && raw[0]) raw = raw[0];
+            if (raw && raw.publish_macview_report) raw = raw.publish_macview_report;
+            return raw || { success: false };
+        },
         getMacviewDashboardData: async function (token = null) {
             try {
                 var raw = this._kpUnwrap(await this.callFunction('get_macview_dashboard_data', {}, token, { useCache: false }));
