@@ -166,8 +166,12 @@ var _kpReports = (function () {
         if (state.loading && !state.loaded) { el.innerHTML = '<div class="card mac-crkcard"><div class="text-muted py-2"><i class="fas fa-spinner fa-spin me-2"></i>Loading&hellip;</div></div>'; return; }
         var gs = typeof GrowerStatement !== 'undefined'
             ? '<div class="card mac-crkcard gs-card">' + secHead('Grower statements', 'Each finished batch\'s report for the grower: approve, send, invoice received, paid.') + '<div id="kprGs"></div></div>' : '';
+        // Oil kernel / cracker dust / butter to the oil plant (js/oil-transfer.js); hidden without access.
+        var ot = typeof OilTransfer !== 'undefined'
+            ? '<div class="card mac-crkcard ot-card">' + secHead('To the oil plant', 'Oil kernel waiting here, loads sent and weighed in at the oil plant.') + '<div id="kprOt"></div></div>' : '';
         var html = sheetsPanel() + dailyProdPanel() + jobCardsPanel();
-        el.innerHTML = gs + (html || '<div class="card mac-crkcard"><div class="text-muted py-2">No production sheets, daily summaries or job cards to show.</div></div>');
+        el.innerHTML = ot + gs + (html || '<div class="card mac-crkcard"><div class="text-muted py-2">No production sheets, daily summaries or job cards to show.</div></div>');
+        if (ot) OilTransfer.panel(document.getElementById('kprOt'), { quietIfHidden: true });
         if (gs) GrowerStatement.list(document.getElementById('kprGs'), { quietIfHidden: true });
     }
 

@@ -1,0 +1,25 @@
+/* Kernel plant -> oil plant transfers (js/oil-transfer.js). Design tokens only. */
+.ot-tiles { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+@media (max-width: 767.98px) { .ot-tiles { grid-template-columns: 1fr; } }
+.ot-tile { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem .9rem; background: var(--bs-body-bg); }
+.ot-tile.ot-over { border-color: var(--bs-warning-border-subtle); background: var(--bs-warning-bg-subtle); }
+.ot-lbl { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); }
+.ot-big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ot-bar { height: .45rem; border-radius: 1rem; background: var(--bs-tertiary-bg); overflow: hidden; margin: .35rem 0; }
+.ot-bar span { display: block; height: 100%; background: var(--bs-primary); }
+.ot-over .ot-bar span { background: var(--bs-warning); }
+.ot-small { font-size: .8rem; color: var(--bs-secondary-color); }
+.ot-parts { font-size: .78rem; color: var(--bs-secondary-color); margin-top: .35rem; }
+.ot-warn { color: var(--bs-danger-text-emphasis); font-weight: 600; }
+.ot-box { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem; background: var(--mac-panel, var(--bs-tertiary-bg)); }
+.ot-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.ot-chips button { border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); border-radius: 1rem; padding: .15rem .65rem; font-size: .8rem; }
+.ot-chips button.on { background: var(--bs-primary); border-color: var(--bs-primary); color: var(--bs-white); }
+.ot-table { font-size: .88rem; font-variant-numeric: tabular-nums; }
+.ot-table th { font-size: .75rem; text-transform: uppercase; color: var(--bs-secondary-color); font-weight: 600; }
+.ot-mono { font-family: var(--mac-font-mono, monospace); font-weight: 600; }
+.ot-recv td { background: var(--bs-tertiary-bg); }
+.ot-st { font-size: .78rem; padding: .1rem .5rem; border-radius: 1rem; white-space: nowrap; }
+.ot-st-act { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.ot-st-ok { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.ot-st-off { background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
