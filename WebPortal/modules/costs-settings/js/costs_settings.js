@@ -86,6 +86,7 @@ var _costsSettings = (function () {
         if (!canEdit()) h = '<p class="cst-help">You can look at these settings. Procurement and admins change them.</p>' + h;
         $('#cstBody').html(h);
         if (state.tab === 'grower') { refreshCovers(); if (!state.preview) loadPreview(); }
+        if (state.tab === 'transfer') loadOilAlert();
         if (!canEdit()) {
             // Look-only: no edit buttons, inputs shown but not changeable (tabs live outside #cstBody).
             $('#cstBody').find('button').remove();
@@ -435,15 +436,62 @@ var _costsSettings = (function () {
             (e.id ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstTrCancel">Cancel</button>' : '') + '</div></div></div></div>';
         var rows = D.transfer_prices || [];
         h += '<div class="card"><div class="card-header"><strong>Transfer prices</strong></div>';
-        if (!rows.length) return h + '<div class="card-body text-muted">No transfer prices yet. Until there is one, material sent to the oil plant is credited at R 0 and margins are marked estimated.</div></div>';
+        if (!rows.length) return h + '<div class="card-body text-muted">No transfer prices yet. Until there is one, material sent to the oil plant is credited at R 0 and margins are marked estimated.</div></div><div id="cstOilAlert" class="mt-3"></div>';
         h += '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Material</th><th class="text-end">Price per kg</th><th>Valid from</th><th>Valid to</th><th>Status</th><th>Notes</th><th></th></tr></thead><tbody>' +
             rows.map(function (r) {
                 return '<tr><td>' + esc(MATERIALS[r.material] || r.material) + '</td><td class="cst-num">' + esc(rand(r.price_per_kg)) + '</td><td>' + esc(day(r.valid_from)) + '</td>' +
                     '<td>' + esc(day(r.valid_to) || 'open') + '</td><td>' + statusHtml(r.status) + '</td><td>' + esc(r.notes || '') + '</td>' +
                     '<td class="text-end text-nowrap"><button type="button" class="btn btn-link btn-sm p-0 me-2" data-tredit="' + esc(r.id) + '">Change</button>' +
                     '<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-trdel="' + esc(r.id) + '">Remove</button></td></tr>';
-            }).join('') + '</tbody></table></div></div>';
+            }).join('') + '</tbody></table></div></div><div id="cstOilAlert" class="mt-3"></div>';
         return h;
+    }
+
+    // ------------------------------------------------------------------ Oil plant transfer alert + butter price
+    // (migration 20261215101000; loaded after the Transfer prices tab draws, saved on its own button)
+    function loadOilAlert() {
+        var el = document.getElementById('cstOilAlert');
+        if (!el || typeof dataFunctions === 'undefined' || !dataFunctions.oilTransferCall) return;
+        dataFunctions.oilTransferCall('get_oil_transfer_settings', {}).then(function (r) {
+            if (!r || r.success === false) { $(el).empty(); return; }
+            state.oil = r; drawOilAlert();
+        }).catch(function () { $(el).empty(); });
+    }
+    function drawOilAlert() {
+        var r = state.oil, A = r.alert || {}, B = r.butter || {}, ids = (A.user_ids || []).map(String), ed = canEdit();
+        var dis = ed ? '' : ' disabled', w = ((r.waiting || {}).oil_kernel || {}).waiting_kg;
+        var h = '<div class="card"><div class="card-header"><strong>Oil plant transfers</strong></div><div class="card-body">' +
+            '<p class="cst-help">Oil kernel waiting at the kernel plant now: <strong>' + esc(Number(w || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })) + ' kg</strong> (Oil raw materials &gt; From kernel plant).</p>' +
+            '<div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" role="switch" id="cstOaOn"' + (A.on ? ' checked' : '') + dis + '>' +
+            '<label class="form-check-label" for="cstOaOn">Alert when oil kernel waiting reaches</label></div>' +
+            '<div class="input-group input-group-sm mb-3 cst-input-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstOaT" aria-label="Alert amount in tonnes" value="' + esc(Number(A.threshold_kg || 10000) / 1000) + '"' + dis + '><span class="input-group-text">t</span></div>' +
+            '<div class="small fw-semibold mb-1">Who gets it (My Day task and WhatsApp)</div>' +
+            '<div class="cst-people mb-1">' + (r.people || []).map(function (p) {
+                return '<div class="form-check"><input class="form-check-input" type="checkbox" data-oauser="' + esc(p.id) + '" id="cstOa_' + esc(p.id) + '"' + (ids.indexOf(String(p.id)) >= 0 ? ' checked' : '') + dis + '>' +
+                    '<label class="form-check-label" for="cstOa_' + esc(p.id) + '">' + esc(p.name) + ' <span class="cst-help">' + esc(p.role || '') + '</span></label></div>';
+            }).join('') + '</div><p class="cst-help">Only people with a checked WhatsApp number are listed. The chosen people get a WhatsApp; everyone in their role sees the task in My Day. It closes by itself once a load brings the pile below the amount.</p>' +
+            '<div class="small fw-semibold mb-1 mt-3">Butter sent to the oil plant is credited at</div>' +
+            '<div class="form-check"><input class="form-check-input" type="radio" name="cstOaB" id="cstOaB1" value="oil_kernel"' + (B.mode !== 'fixed' ? ' checked' : '') + dis + '>' +
+            '<label class="form-check-label" for="cstOaB1">The oil kernel transfer price' + (has(r.oil_kernel_price_today) ? ' (' + esc(rand(r.oil_kernel_price_today)) + ' per kg today)' : ' (none set yet)') + '</label></div>' +
+            '<div class="form-check d-flex align-items-center gap-2"><input class="form-check-input" type="radio" name="cstOaB" id="cstOaB2" value="fixed"' + (B.mode === 'fixed' ? ' checked' : '') + dis + '>' +
+            '<label class="form-check-label" for="cstOaB2">Its own price</label><div class="input-group input-group-sm cst-input-sm"><span class="input-group-text">R</span><input type="text" inputmode="decimal" class="form-control cst-num" id="cstOaBp" aria-label="Butter to oil price per kg" value="' + esc(has(B.price_per_kg) ? B.price_per_kg : '') + '"' + dis + '><span class="input-group-text">/kg</span></div></div>' +
+            (ed ? '<button type="button" class="btn btn-primary btn-sm mt-3" id="cstOaSave">Save</button>' : '') + '</div></div>';
+        $('#cstOilAlert').html(h);
+    }
+    async function saveOilAlert() {
+        var t = parseFloat(String($('#cstOaT').val()).replace(',', '.'));
+        var mode = $('input[name="cstOaB"]:checked').val() || 'oil_kernel';
+        var bp = parseFloat(String($('#cstOaBp').val()).replace(',', '.'));
+        var ids = $('[data-oauser]:checked').map(function () { return $(this).attr('data-oauser'); }).get();
+        if (isNaN(t)) { toast('Type the alert amount in tonnes.', 'error'); return; }
+        $('#cstOaSave').prop('disabled', true);
+        var r = await dataFunctions.oilTransferCall('save_oil_transfer_settings', {
+            p_alert: { on: $('#cstOaOn').is(':checked'), threshold_kg: Math.round(t * 1000), user_ids: ids },
+            p_butter: mode === 'fixed' ? { mode: 'fixed', price_per_kg: isNaN(bp) ? null : bp } : { mode: 'oil_kernel' }
+        });
+        $('#cstOaSave').prop('disabled', false);
+        if (!r || r.success === false) { toast((r && r.error) || 'Could not save.', 'error'); return; }
+        toast('Saved.'); loadOilAlert();
     }
 
     // ------------------------------------------------------------------ Margin floors
@@ -477,6 +525,7 @@ var _costsSettings = (function () {
         });
         $m.on('change' + NS, '#cstNutKind', function () { $('#cstNutSup').prop('disabled', this.value === 'season_default'); });
         $m.on('click' + NS, '#cstNutSave', saveNut);
+        $m.on('click' + NS, '#cstOaSave', saveOilAlert);
         $m.on('click' + NS, '#cstNutCancel', function () { state.editNut = null; render(); });
         $m.on('click' + NS, '[data-nutedit]', function () {
             var id = $(this).attr('data-nutedit');

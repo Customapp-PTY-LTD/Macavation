@@ -2258,6 +2258,16 @@ var _dataFunctions = function () {
             if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
             return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
         },
+        // Kernel plant -> oil plant transfers (migration 20261215101000). Write calls get p_user_id.
+        oilTransferCall: async function (fn, params, token = null) {
+            const withUser = ['send_to_oil_plant', 'receive_oil_transfer', 'cancel_oil_transfer', 'save_oil_waiting_count', 'save_oil_transfer_settings'];
+            const allowed = withUser.concat(['get_oil_transfers', 'get_oil_transfer_settings']);
+            if (allowed.indexOf(fn) < 0) return { success: false, error: 'Unknown oil transfer function.' };
+            const body = {};
+            Object.keys(params || {}).forEach(function (k) { body[k] = params[k] === undefined ? null : params[k]; });
+            if (withUser.indexOf(fn) >= 0) body.p_user_id = this.getCurrentUserId() || null;
+            return this._kpUnwrap(await this.callFunction(fn, body, token, { useCache: false, preserveNullParams: true }));
+        },
         requestKernelInvoice: async function (kernelId, note, token = null) {
             return this._kpUnwrap(await this.callFunction('request_kernel_invoice', {
                 p_kernel_id: kernelId, p_note: note || null, p_user_id: this.getCurrentUserId() || null
