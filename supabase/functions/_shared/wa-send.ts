@@ -112,6 +112,12 @@ export type WaTemplateComponent =
       sub_type: 'flow';
       index: number;
       parameters: { type: 'action'; action: { flow_token: string; flow_action_data?: Record<string, unknown> } }[];
+    }
+  | {
+      // A DOCUMENT header (Meta's own shape): Meta fetches `link` itself, so it must be a URL Meta can
+      // reach (send-report-whatsapp passes a signed storage URL). Used by the report PDF template.
+      type: 'header';
+      parameters: { type: 'document'; document: { link: string; filename?: string } }[];
     };
 
 // ----------------------------------------------------------------------------------------------
