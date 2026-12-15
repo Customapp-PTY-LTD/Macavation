@@ -188,9 +188,29 @@ if (weeklySql) {
 check('report_view.js: weekly lists capped at 8 lines', /var MAX_LINES = 8;/.test(viewJs));
 check('report_view.js: weekly layout only when snapshot.weekly succeeded', /snap\.weekly && snap\.weekly\.success === true\) return weeklyParts\(payload\)/.test(viewJs));
 check('report-figures-pdf.js: weekly report is one page per stream', /function buildWeekly\(/.test(pdfJs) && /node\.pageBreak = 'before'/.test(pdfJs) && /if \(parts\.weekly\) content = buildWeekly\(/.test(pdfJs));
+// Reports tab is the only report since 15 Dec 2026 (Henry): Weekly / Monthly tabs removed, recipients
+// and WhatsApp sending moved under the Reports tab.
 const pageJs = read(JS_DIR + 'reports_page.js');
-check('reports_page.js: "Overdue" chip renamed to "Not sent yet"', /text: 'Not sent yet'/.test(pageJs) && !/text: 'Overdue'/.test(pageJs));
-check('reports_page.js: report picker replaces the history list', /#reportsHistorySelect/.test(pageJs) && !/js-reports-history-row/.test(pageJs));
+const listHtml = read('WebPortal/modules/sales-reports/html/report_list.html');
+const mvJs = read(JS_DIR + 'mv_reports.js');
+const sendJs = read(JS_DIR + 'report-whatsapp-send.js');
+check('report_list.html: only the Reports and All figures tabs', /data-reports-tab="macview"/.test(listHtml) && /data-reports-tab="all"/.test(listHtml) && !/data-reports-tab="(weekly|monthly)"/.test(listHtml));
+check('report_list.html: recipients card sits in #reportsPaneRecipients', /id="reportsPaneRecipients"[\s\S]*id="reportDistributionCard"/.test(listHtml));
+check('report_list.html: carries the Send via WhatsApp modal once', (listHtml.match(/id="reportWhatsappSendModal"/g) || []).length === 1);
+check('reports_page.js: shows/hides the recipients pane with the Reports tab', /#reportsPaneRecipients'\)\.toggleClass\('d-none', tab !== 'macview'\)/.test(pageJs));
+check('mv_reports.js: Send only for the Director\'s report, a week or a month, with reports.report.send', /repCanSend = \(\) => perm\('reports\.report\.send'\) && RP\.type === 'directors' && \(RP\.span === 'week' \|\| RP\.span === 'month'\)/.test(mvJs));
+check('mv_reports.js: publishes only inside the dialog\'s prepare step', /prepare: async \(\) =>[\s\S]{0,400}publishMacviewReport\(key\)/.test(mvJs));
+check('report-whatsapp-send.js: prepare runs before the PDF and can stop the send', /if \(!prepareFn\) return null;[\s\S]{0,600}stopped = true;[\s\S]{0,900}pdfProvider\(\)/.test(sendJs));
+const PUB = 'migrations/20261215100000_macview_report_publish.sql';
+let pubSql = '';
+try { pubSql = code(read(PUB)); } catch (e) { failures.push(`${PUB}: cannot read (${e.message})`); }
+if (pubSql) {
+  check('publish: SECURITY DEFINER with search_path = public', /FUNCTION public\.publish_macview_report\(p_key text, p_user_id uuid\)\s*RETURNS jsonb\s*LANGUAGE plpgsql SECURITY DEFINER SET search_path = public/.test(pubSql));
+  check('publish: granted to anon', /GRANT EXECUTE ON FUNCTION public\.publish_macview_report\(text, uuid\) TO anon/.test(pubSql));
+  check('publish: checks reports.report.send', /has_action\(p_user_id, 'reports\.report\.send'\)/.test(pubSql));
+  check('publish: refuses unapproved comments', /Approve every comment on the report before sending it/.test(pubSql));
+  check('publish: its templates stay inactive (no nightly drafts)', /v\.period_type, false/.test(pubSql));
+}
 
 if (failures.length) {
   console.error(`reports-tabs:verify FAILED (${failures.length} problem(s), ${passCount} passed)`);

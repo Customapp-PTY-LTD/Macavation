@@ -52,6 +52,10 @@ var ReportWhatsappSend = (function () {
     };
 
     var pdfProvider = null; // injected via setPdfProvider(); returns Promise<string>
+    // Optional, per open(): runs when Send is pressed, before the PDF is built, and resolves to the
+    // report_instances id to send. The Reports tab (mv_reports.js) uses it to publish the record of
+    // what was approved only once someone actually sends, never on merely opening the dialog.
+    var prepareFn = null;
 
     // ------------------------------------------------------------------
     // Pure helpers — no DOM/global reference, unit-tested by
@@ -668,9 +672,22 @@ var ReportWhatsappSend = (function () {
         var stopped = false;
 
         Promise.resolve().then(function () {
+            if (!prepareFn) return null;
+            return Promise.resolve(prepareFn()).then(function (id) {
+                if (id) { state.reportInstanceId = id; return; }
+                stopped = true;
+                showBlockingError('The report could not be published for sending. Please try again.');
+            }, function (prepErr) {
+                stopped = true;
+                console.warn('[report-whatsapp-send] prepare failed', prepErr);
+                showBlockingError((prepErr && prepErr.userMessage) || 'The report could not be published for sending. Please try again.');
+            });
+        }).then(function () {
+            if (stopped) return null;
             if (typeof pdfProvider !== 'function') throw new Error('pdf-provider-missing');
             return pdfProvider();
         }).then(function (rawB64) {
+            if (stopped) return null;
             var pdfBase64 = stripDataPrefix(rawB64);
             return ensureRecipientsSaved(selectedKeys).then(function () { return pdfBase64; });
         }).catch(function (pdfErr) {
@@ -748,6 +765,7 @@ var ReportWhatsappSend = (function () {
         state.sending = false;
         state.preselect = Array.isArray(opts.preselect) ? opts.preselect.slice() : [];
         state.preselectOverflowCount = 0;
+        prepareFn = (typeof opts.prepare === 'function') ? opts.prepare : null;
 
         // Show first, load second — a slow or failing RPC can never leave the operator staring at
         // nothing.

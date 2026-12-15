@@ -196,6 +196,8 @@ var _mvReports = (function () {
     const perm = k => { try { return typeof window.hasAction === 'function' && !!window.hasAction(k); } catch (e) { return false; } };
     const repCanApprove = () => perm('reports.report.publish');
     const canWrite = () => repCanApprove() || perm('reports.report.edit');
+    // WhatsApp: the Director's report for a whole week or month (the WhatsApp templates are weekly and monthly).
+    const repCanSend = () => perm('reports.report.send') && RP.type === 'directors' && (RP.span === 'week' || RP.span === 'month') && typeof window.ReportWhatsappSend !== 'undefined';
     const meName = () => { try { const u = Session.get('user') || {}; return String(u.full_name || u.name || ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.email || ''); } catch (e) { return ''; } };
     const meId = () => { try { return dataFunctions.getCurrentUserId(); } catch (e) { return null; } };
     const toast = t => { if (typeof Swal !== 'undefined' && Swal.fire) Swal.fire({ toast: true, position: 'bottom-end', timer: 2600, showConfirmButton: false, icon: 'info', title: t }); };
@@ -340,9 +342,9 @@ var _mvReports = (function () {
         HOST.insertAdjacentHTML('beforeend', `<div class="mvr-modal" role="dialog" aria-modal="true" aria-labelledby="mvrRvTitle"><div class="mvr-sheet"><header><h2 id="mvrRvTitle">Review report comments</h2><button type="button" class="btn btn-sm btn-link" data-mvr-close aria-label="Close">✕</button></header>
         <div class="mvr-body"><p class="text-muted" style="margin:0 0 12px;font-size:13px">These were drafted from the figures on the report. Change anything you like, then approve. Only approved comments go out on the PDF.</p>
         ${ks.map(k => { const s = repNoteState(k); return `<label class="mvr-fl"><span>${RN_TITLE[k] || 'Comments'} <i class="rn-st ${s.c}" style="font-style:normal;margin-left:6px">${esc(s.t)}</i></span><textarea class="form-control" data-rv="${k}" rows="${Math.min(12, Math.max(4, repNoteText(k).split('\n').length * 2))}">${esc(repNoteText(k))}</textarea></label>`; }).join('')}</div>
-        <footer><button type="button" class="btn btn-outline-secondary" data-mvr-close>Cancel</button><button type="button" class="btn btn-outline-secondary" id="rvOk">Approve</button><button type="button" class="btn btn-primary" id="rvPdf">Approve &amp; download PDF</button></footer></div></div>`);
-        const go = async pdf => { const t = {}; HOST.querySelectorAll('[data-rv]').forEach(a => { t[a.dataset.rv] = a.value.trim(); }); closeModal(); await repApprove(t); toast('Comments approved'); if (pdf) setTimeout(repPdf, 60); };
-        $('#rvOk').onclick = () => go(false); $('#rvPdf').onclick = () => go(true); const f = HOST.querySelector('.mvr-modal textarea'); if (f) f.focus(); void thenPdf; }
+        <footer><button type="button" class="btn btn-outline-secondary" data-mvr-close>Cancel</button><button type="button" class="btn btn-outline-secondary" id="rvOk">Approve</button><button type="button" class="btn btn-primary" id="rvPdf">${thenPdf === 'send' ? 'Approve &amp; send' : 'Approve &amp; download PDF'}</button></footer></div></div>`);
+        const go = async pdf => { const t = {}; HOST.querySelectorAll('[data-rv]').forEach(a => { t[a.dataset.rv] = a.value.trim(); }); closeModal(); await repApprove(t); toast('Comments approved'); if (pdf) setTimeout(thenPdf === 'send' ? repSend : repPdf, 60); };
+        $('#rvOk').onclick = () => go(false); $('#rvPdf').onclick = () => go(true); const f = HOST.querySelector('.mvr-modal textarea'); if (f) f.focus(); }
     const mthly = () => RP.type === 'directors' && RP.span === 'month';
     const long = () => repDays() > 31 || mthly();
     const topN = (rows, other, n = 6) => !RP.compact || rows.length <= n ? rows : rows.slice(0, n - 1).concat([other(rows.slice(n - 1))]);
@@ -532,12 +534,12 @@ var _mvReports = (function () {
     function viewReports() {
         if (!RP.from) repSet('week', addDays(today(), -7));
         const cust = RP.span === 'custom';
-        return `<p class="text-muted mb-3">Choose a report and a period. The report updates as you go, and Download PDF saves exactly what you see.</p>
+        return `<p class="text-muted mb-3">Choose a report and a period. The report updates as you go, and Download PDF saves exactly what you see.${repCanSend() ? ' Send on WhatsApp sends that same PDF.' : ''}</p>
         ${mrMissBar()}
         <div class="card rep-ctl"><div class="rc-row"><span class="rc-l">Report</span><div class="mvr-pills">${REP_TYPES.map(([k, l]) => pill(RP.type === k, `data-rtype="${k}"`, l)).join('')}</div></div>
           <div class="rc-row"><span class="rc-l">Period</span><div class="mvr-pills">${REP_SPANS.map(([k, l]) => pill(RP.span === k, `data-rspan="${k}"`, l)).join('')}</div></div>
           <div class="rc-row rc-nav">${cust ? `<input type="date" class="form-control form-control-sm" style="width:auto" id="rcFrom" value="${RP.from}"><span class="text-muted">to</span><input type="date" class="form-control form-control-sm" style="width:auto" id="rcTo" value="${RP.to}">` : `<button type="button" class="btn btn-sm btn-outline-secondary" data-rstep="-1" title="Previous" aria-label="Previous period">‹</button><b class="rc-lab">${esc(repLabel())}</b><button type="button" class="btn btn-sm btn-outline-secondary" data-rstep="1" title="Next" aria-label="Next period">›</button><button type="button" class="btn btn-sm btn-link" data-rstep="0">${RP.span === 'day' ? 'Today' : 'Current'}</button>`}
-            <span class="grow"></span><span class="rc-cm" id="rcCm"></span><button type="button" class="btn btn-sm btn-primary" data-ract="pdf"><i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Download PDF</button></div></div>
+            <span class="grow"></span><span class="rc-cm" id="rcCm"></span>${repCanSend() ? '<button type="button" class="btn btn-sm btn-outline-success" data-ract="send"><i class="fab fa-whatsapp me-1" aria-hidden="true"></i>Send on WhatsApp</button>' : ''}<button type="button" class="btn btn-sm btn-primary" data-ract="pdf"><i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Download PDF</button></div></div>
         ${ERR ? `<div class="alert alert-warning">${esc(ERR)}</div>` : ''}
         <div class="rep-scroll"><div class="rep-pages" id="repPages">${R ? '' : '<div class="text-muted py-5 text-center"><i class="fas fa-spinner fa-spin me-2" aria-hidden="true"></i>Loading the figures…</div>'}</div></div>`;
     }
@@ -573,16 +575,37 @@ var _mvReports = (function () {
     const loadScript = src => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
     const loadLibs = () => LIBS = LIBS || Promise.all([window.jspdf ? null : loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'), window.html2canvas ? null : loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js')]).catch(e => { LIBS = null; throw e; });
     function saveFile(filename, blob) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); return true; }
-    async function repPdf() {
-        if (RP.busy) return; if (repPending().length) return repCanApprove() ? repReview(true) : toast('The comments on this report still need to be approved before it can be downloaded.');
-        RP.busy = true; const btn = HOST.querySelector('[data-ract="pdf"]'), lbl = btn.innerHTML; btn.textContent = 'Preparing…'; btn.disabled = true; const host = $('#repPages'), z = host.style.zoom;
-        try { await loadLibs(); const h2c = window.html2canvas; host.style.zoom = ''; host.classList.add('capturing'); const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' }), pages = [...host.querySelectorAll('.wpage')];
+    const repFileName = () => { const nm = (REP_TYPES.find(x => x[0] === RP.type) || [, 'Report'])[1].replace("'", ''), per2 = RP.span === 'month' ? RP.from.slice(0, 7) : RP.span === 'week' ? (w => `${w.y}-W${String(w.w).padStart(2, '0')}`)(isoWeekOf(RP.from)) : RP.from === RP.to ? RP.from : `${RP.from}_to_${RP.to}`;
+        return `Macavation_${nm}_Report_${per2}.pdf`.replace(/\s+/g, '_'); };
+    /* the pages exactly as shown, one A4 image each */
+    async function repPdfDoc() {
+        await loadLibs(); const h2c = window.html2canvas, host = $('#repPages'), z = host.style.zoom; host.style.zoom = ''; host.classList.add('capturing');
+        try { const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' }), pages = [...host.querySelectorAll('.wpage')];
             for (let i = 0; i < pages.length; i++) { const c = await h2c(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }); if (i) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297); }
-            host.classList.remove('capturing'); host.style.zoom = z;
-            const nm = (REP_TYPES.find(x => x[0] === RP.type) || [, 'Report'])[1].replace("'", ''), per2 = RP.span === 'month' ? RP.from.slice(0, 7) : RP.span === 'week' ? (w => `${w.y}-W${String(w.w).padStart(2, '0')}`)(isoWeekOf(RP.from)) : RP.from === RP.to ? RP.from : `${RP.from}_to_${RP.to}`;
-            saveFile(`Macavation_${nm}_Report_${per2}.pdf`.replace(/\s+/g, '_'), doc.output('blob'));
-        } catch (e) { toast('The PDF could not be made here.'); host.classList.remove('capturing'); host.style.zoom = z; }
+            return doc;
+        } finally { host.classList.remove('capturing'); host.style.zoom = z; }
+    }
+    const repGate = mode => { if (!repPending().length) return true; if (repCanApprove()) repReview(mode || true); else toast('The comments on this report still need to be approved first.'); return false; };
+    async function repPdf() {
+        if (RP.busy || !repGate()) return;
+        RP.busy = true; const btn = HOST.querySelector('[data-ract="pdf"]'), lbl = btn.innerHTML; btn.textContent = 'Preparing…'; btn.disabled = true;
+        try { saveFile(repFileName(), (await repPdfDoc()).output('blob')); }
+        catch (e) { toast('The PDF could not be made here.'); }
         finally { RP.busy = false; btn.innerHTML = lbl; btn.disabled = false; }
+    }
+    /* WhatsApp: the existing send dialog (report-whatsapp-send.js) does recipients, sending and results.
+       The published record of this report is made only when Send is pressed (prepare), from the
+       approved comments, and the PDF is these pages. */
+    function repSend() {
+        if (RP.busy || !repCanSend() || !repGate('send')) return;
+        const W = window.ReportWhatsappSend, key = repKey();
+        W.init();
+        W.setPdfProvider(async () => (await repPdfDoc()).output('datauristring').split(',')[1]);
+        W.open({ filename: repFileName(), periodLabel: repLabel(),
+            prepare: async () => { if (repKey() !== key) throw Object.assign(new Error('changed'), { userMessage: 'The report on screen changed. Close this and press Send again.' });
+                const r = await dataFunctions.publishMacviewReport(key);
+                if (!r || r.success === false || !r.report_instance_id) throw Object.assign(new Error('publish'), { userMessage: (r && r.error) || 'The report could not be published for sending.' });
+                return r.report_instance_id; } });
     }
 
     /* ---------------------------------------------------------------- events (bound on the host, removed by destroy) */
@@ -592,7 +615,7 @@ var _mvReports = (function () {
         if (t.dataset.rtype) { RP.type = t.dataset.rtype; return render(); }
         if (t.dataset.rspan) { const sp = t.dataset.rspan; if (sp === 'custom') { RP.span = 'custom'; } else repSet(sp, RP.anchor || RP.from); return render(); }
         if (t.dataset.rstep) { const v = +t.dataset.rstep; if (v) repStep(v); else repSet(RP.span, today()); return render(); }
-        if (t.dataset.ract === 'pdf') return repPdf(); if (t.dataset.ract === 'review') return repReview(false);
+        if (t.dataset.ract === 'pdf') return repPdf(); if (t.dataset.ract === 'send') return repSend(); if (t.dataset.ract === 'review') return repReview(false);
         if (t.dataset.rnact) { e.preventDefault(); const k = t.dataset.k, n = HOST.querySelector(`[data-rnote="${k}"]`);
             if (t.dataset.rnact === 'approve') { repApprove({ [k]: n ? n.innerText.trim() : repNoteText(k) }); toast('Comment approved'); }
             else { const nt = { ...RP.notes }, ok = { ...(nt.ok || {}) }; delete nt[k]; delete ok[k]; nt.ok = ok; RP.notes = nt; repStoreNotes(); repDraw(); toast('Comment redrafted from the figures'); } }
@@ -631,6 +654,7 @@ var _mvReports = (function () {
     function destroy() {
         if (HOST) { HOST.removeEventListener('click', onClick); HOST.removeEventListener('change', onChange); HOST.removeEventListener('focusout', onFocusOut); HOST.removeEventListener('toggle', onToggle, true); }
         document.removeEventListener('keydown', onKey); window.removeEventListener('resize', repFit);
+        if (window.ReportWhatsappSend && window.ReportWhatsappSend.destroy) window.ReportWhatsappSend.destroy();
         HOST = null; R = null; DC = null; SBL = null; RP.notesFor = null;
     }
     return { show, destroy, _test: { repData: () => repData(), setData: d => { R = d; DC = null; SBL = null; }, RP } };

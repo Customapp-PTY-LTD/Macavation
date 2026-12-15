@@ -1,4 +1,4 @@
-<!-- Management reports — Weekly report / Monthly report / All figures tabs (reports_page.js) -->
+<!-- Management reports — Reports / All figures tabs (reports_page.js) -->
 <div class="module-content" id="salesReportsModule">
     <div class="d-flex justify-content-between flex-wrap align-items-center pt-3 pb-2 mb-3 border-bottom gap-2">
         <h1 class="h2 mb-0">Management reports</h1>
@@ -6,59 +6,16 @@
 
     <ul class="nav nav-tabs mb-3" id="reportsTabs" role="tablist">
         <li class="nav-item"><button type="button" class="nav-link active" data-reports-tab="macview">Reports</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-reports-tab="weekly">Weekly report</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-reports-tab="monthly">Monthly report</button></li>
         <li class="nav-item"><button type="button" class="nav-link" data-reports-tab="all">All figures</button></li>
     </ul>
 
     <!-- Reports: MacView's live, branded A4 report (js/mv_reports.js). Filled when the tab is shown. -->
     <div id="reportsPaneMacview" class="mvr"></div>
 
-    <!-- Shared by the Weekly and Monthly tabs: one editor in the DOM, no duplicate ids. -->
-    <div id="reportsPaneReport" class="d-none">
-        <div class="card mb-3">
-            <div class="card-body d-flex flex-wrap align-items-center gap-3">
-                <!-- Report picker: replaces the old left-hand history list (Mike, 12 Nov 2026) so the
-                     report gets the full width. Options are filled by reports_page.js renderHistory(). -->
-                <div class="d-flex align-items-center gap-1" id="reportsPicker">
-                    <button type="button" class="btn btn-outline-secondary" id="reportsPrevBtn" aria-label="Older report">
-                        <i class="fas fa-chevron-left" aria-hidden="true"></i>
-                    </button>
-                    <label class="visually-hidden" for="reportsHistorySelect" id="reportsHistoryHeading">Reports</label>
-                    <select class="form-select fw-semibold" id="reportsHistorySelect" style="min-width: 16rem;"></select>
-                    <button type="button" class="btn btn-outline-secondary" id="reportsNextBtn" aria-label="Newer report">
-                        <i class="fas fa-chevron-right" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm ms-1" id="reportsOtherPeriodBtn" data-action-perm="reports.report.create">
-                        <i class="fas fa-plus me-1"></i>Other period&hellip;
-                    </button>
-                </div>
-                <div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="fs-5 fw-bold" id="reportsBarTitle">&nbsp;</span>
-                        <span id="reportsBarStatus"></span>
-                    </div>
-                    <div class="small text-muted" id="reportsBarSub"></div>
-                </div>
-                <div class="ms-auto d-flex flex-wrap align-items-center gap-2" id="reportsBarActions">
-                    <button type="button" class="btn btn-outline-danger d-none js-report-delete" id="reportsDeleteBtn" data-action-perm="reports.report.delete">
-                        <i class="fas fa-trash me-1"></i>Delete draft
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary" id="refreshReportListBtn">
-                        <i class="fas fa-sync-alt me-1"></i>Reload list
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="mb-4">
-            <div id="reportsEditorHost"></div>
-        </div>
-
-    <!-- Who gets this report.
-         Replaces the Scheduled Reports module, which stored a recipient list that nothing ever
-         sent from. This panel drives report_subscriptions, the list the WhatsApp production
-         report actually reads (send-daily-production-report/index.ts:246). -->
+    <div id="reportsPaneRecipients">
+    <!-- Who gets these reports. Shown under the Reports tab. This panel drives report_subscriptions,
+         the lists the WhatsApp daily production report and the weekly / monthly broadcasts read
+         (send-daily-production-report, send-period-report). Loaded by report_list_grid.js. -->
     <div class="card mb-4" id="reportDistributionCard">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h2 class="h5 mb-0"><i class="fas fa-paper-plane me-2"></i>Who gets these reports</h2>
@@ -78,10 +35,10 @@
         <div class="card-body">
             <div class="alert alert-info py-2 px-3 small mb-3">
                 <i class="fas fa-circle-info me-1"></i>
-                Ticking a box decides <strong>who</strong> a report goes to, not <strong>when</strong> it is
-                sent &mdash; the send itself is set up outside the portal. Add someone with
-                "Add person" above, or they can join themselves by messaging the WhatsApp number
-                with the word "reports".
+                Ticking a box decides <strong>who</strong> gets the automatic WhatsApp reports (daily,
+                weekly, monthly). To send a report yourself, use <strong>Send on WhatsApp</strong> on the
+                report above. Add someone with "Add person", or they can join themselves by messaging the
+                WhatsApp number with the word "reports".
             </div>
             <div class="table-responsive">
                 <table class="table align-middle table-hover mb-0" id="reportDistributionTable">
@@ -111,42 +68,27 @@
     </div>
 </div>
 
-<!-- New Report modal -->
-<div class="modal fade" id="newReportModal" tabindex="-1" role="dialog" aria-labelledby="newReportModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog">
+<!-- Send via WhatsApp modal — every group list, the add-number sub-form and the results list are
+     populated by report-whatsapp-send.js; no database value appears in this static markup. -->
+<div class="modal fade" id="reportWhatsappSendModal" tabindex="-1" role="dialog"
+     aria-labelledby="reportWhatsappSendModalLabel" aria-hidden="true"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="newReportModalLabel">New Report</h5>
+                <h5 class="modal-title" id="reportWhatsappSendModalLabel">Send via WhatsApp</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="newReportForm">
-                    <div class="mb-3">
-                        <label class="form-label">Report type</label>
-                        <div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="newReportPeriodType" id="newReportPeriodTypeWeekly" value="weekly" checked>
-                                <label class="form-check-label" for="newReportPeriodTypeWeekly">Weekly</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="newReportPeriodType" id="newReportPeriodTypeMonthly" value="monthly">
-                                <label class="form-check-label" for="newReportPeriodTypeMonthly">Monthly</label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="newReportPeriodDate" class="form-label">Date within period</label>
-                        <input type="text" class="form-control flatpickr-date" id="newReportPeriodDate" name="newReportPeriodDate" autocomplete="off" required>
-                    </div>
-                    <div class="alert alert-warning d-none" id="newReportNoTemplateMsg">
-                        No active report template exists for this report type yet.
-                    </div>
-                </form>
+                <div id="reportWhatsappSendBody"></div>
+                <div id="reportWhatsappSendAddForm"></div>
+                <div id="reportWhatsappSendResults" class="mt-3 d-none"></div>
             </div>
             <div class="modal-footer">
+                <div class="me-auto small text-muted" id="reportWhatsappSendFooterCount">0 recipients selected</div>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary" id="createReportBtn">
-                    <i class="fas fa-plus me-1"></i>Create Report
+                <button type="button" class="btn btn-primary" id="reportWhatsappSendSubmitBtn" disabled>
+                    <i class="fas fa-paper-plane me-1"></i>Send
                 </button>
             </div>
         </div>
