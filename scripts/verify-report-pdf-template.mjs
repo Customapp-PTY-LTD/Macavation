@@ -27,11 +27,14 @@ const placeholders = new Set(bodyLines.join('\n').match(/\{\{\d\}\}/g) || []);
 check('descriptor: name macavation_report_pdf, DOCUMENT header, UTILITY', /name: 'macavation_report_pdf'/.test(desc) && /format: 'DOCUMENT'/.test(desc) && /category: 'UTILITY'/.test(desc));
 check('descriptor: body uses exactly {{1}}..{{3}}', placeholders.size === 3 && ['{{1}}', '{{2}}', '{{3}}'].every((p) => placeholders.has(p)));
 check('descriptor: body neither starts nor ends with a placeholder (Meta rule)', bodyLines.length === 2 && !/^\{\{/.test(bodyLines[0]) && !/\}\}$/.test(bodyLines[bodyLines.length - 1]));
+// Control Room refuses (before Meta) a body under 24 characters per placeholder - it refused the
+// first 62-character wording on 16 Dec 2026.
+check('descriptor: body has at least 24 characters per placeholder (Control Room/Meta rule)', bodyLines.join('\n').length >= 24 * placeholders.size);
 
 const params = fn.match(/const params = \[([\s\S]*?)\]\.map\(sanitizeParam\)/);
 check('sender: sends exactly three body parameters', !!params && params[1].split('\n').filter((l) => l.trim() && !l.trim().startsWith('//')).length === 3);
 check('sender: header is a document with link + filename', /type: 'header', parameters: \[\{ type: 'document', document: \{ link: signedUrl, filename \} \}\]/.test(fn));
-check('sender: rendered log text matches the descriptor wording', /Macavation: your \$\{params\[0\]\} for \$\{params\[1\]\} is attached\.\\nPublished \$\{params\[2\]\}\./.test(fn));
+check('sender: rendered log text matches the descriptor wording', /Macavation: your \$\{params\[0\]\} for \$\{params\[1\]\} is attached as a PDF\.\\nPublished \$\{params\[2\]\}\. Tap the document above to open it\./.test(fn));
 check('sender: template is off unless REPORT_PDF_TEMPLATE is set', /const REPORT_PDF_TEMPLATE = \(Deno\.env\.get\('REPORT_PDF_TEMPLATE'\) \?\? ''\)\.trim\(\);/.test(fn) && /if \(REPORT_PDF_TEMPLATE\) \{/.test(fn));
 check('sender: a sent template ends that recipient (continue) before the text path', /if \(r\.ok\) \{[\s\S]{0,200}sent\+\+;\s*continue;/.test(fn));
 check('sender: text fallback still sends type text', /type: 'text',\s*content: \{ text: messageText \}/.test(fn));

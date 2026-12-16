@@ -22,8 +22,8 @@ export const TEMPLATE_REPORT_PDF = {
   category: 'UTILITY',
   header: { format: 'DOCUMENT' },
   body: [
-    'Macavation: your {{1}} for {{2}} is attached.',
-    'Published {{3}}.',
+    'Macavation: your {{1}} for {{2}} is attached as a PDF.',
+    'Published {{3}}. Tap the document above to open it.',
   ].join('\n'),
   // Meta asks for sample values when the template is submitted.
   examples: {
