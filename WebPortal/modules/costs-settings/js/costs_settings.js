@@ -425,7 +425,7 @@ var _costsSettings = (function () {
         var D = state.data, e = state.editTransfer || { material: 'oil_kernel' };
         var h = !canEdit() ? '' : '<div class="card mb-3"><div class="card-header"><strong>' + (e.id ? 'Change a transfer price' : 'Add a transfer price') + '</strong></div><div class="card-body">' +
             '<p class="cst-help">What the kernel plant is credited per kg for material it sends to the oil plant, and what the oil plant pays for it. ' +
-            'This is the standard by-product method: the kernel keeps the cost, and these by-products are taken off it at a set value. Kg come from the daily production page (oil kernel and cracker dust kg).</p>' +
+            'This is the standard by-product method: the kernel keeps the cost, and these by-products are taken off it at a set value. Kg: the loads sent to the oil plant (Oil raw materials &gt; From kernel plant) from 15 Dec 2026; before that, the daily production page.</p>' +
             '<div class="row g-2"><div class="col-sm-4"><label class="form-label small mb-0" for="cstTrMat">Material</label><select class="form-select form-select-sm" id="cstTrMat">' +
             Object.keys(MATERIALS).map(function (k) { return '<option value="' + k + '"' + (k === e.material ? ' selected' : '') + '>' + esc(MATERIALS[k]) + '</option>'; }).join('') + '</select></div>' +
             '<div class="col-sm-2"><label class="form-label small mb-0" for="cstTrPrice">Price per kg (R)</label><input type="text" inputmode="decimal" class="form-control form-control-sm cst-num" id="cstTrPrice" value="' + esc(has(e.price_per_kg) ? e.price_per_kg : '') + '"></div>' +
