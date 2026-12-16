@@ -609,6 +609,11 @@ var _dataFunctions = function () {
             if (auditUserId) {
                 rpcHeaders['X-User-Id'] = auditUserId;
             }
+            // Session token for the database gatekeeper (public.mac_check_request): it checks this
+            // against public.assistant_sessions and the caller's role_permissions.
+            if (useAnonAuth && userToken) {
+                rpcHeaders['x-mac-session'] = userToken;
+            }
             const response = await fetch(cfg.url + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
                 method: 'POST',
                 headers: rpcHeaders,
@@ -620,16 +625,25 @@ var _dataFunctions = function () {
             const responseText = await response.text();
             if (!response.ok) {
                 let errorMessage = 'HTTP error! status: ' + response.status;
+                let errorCode = null;
                 try {
                     const errorData = JSON.parse(responseText);
                     errorMessage = errorData.message || errorData.error || errorData.hint || errorMessage;
+                    errorCode = errorData.code || null;
                 } catch (e) {
                     if (responseText) {
                         errorMessage = responseText;
                     }
                 }
+                // The database gatekeeper refused the session (missing, expired or revoked):
+                // sign out cleanly and go to the sign-in page instead of showing an error.
+                if (response.status === 401 && errorCode === 'PT401' &&
+                    typeof authService !== 'undefined' && typeof authService.signOut === 'function') {
+                    authService.signOut();
+                }
                 const error = new Error(errorMessage);
                 error.status = response.status;
+                error.code = errorCode;
                 throw error;
             }
             if (!responseText || responseText.trim() === '') {

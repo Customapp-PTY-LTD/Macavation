@@ -435,6 +435,11 @@ class AuthService {
             if (auditUserId) {
                 headers['X-User-Id'] = auditUserId;
             }
+            // Session token for the database gatekeeper (public.mac_check_request).
+            const sessionToken = token || this.token;
+            if (sessionToken) {
+                headers['x-mac-session'] = sessionToken;
+            }
             const response = await fetch(`${this.supabaseCfg.url}/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
                 method: 'POST',
                 headers: headers,
