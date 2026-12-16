@@ -70,7 +70,7 @@ function buildTemplateParts(payload: Record<string, unknown>, signedUrl: string,
     { type: 'header', parameters: [{ type: 'document', document: { link: signedUrl, filename } }] },
     { type: 'body', parameters: params.map((text) => ({ type: 'text' as const, text })) },
   ];
-  const rendered = `[PDF: ${filename}]\nMacavation: your ${params[0]} for ${params[1]} is attached.\nPublished ${params[2]}.`;
+  const rendered = `[PDF: ${filename}]\nMacavation: your ${params[0]} for ${params[1]} is attached as a PDF.\nPublished ${params[2]}. Tap the document above to open it.`;
   return { components, rendered };
 }
 
