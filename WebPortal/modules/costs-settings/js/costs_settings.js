@@ -388,7 +388,7 @@ var _costsSettings = (function () {
             '<div class="card-body pb-0"><p class="cst-help mb-2">Tick the plants each cost is entered for: each ticked plant gets its own row on the Monthly costs grid. ' +
             'Then choose how that plant\'s cost reaches each kg. Defaults: kernel plant labour, electricity and maintenance by kg NIS cracked; kernel packaging by kg kernel packed; ' +
             'oil plant costs to oil produced; shared costs and overheads by sales value across both plants. Nut collection transport is not here: it already comes from each delivery.</p></div>' +
-            '<div class="table-responsive"><table class="table table-sm mb-0 align-middle"><thead><tr><th>Category</th><th>Plants</th><th>Kernel plant share</th><th>Oil plant share</th><th>Shared</th><th>In use</th><th></th></tr></thead><tbody>';
+            '<div class="table-responsive"><table class="table table-sm mb-0 align-middle"><thead><tr><th>Category</th><th>Plants</th><th>Kernel plant share</th><th>Oil plant share</th><th>Shared</th><th title="Same bill whatever the tonnage, e.g. salaries, rent">Fixed cost</th><th>In use</th><th></th></tr></thead><tbody>';
         cats.forEach(function (c) {
             var plants = c.plants || [];
             h += '<tr' + (c.is_active ? '' : ' class="text-muted"') + '><td><input type="text" class="form-control form-control-sm" data-catfield="label" data-catid="' + esc(c.id) + '" value="' + esc(c.label) + '" maxlength="60"></td>' +
@@ -398,15 +398,27 @@ var _costsSettings = (function () {
                 '<td>' + (plants.indexOf('kernel') >= 0 ? basisSelect(c.id, 'kernel_basis', c.kernel_basis) : '<span class="text-muted">—</span>') + '</td>' +
                 '<td>' + (plants.indexOf('oil') >= 0 ? basisSelect(c.id, 'oil_basis', c.oil_basis) : '<span class="text-muted">—</span>') + '</td>' +
                 '<td>' + (plants.indexOf('shared') >= 0 ? basisSelect(c.id, 'shared_basis', c.shared_basis) : '<span class="text-muted">—</span>') + '</td>' +
+                '<td><div class="form-check mb-0"><input type="checkbox" class="form-check-input" data-catfixed="1" data-catid="' + esc(c.id) + '"' + (c.is_fixed ? ' checked' : '') + ' aria-label="Fixed cost"></div></td>' +
                 '<td><div class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" data-catactive="1" data-catid="' + esc(c.id) + '"' + (c.is_active ? ' checked' : '') + ' aria-label="In use"></div></td>' +
                 '<td class="text-end"><button type="button" class="btn btn-outline-primary btn-sm" data-catsave="' + esc(c.id) + '">Save</button></td></tr>';
         });
         h += '<tr><td><input type="text" class="form-control form-control-sm" id="cstNewCat" placeholder="New category, e.g. Security" maxlength="60"></td>' +
             '<td class="text-nowrap">' + Object.keys(PLANTS).map(function (p) {
                 return '<label class="form-check form-check-inline small mb-0"><input type="checkbox" class="form-check-input" data-newplant="' + p + '"' + (p === 'kernel' ? ' checked' : '') + '> ' + esc(PLANTS[p]) + '</label>';
-            }).join('') + '</td><td colspan="4" class="cst-help">Split rules can be changed after it is added.</td>' +
+            }).join('') + '</td><td colspan="5" class="cst-help">Split rules and Fixed can be changed after it is added.</td>' +
             '<td class="text-end"><button type="button" class="btn btn-primary btn-sm" id="cstAddCat">Add</button></td></tr>';
         h += '</tbody></table></div></div>';
+        var NC = state.data.normal_capacity || {}, ncNow = NC.now || {};
+        h += '<div class="card mt-3"><div class="card-header"><strong>Normal year</strong> <span class="small text-muted">so a quiet month does not make kernel look expensive</span></div><div class="card-body">' +
+            '<p class="cst-help">Fixed costs (ticked above) are the same whether the plant cracks a little or a lot. Each kg cracked carries them at the rate of a <strong>normal year</strong>; ' +
+            'what is left over in a quiet month shows on Costs &amp; margins as <strong>Unused capacity</strong>, not in the cost per kg. In a busy month it is negative (the kg carried more than the month\'s fixed costs). ' +
+            'Over a normal year it comes to about zero. The total margin does not change, only where the cost shows.</p>' +
+            '<div class="d-flex flex-wrap align-items-center gap-3"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="cstNcOn"' + (NC.on ? ' checked' : '') + '>' +
+            '<label class="form-check-label" for="cstNcOn">Use a normal year of</label></div>' +
+            '<div class="input-group input-group-sm cst-input-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstNcT" aria-label="Normal year in tonnes" value="' + esc(has(NC.tonnes_per_year) ? NC.tonnes_per_year : 9000) + '"><span class="input-group-text">t NIS cracked</span></div>' +
+            '<button type="button" class="btn btn-primary btn-sm" id="cstNcSave">Save</button></div>' +
+            '<p class="cst-help mt-2 mb-0">' + (NC.on && has(ncNow.fixed_rate_per_kg) ? 'Fixed costs per kg cracked now: <strong>' + esc(rand(ncNow.fixed_rate_per_kg, 2)) + '</strong> (fixed costs of the last 12 months ÷ the normal year).'
+                : NC.on ? 'No fixed costs entered on Monthly costs yet, so nothing changes until they are.' : 'Off: every month\'s fixed costs go straight into that month\'s cost per kg.') + '</p></div></div>';
         var sv = state.data.kernel_cost_split !== 'per_kg';
         h += '<div class="card mt-3"><div class="card-header"><strong>Sharing the kernel cost between kernel products</strong></div><div class="card-body">' +
             '<p class="cst-help">Sound kernel, butter and fines all come out of the same nuts. This decides how that cost is shared on Costs &amp; margins.</p>' +
@@ -421,7 +433,7 @@ var _costsSettings = (function () {
     function catPayload(id) {
         var $r = $('#cstModule [data-catid="' + id + '"]');
         var c = (state.data.categories || []).filter(function (x) { return x.id === id; })[0] || {};
-        var p = { label: $r.filter('[data-catfield="label"]').val(), plants: [], is_active: $r.filter('[data-catactive]').is(':checked'),
+        var p = { label: $r.filter('[data-catfield="label"]').val(), plants: [], is_active: $r.filter('[data-catactive]').is(':checked'), is_fixed: $r.filter('[data-catfixed]').is(':checked'),
             kernel_basis: c.kernel_basis, oil_basis: c.oil_basis, shared_basis: c.shared_basis };
         $r.filter('[data-catplant]').each(function () { if (this.checked) p.plants.push($(this).attr('data-catplant')); });
         $r.filter('select[data-catfield]').each(function () { p[$(this).attr('data-catfield')] = $(this).val(); });
@@ -586,6 +598,11 @@ var _costsSettings = (function () {
             $('#cstCalcOut').html(calcOut(currentScale(), currentDeds()));
         });
 
+        $m.on('click' + NS, '#cstNcSave', async function () {
+            var t = num($('#cstNcT').val()), on = $('#cstNcOn').is(':checked');
+            if (on && !(t > 0)) { toast('Type the tonnes cracked in a normal year.', 'error'); return; }
+            if (await call('save_normal_capacity', { p_on: on, p_tonnes: t > 0 ? t : null })) { toast('Saved. Costs & margins now use this.'); load(); }
+        });
         $m.on('change' + NS, 'input[name="cstSplit"]', async function () {
             if (await call('save_kernel_cost_split', { p_mode: this.value })) { toast('Saved. Costs & margins now use this.'); state.data.kernel_cost_split = this.value; }
             else render();
