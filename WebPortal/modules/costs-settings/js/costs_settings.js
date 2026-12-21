@@ -215,7 +215,7 @@ var _costsSettings = (function () {
             h += '<div class="table-responsive"><table class="table table-sm mb-0 align-middle"><thead><tr><th>Scale</th><th>Valid</th><th>Status</th><th class="d-none d-md-table-cell">Bands</th><th></th></tr></thead><tbody>' +
                 scales.map(function (g) {
                     var b = sortedBands(g.bands);
-                    return '<tr><td><strong>' + esc(g.name) + '</strong><div class="cst-help">' + (g.currency === 'USD' ? 'US$, R ' + esc(Number(g.fx_rate).toFixed(2)) + ' per US$' : 'Rand') + (g.notes ? ' · ' + esc(g.notes) : '') + '</div></td>' +
+                    return '<tr><td><strong>' + esc(g.name) + '</strong>' + (g.is_draft ? ' <span class="badge text-bg-warning">DRAFT</span>' : '') + '<div class="cst-help">' + (g.currency === 'USD' ? 'US$, R ' + esc(Number(g.fx_rate).toFixed(2)) + ' per US$' : 'Rand') + (g.notes ? ' · ' + esc(g.notes) : '') + '</div></td>' +
                         '<td class="text-nowrap">' + esc(day(g.valid_from)) + ' – ' + esc(day(g.valid_to) || 'open') + '</td><td>' + statusHtml(g.status) + '</td>' +
                         '<td class="cst-help d-none d-md-table-cell">' + b.length + ' band' + (b.length === 1 ? '' : 's') + ', ' + esc(money(b[0].price_per_kg, g.currency)) + (b.length > 1 ? ' to ' + esc(money(b[b.length - 1].price_per_kg, g.currency)) : '') + ' /kg</td>' +
                         '<td class="text-end text-nowrap"><button type="button" class="btn btn-link btn-sm p-0 me-2" data-scaleedit="' + esc(g.id) + '">Change</button>' +
@@ -251,6 +251,9 @@ var _costsSettings = (function () {
             bands.map(function (b, i) { return bandRow(b, i); }).join('') + '</tbody></table>' +
             '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstBandAdd"><i class="fas fa-plus me-1"></i>Add band</button>' +
             '<div class="cst-help mt-1">Type each band\'s lowest SKR. The first band starts at 0 %. A batch at exactly a band\'s "from" SKR gets that band\'s price.</div></div>' +
+            '<div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="cstScDraft"' + (e.is_draft ? ' checked' : '') + '>' +
+            '<label class="form-check-label" for="cstScDraft">Draft: made-up prices until the real scale arrives</label></div>' +
+            '<div class="cst-help">A draft scale is not used for Margins, and statements on it show DRAFT and cannot be approved or sent. Untick it once the prices are real.</div></div>' +
             '<div class="col-12 d-flex gap-2"><button type="button" class="btn btn-primary btn-sm" id="cstScSave">' + (e.id ? 'Save changes' : 'Add scale') + '</button>' +
             '<button type="button" class="btn btn-outline-secondary btn-sm" id="cstScCancel">Cancel</button></div></div>';
         return h;
@@ -288,13 +291,15 @@ var _costsSettings = (function () {
                 '<div class="col-sm-4"><label class="form-label small mb-0" for="cstDedFrom">Valid from</label><input type="date" class="form-control form-control-sm" id="cstDedFrom" value="' + esc(e.valid_from || D.today || '') + '"></div>' +
                 '<div class="col-sm-4"><label class="form-label small mb-0" for="cstDedTo">Valid to</label><input type="date" class="form-control form-control-sm" id="cstDedTo" value="' + esc(e.valid_to || '') + '"></div>' +
                 '<div class="col-12"><label class="form-label small mb-0" for="cstDedNotes">Notes</label><input type="text" class="form-control form-control-sm" id="cstDedNotes" maxlength="300" value="' + esc(e.notes || '') + '"></div>' +
+                '<div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="cstDedDraft"' + (e.is_draft ? ' checked' : '') + '>' +
+                '<label class="form-check-label" for="cstDedDraft">Draft: made-up rate until the real one is known</label></div></div>' +
                 '<div class="col-12 d-flex gap-2"><button type="button" class="btn btn-primary btn-sm" id="cstDedSave">' + (e.id ? 'Save changes' : 'Add deduction') + '</button><button type="button" class="btn btn-outline-secondary btn-sm" id="cstDedCancel">Cancel</button></div>' +
                 '<div class="col-12 cst-help">When a rate changes, end the old one (valid to) and add the new one from the next day, so older batches keep the old rate.</div></div></div>';
         } else if (!rows.length) {
             h += '<div class="card-body text-muted">None yet. Add the SAMAC levy when the rate is known.</div>';
         } else {
             h += '<ul class="list-group list-group-flush">' + rows.map(function (d) {
-                return '<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span><strong>' + esc(d.label) + '</strong> ' + esc(dedText(d)) +
+                return '<li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span><strong>' + esc(d.label) + '</strong> ' + esc(dedText(d)) + (d.is_draft ? ' <span class="badge text-bg-warning">DRAFT</span>' : '') +
                     '<div class="cst-help">' + esc(day(d.valid_from)) + ' – ' + esc(day(d.valid_to) || 'open') + ' · ' + statusHtml(d.status) + (d.notes ? ' · ' + esc(d.notes) : '') + '</div></span>' +
                     '<span class="text-nowrap"><button type="button" class="btn btn-link btn-sm p-0 me-2" data-ededit="' + esc(d.id) + '">Change</button><button type="button" class="btn btn-link btn-sm p-0 text-danger" data-ededdel="' + esc(d.id) + '">Remove</button></span></li>';
             }).join('') + '</ul>';
@@ -308,7 +313,8 @@ var _costsSettings = (function () {
         if (!cur) return h + '<span class="text-muted">Add a scale that is valid today to try it.</span></div></div>';
         h += '<div class="row g-2 mb-2"><div class="col-6"><label class="form-label small mb-0" for="cstCalcWet">Wet nut-in-shell</label><div class="input-group input-group-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstCalcWet" value="' + esc(c.kg) + '" placeholder="30000"><span class="input-group-text">kg</span></div></div>' +
             '<div class="col-6"><label class="form-label small mb-0" for="cstCalcSkr">SKR</label><div class="input-group input-group-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstCalcSkr" value="' + esc(c.skr) + '" placeholder="31.5"><span class="input-group-text">%</span></div></div></div>' +
-            '<div id="cstCalcOut">' + calcOut(cur, deds) + '</div></div></div>';
+            '<div id="cstCalcOut">' + calcOut(cur, deds) + '</div>' +
+            (cur.is_draft || deds.some(function (d) { return d.is_draft; }) ? '<div class="alert alert-warning small py-1 px-2 mt-2 mb-0">Draft numbers: Margins do not use them and statements cannot be approved.</div>' : '') + '</div></div>';
         return h;
     }
     function calcOut(cur, deds) {
@@ -356,7 +362,8 @@ var _costsSettings = (function () {
         if (bands.some(function (b) { return !isFinite(b.from_pct) || !isFinite(b.price_per_kg); })) { toast('Every band needs an SKR % and a price.', 'error'); return; }
         var r = await call('save_grower_price_scale', { p_id: e.id || null, p_data: {
             name: $('#cstScName').val(), currency: $('#cstScCur').val(), fx_rate: $('#cstScCur').val() === 'USD' ? num($('#cstScFx').val()) : null,
-            valid_from: $('#cstScFrom').val() || null, valid_to: $('#cstScTo').val() || null, notes: $('#cstScNotes').val() || null, bands: bands } });
+            valid_from: $('#cstScFrom').val() || null, valid_to: $('#cstScTo').val() || null, notes: $('#cstScNotes').val() || null, bands: bands,
+            is_draft: $('#cstScDraft').is(':checked') } });
         if (r) { toast('Scale saved.'); state.editScale = null; state.preview = null; load(); }
     }
     async function saveDed() {
@@ -364,7 +371,8 @@ var _costsSettings = (function () {
         if (!(rate >= 0)) { toast('Type the rate.', 'error'); return; }
         var r = await call('save_grower_deduction', { p_id: e.id || null, p_data: {
             label: $('#cstDedLabel').val(), basis: $('#cstDedBasis').val(), rate: rate,
-            valid_from: $('#cstDedFrom').val() || null, valid_to: $('#cstDedTo').val() || null, notes: $('#cstDedNotes').val() || null } });
+            valid_from: $('#cstDedFrom').val() || null, valid_to: $('#cstDedTo').val() || null, notes: $('#cstDedNotes').val() || null,
+            is_draft: $('#cstDedDraft').is(':checked') } });
         if (r) { toast('Deduction saved.'); state.editDed = null; state.preview = null; load(); }
     }
 
@@ -459,11 +467,11 @@ var _costsSettings = (function () {
     }
     function drawOilAlert() {
         var r = state.oil, A = r.alert || {}, B = r.butter || {}, ids = (A.user_ids || []).map(String), ed = canEdit();
-        var dis = ed ? '' : ' disabled', w = ((r.waiting || {}).oil_kernel || {}).waiting_kg;
+        var dis = ed ? '' : ' disabled', w = (r.waiting || {}).total_waiting_kg;
         var h = '<div class="card"><div class="card-header"><strong>Oil plant transfers</strong></div><div class="card-body">' +
-            '<p class="cst-help">Oil kernel waiting at the kernel plant now: <strong>' + esc(Number(w || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })) + ' kg</strong> (Oil raw materials &gt; From kernel plant).</p>' +
+            '<p class="cst-help">Oil kernel + cracker dust waiting at the kernel plant now: <strong>' + esc(Number(w || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })) + ' kg</strong> (Oil raw materials &gt; From kernel plant).</p>' +
             '<div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" role="switch" id="cstOaOn"' + (A.on ? ' checked' : '') + dis + '>' +
-            '<label class="form-check-label" for="cstOaOn">Alert when oil kernel waiting reaches</label></div>' +
+            '<label class="form-check-label" for="cstOaOn">Alert when oil kernel + cracker dust waiting reaches</label></div>' +
             '<div class="input-group input-group-sm mb-3 cst-input-sm"><input type="text" inputmode="decimal" class="form-control cst-num" id="cstOaT" aria-label="Alert amount in tonnes" value="' + esc(Number(A.threshold_kg || 10000) / 1000) + '"' + dis + '><span class="input-group-text">t</span></div>' +
             '<div class="small fw-semibold mb-1">Who gets it (My Day task and WhatsApp)</div>' +
             '<div class="cst-people mb-1">' + (r.people || []).map(function (p) {

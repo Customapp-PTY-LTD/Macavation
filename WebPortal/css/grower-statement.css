@@ -38,3 +38,4 @@
     body.gs-printing #gsPrint { display: block; }
     body.gs-printing .gs-sheet { border: 0; padding: 0; }
 }
+.gs-draft-prices { margin-bottom: .6rem; padding: .3rem .6rem; border: 2px dashed var(--bs-warning); color: var(--bs-warning-text-emphasis); font-weight: 700; text-align: center; letter-spacing: .05em; }
