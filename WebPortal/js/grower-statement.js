@@ -50,6 +50,7 @@
     function sheet(S) {
         var sup = S.supplier || {};
         var h = '<div class="gs-sheet">' +
+            (S.draft ? '<div class="gs-draft-prices">DRAFT PRICES: NOT FOR THE GROWER</div>' : '') +
             '<div class="gs-head"><div><div class="gs-title">Batch statement</div><div class="gs-sub">Macadamia nut-in-shell delivered for cracking</div></div>' +
             '<div class="gs-batch">' + esc(S.batch || '') + '</div></div>' +
             '<div class="gs-grid">' +
@@ -109,6 +110,7 @@
             if (S.missing === 'job_card') return h + '<div class="alert alert-info small mb-0">The statement uses the approved job card. Approve the job card first.</div>';
             if (S.missing === 'no_scale') return h + '<div class="alert alert-warning small mb-0">No grower sliding scale covers this delivery date. Add it in Finance › Costs settings › Grower pay.</div>';
             if (S.missing) return h + '<div class="alert alert-warning small mb-0">The amount cannot be worked out yet (no sound kernel or no price).</div>';
+            if (S.draft) return h + '<div class="alert alert-warning small mb-0">These figures use <b>DRAFT</b> grower prices or a DRAFT levy, so the statement cannot be approved or sent. Put in the real numbers and untick Draft in Finance › Costs settings › Grower pay.</div>';
             if (no < 6) return h + '<div class="alert alert-info small mb-0">Ready to approve once the lab clears the batch (now: ' + esc(D.stage.stage) + ').</div>';
             if (!can) return h + '<p class="small text-muted mb-0">Waiting for Mike, Pete or Joslyn to approve it.</p>';
             return h + '<div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="gsVat"' + (S.vat_registered ? ' checked' : '') + '>' +
