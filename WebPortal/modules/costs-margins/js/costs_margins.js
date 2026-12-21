@@ -163,11 +163,12 @@ var _costsMargins = (function () {
     function pnlHtml() {
         var D = state.data, M = D.months || [];
         if (!M.length) return '<div class="alert alert-info">This financial year has not started yet.</div>';
-        var ytd = { sales: 0, nut: 0, plant: 0, shell: 0, oil: 0, bs: 0, bn: 0, bp: 0, hasB: false, sold: 0, soldM: 0, soldOk: true };
+        var ytd = { unused: 0, hasU: false, sales: 0, nut: 0, plant: 0, shell: 0, oil: 0, bs: 0, bn: 0, bp: 0, hasB: false, sold: 0, soldM: 0, soldOk: true };
         M.forEach(function (m) {
             var p = m.pnl || {};
             ytd.sales += n(p.sales_zar) || 0; ytd.nut += n(p.nut_zar) || 0; ytd.plant += n(p.plant_zar) || 0;
             ytd.shell += n(p.shell_credit_zar) || 0; ytd.oil += n(p.oil_byproduct_credit_zar) || 0;
+            ytd.unused += n(p.unused_capacity_zar) || 0; ytd.hasU = ytd.hasU || (n(p.unused_capacity_zar) || 0) !== 0;
             if (m.budget) { ytd.bs += n(m.budget.sales_zar) || 0; ytd.bn += n(m.budget.nut_zar) || 0; ytd.bp += n(m.budget.plant_zar) || 0; ytd.hasB = ytd.hasB || has(m.budget.sales_zar) || has(m.budget.plant_zar) || has(m.budget.nut_zar); }
             ytd.sold += n(m.sold && m.sold.sales_zar) || 0;
             if (m.sold && has(m.sold.margin_zar)) ytd.soldM += Number(m.sold.margin_zar); else if (m.sold && Number(m.sold.sales_zar) > 0) ytd.soldOk = false;
@@ -188,6 +189,8 @@ var _costsMargins = (function () {
         h += row('Sales', function (m) { return esc(rand(m.pnl.sales_zar)); }, esc(rand(ytd.sales)), '', 'kernel, crude and food grade oil');
         h += row('Nut cost', function (m) { return esc(rand(m.pnl.nut_zar)); }, esc(rand(ytd.nut)), '', 'nut-in-shell + collection transport, as cracked');
         h += row('Plant costs', function (m) { return esc(rand(m.pnl.plant_zar)); }, esc(rand(ytd.plant)), '', 'from Monthly costs');
+        if (ytd.hasU) h += row('of which unused capacity', function (m) { return esc(rand(m.pnl.unused_capacity_zar)); }, esc(rand(ytd.unused)), 'cmg-sub',
+            'fixed costs the kg cracked did not carry (normal year in Costs settings); negative = busier than normal');
         h += row('Shell credit', function (m) { return esc(rand(m.pnl.shell_credit_zar)); }, esc(rand(ytd.shell)), 'cmg-sub');
         h += row('Protein, cake, fines credit', function (m) { return esc(rand(m.pnl.oil_byproduct_credit_zar)); }, esc(rand(ytd.oil)), 'cmg-sub');
         // Known / complete for each month and the year to date (see marginPctHtml).
