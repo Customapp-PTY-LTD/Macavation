@@ -54,17 +54,17 @@
 
     Panel.prototype.tiles = function () {
         var W = this.d.waiting || {}, ok = W.oil_kernel || {}, cd = W.cracker_dust || {}, A = this.d.alert || {};
-        var thr = Number(A.threshold_kg || 10000), w = Number(ok.waiting_kg || 0), p = Math.min(100, Math.round(w / thr * 100));
+        var thr = Number(A.threshold_kg || 10000), w = Number(W.total_waiting_kg != null ? W.total_waiting_kg : (Number(ok.waiting_kg || 0) + Number(cd.waiting_kg || 0))), p = Math.min(100, Math.round(w / thr * 100));
         var over = A.on && w >= thr;
         var cnt = 'Count ' + esc(day(W.count_date)) + (W.count_by ? ' (' + esc(W.count_by) + ')' : '');
         var h = '<div class="ot-tiles">' +
-            '<div class="ot-tile' + (over ? ' ot-over' : '') + '"><div class="ot-lbl">Oil kernel waiting at the kernel plant</div>' +
+            '<div class="ot-tile' + (over ? ' ot-over' : '') + '"><div class="ot-lbl">Waiting for the oil plant (oil kernel + cracker dust)</div>' +
             '<div class="ot-big">' + esc(kg(w)) + '</div>' +
-            '<div class="ot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + thr + '" aria-valuenow="' + w + '" aria-label="Oil kernel waiting against the alert amount"><span style="width:' + p + '%"></span></div>' +
+            '<div class="ot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + thr + '" aria-valuenow="' + w + '" aria-label="Oil kernel and cracker dust waiting against the alert amount"><span style="width:' + p + '%"></span></div>' +
             '<div class="ot-small">' + (A.on ? 'Alert at ' + esc(tonnes(thr)) + (A.people && A.people.length ? ' to ' + esc(A.people.join(', ')) : '') : 'Alert switched off') +
             (over ? ' · <b>ready to send</b>' : '') + '</div>' +
-            '<div class="ot-parts">' + cnt + ': ' + esc(kg(ok.count_kg)) + ' + job cards since: ' + esc(kg(ok.job_cards_kg)) +
-            (ok.job_cards ? ' (' + esc(ok.job_cards) + ' batch' + (ok.job_cards === 1 ? '' : 'es') + ')' : '') + ' − sent since: ' + esc(kg(ok.sent_kg)) +
+            '<div class="ot-parts">Oil kernel ' + esc(kg(ok.waiting_kg)) + ' (' + cnt + ': ' + esc(kg(ok.count_kg)) + ' + job cards since: ' + esc(kg(ok.job_cards_kg)) +
+            (ok.job_cards ? ' (' + esc(ok.job_cards) + ' batch' + (ok.job_cards === 1 ? '' : 'es') + ')' : '') + ' − sent since: ' + esc(kg(ok.sent_kg)) + ')' +
             (ok.below_zero ? ' <span class="ot-warn">More was sent than counted: update the count.</span>' : '') + '</div></div>' +
             '<div class="ot-tile"><div class="ot-lbl">Cracker dust waiting</div><div class="ot-big">' + esc(kg(cd.waiting_kg)) + '</div>' +
             '<div class="ot-parts">' + cnt + ': ' + esc(kg(cd.count_kg)) + ' − sent since: ' + esc(kg(cd.sent_kg)) +
