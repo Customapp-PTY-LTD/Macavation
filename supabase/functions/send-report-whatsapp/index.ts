@@ -269,6 +269,17 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  // Read the whole body FIRST, before any other await. A real report PDF makes a ~1 MB body;
+  // when the function awaited the session/permission RPCs before reading it, the upload stalled
+  // and req.json() never resolved (504 after ~160 s, button stuck on "Sending…", 21 Dec 2026).
+  // Small bodies were unaffected, which is why the tiny test PDF worked.
+  let rawBody: string;
+  try {
+    rawBody = await req.text();
+  } catch {
+    return jsonResponse(400, { success: false, error: 'Request body could not be read.' });
+  }
+
   const sb = makeServiceClient();
 
   // ---- 1. Session ----------------------------------------------------------------------
@@ -298,7 +309,7 @@ Deno.serve(async (req) => {
   // ---- 4. Parse + validate the body, before touching storage -----------------------------
   let body: AnyRow;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody);
   } catch {
     return jsonResponse(400, { success: false, error: 'Request body must be JSON.' });
   }
