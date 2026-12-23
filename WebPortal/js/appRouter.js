@@ -321,6 +321,11 @@ var _appRouter = function () {
                         initializeMyDay();
                     }
                 },
+                'team-board': () => {
+                    if (typeof initializeTeamBoard === 'function') {
+                        initializeTeamBoard();
+                    }
+                },
                 'users-grid': () => {
                     if (typeof initializeUsersGrid === 'function') {
                         initializeUsersGrid();

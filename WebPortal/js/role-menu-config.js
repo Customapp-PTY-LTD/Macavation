@@ -394,6 +394,12 @@ var _roleMenuConfig = function () {
                 label: 'My Day',
                 category: 'main'
             },
+            'team-board': {
+                route: 'team-board',
+                icon: 'fas fa-users',
+                label: 'Team',
+                category: 'main'
+            },
             'batch-journey': {
                 route: 'batch-journey',
                 icon: 'fas fa-search',
