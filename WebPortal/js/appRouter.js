@@ -36,6 +36,35 @@ var _appRouter = function () {
         SupabaseAnonKey: "",
         LambdaProxyUrl: "",
         _configPromise: null,
+
+        /**
+         * This person's home screen (23 Dec 2026): the default route (dashboard) when their role
+         * has it, else My Day, else the first screen their menu shows. A role without the dashboard
+         * (Production) used to land on "Access Denied" and retry the dashboard every 2 s, which
+         * overwrote every screen they opened.
+         */
+        homeRoute: function () {
+            var def = _appRouter.defaultRoute || 'dashboard';
+            if (typeof roleMenuConfig === 'undefined' || !roleMenuConfig.getUserRole || !roleMenuConfig.getUserRole()) return def;
+            if (roleMenuConfig.hasAccess(def)) return def;
+            if (roleMenuConfig.hasAccess('my-day')) return 'my-day';
+            var items = document.querySelectorAll('#sidebarMenu .nav-item[data-route]');
+            for (var i = 0; i < items.length; i++) {
+                var r = items[i].getAttribute('data-route');
+                if (r && roleMenuConfig.hasAccess(r)) return r;
+            }
+            return def;
+        },
+
+        /** After an "Access Denied" message: go home, unless they already moved on or home is the refused page. */
+        _goHomeLater: function (refused, ms) {
+            setTimeout(function () {
+                var area = document.getElementById('content-area');
+                if (!area || !area.querySelector('.mac-access-denied')) return;   // they opened something else
+                var home = _appRouter.homeRoute();
+                if (home && home !== refused) _appRouter.routeTo(home);
+            }, ms);
+        },
         //-----------------------
 
         breadCrumbs: [],
@@ -74,16 +103,16 @@ var _appRouter = function () {
                 activePage = '';
             }
             
-            // If still no active page, use default route
+            // If still no active page, use this person's home screen
             if (!activePage) {
-                activePage = _appRouter.defaultRoute;
+                activePage = _appRouter.homeRoute();
             }
 
             // Do not restore a route the signed-in user cannot access (e.g. prior user on same browser).
             if (activePage && typeof roleMenuConfig !== 'undefined' && roleMenuConfig.getUserRole()) {
                 if (!roleMenuConfig.hasAccess(activePage)) {
                     console.warn('[App Router] Ignoring lastActivePage without permission:', activePage);
-                    activePage = _appRouter.defaultRoute;
+                    activePage = _appRouter.homeRoute();
                 }
             }
             
@@ -181,19 +210,22 @@ var _appRouter = function () {
                 if (isMainContent && typeof roleMenuConfig !== 'undefined' && roleMenuConfig.getUserRole()) {
                     if (!roleMenuConfig.hasAccess(routeName)) {
                         console.log(`[App Router] Access denied for route: ${routeName}`);
+                        const home = _appRouter.homeRoute();
+                        // The logo / Dashboard link for a role without the dashboard: just go home.
+                        if (routeName === _appRouter.defaultRoute && home && home !== routeName) {
+                            _appRouter.routeTo(home);
+                            return { success: false, errors: ['Insufficient permissions'], redirectedTo: home };
+                        }
                         const contentArea = document.getElementById('content-area');
                         if (contentArea) {
                             contentArea.innerHTML = `
-                                <div class="alert alert-warning" role="alert">
+                                <div class="alert alert-warning mac-access-denied" role="alert">
                                     <h4 class="alert-heading"><i class="fas fa-exclamation-triangle me-2"></i>Access Denied</h4>
                                     <p>You do not have permission to access this module.</p>
-                                    <hr>
-                                    <p class="mb-0">Redirecting to dashboard...</p>
+                                    ${home && home !== routeName ? '<hr><p class="mb-0">Taking you back to your home screen...</p>' : ''}
                                 </div>
                             `;
-                            setTimeout(() => {
-                                _appRouter.routeTo('dashboard');
-                            }, 2000);
+                            _appRouter._goHomeLater(routeName, 2000);
                         }
                         return { success: false, errors: ['Insufficient permissions'] };
                     }
@@ -214,12 +246,11 @@ var _appRouter = function () {
                                     <h4 class="alert-heading"><i class="fas fa-exclamation-triangle me-2"></i>Access Denied</h4>
                                     <p>You need admin or manager role to access user management.</p>
                                     <hr>
-                                    <p class="mb-0">Redirecting to dashboard...</p>
+                                    <p class="mb-0">Taking you back to your home screen...</p>
                                 </div>
                             `;
-                            setTimeout(() => {
-                                _appRouter.routeTo('dashboard');
-                            }, 3000);
+                            contentArea.firstElementChild.classList.add('mac-access-denied');
+                            _appRouter._goHomeLater(routeName, 3000);
                         }
                         return { success: false, errors: ['Insufficient permissions'] };
                     }
