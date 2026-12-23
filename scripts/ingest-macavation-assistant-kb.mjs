@@ -83,6 +83,7 @@ const SECTION_KEYWORDS = {
   'material-journey-dashboard': 'material journey, material movement tracking',
   'messaging-compose-grid': 'send message, send a message to all users, broadcast message, in-app message, notification bell',
   'my-day': 'my day, my tasks, landing view after sign in, assigned shortcuts',
+  'team-board': 'team, team board, who is behind, late tasks, overdue tasks per person, last seen, last in the system, view as someone else, something missing, request a feature, suggestion, tell us what is missing',
   'modal-oil-bulk-add-stock': 'add oil stock many batches, bulk add oil stock, add stock multiple batches, protein powder stock add',
   'modal-oil-dispatch': 'oil dispatch basket, view basket oil dispatch',
   'oil-dispatch-grid': '5. Dispatch and Sales oil, oil dispatch, oil and protein dispatch, ready to dispatch oil, dispatch an oil order, view sheet oil',

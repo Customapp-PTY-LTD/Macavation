@@ -138,6 +138,11 @@
                                     <svg class="mac-navico me-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>My Day
                                 </a>
                             </li>
+                            <li class="nav-item d-none" data-route="team-board">
+                                <a class="nav-link" href="#" route="team-board" title="Who has tasks waiting, and when each person was last in">
+                                    <svg class="mac-navico me-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17.5" cy="9" r="2.4"/><path d="M16.2 14.4c2.6-.3 4.4 1.4 4.8 4.6"/></svg>Team
+                                </a>
+                            </li>
                             <li class="nav-item d-none" data-route="company-calendar">
                                 <a class="nav-link" href="#" route="company-calendar" title="Public holidays, shutdowns, company dates and expected deliveries">
                                     <svg class="mac-navico me-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/></svg>Calendar
@@ -308,6 +313,13 @@
                         </ul>
                     </div>
                     <div class="sidebar-footer sidebar-footer-inner">
+                        <!-- "Something missing?" (23 Dec 2026): anyone tells CustomApp what the system lacks (js/missing-request.js) -->
+                        <div class="sidebtns">
+                            <button class="sbtn" type="button" id="macMissingBtn" title="Something missing? Tell us what you need" aria-label="Something missing? Tell us what you need">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0012 3z"/></svg>
+                                <span>Something missing?</span>
+                            </button>
+                        </div>
                         <!-- MacView: Design picker + glowing sun/moon mode button -->
                         <div class="sidebtns">
                             <button class="sbtn" type="button" data-mac-act="design" title="Design: colours and background">
@@ -542,10 +554,10 @@
 
     <!-- Application Scripts -->
     <script src="js/session.js?v=20260716d"></script>
-    <script src="js/view-as.js?v=20261128roles"></script>
+    <script src="js/view-as.js?v=20261223team"></script>
     <script src="js/super-user-visibility.js?v=20260715a"></script>
     <script src="js/batch-number-format.js?v=20261116bn2"></script>
-    <script src="js/data-functions.js?v=20261223vpp"></script>
+    <script src="js/data-functions.js?v=20261223team"></script>
     <script src="js/auth-service.js?v=20261112bagedit"></script>
     <script src="js/common.js?v=20261102ffa"></script>
     <script src="js/export-utils.js"></script>
@@ -579,7 +591,7 @@
          data-functions guards all offlineStorage usage with typeof checks.) -->
 
     <!-- Role-Based Menu Scripts -->
-    <script src="js/role-menu-config.js?v=20261223vpp"></script>
+    <script src="js/role-menu-config.js?v=20261223team"></script>
     <script src="js/menu-filter.js?v=20261127menu"></script>
     <script src="js/price-access.js?v=20261128val"></script>
     <!-- Fix bags: remove several / move to another batch (Speedy, 11 Dec 2026) -->
@@ -587,6 +599,7 @@
     <script src="js/mac-page-head.js?v=20261130sales2"></script>
     <script src="js/action-access.js?v=20260602a"></script>
     <script src="js/notifications.js?v=20261027red"></script>
+    <script src="js/missing-request.js?v=20261223team"></script>
     <script src="js/whatsapp-unread-badge.js"></script>
     <script src="js/stock-alerts-shared.js?v=20260629a"></script>
     
@@ -605,7 +618,7 @@
          script tag, so bumping it here is all that is needed to make a deployed change to any
          module actually reach a browser that has been in the portal before. Bump it whenever a
          module's html/js/css changes. -->
-    <script src="js/appRouter.js?v=20261223vpp"></script>
+    <script src="js/appRouter.js?v=20261223team"></script>
     <script src="js/app.js"></script>
     <script src="js/index.js?v=20261027tasks"></script>
     <script src="js/shell.js"></script>

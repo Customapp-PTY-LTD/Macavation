@@ -1,0 +1,40 @@
+<!-- Team board (23 Dec 2026): each person's open tasks, how long they have waited, when they were
+     last in the system, and the "Something missing?" requests. Rendered by js/team_board.js from
+     get_team_board (migration 20261223120000). Owner, super_user and admin only (feature team-board). -->
+<div class="module-content tb-module" id="tbModule">
+    <div class="mac-page-head">
+        <div class="mac-page-title">
+            <div class="mac-eyebrow">Home</div>
+            <h1>Team</h1>
+            <p class="mac-page-sub">Who has tasks waiting, how long they have waited, and when each person was last in the system.</p>
+        </div>
+        <div class="mac-page-actions">
+            <span class="tb-asof" id="tbAsOf" aria-live="polite"></span>
+            <button type="button" class="btn btn-outline-secondary" id="tbRefresh"><i class="fas fa-rotate me-1" aria-hidden="true"></i>Refresh</button>
+            <a target="_blank" rel="noopener noreferrer" href="help/index.html#team-board" class="btn btn-outline-secondary macavation-help-link" title="User guide"><i class="fas fa-circle-question me-1" aria-hidden="true"></i>Help</a>
+        </div>
+    </div>
+
+    <div id="tbLoading" class="text-muted py-4"><i class="fas fa-spinner fa-spin me-2" aria-hidden="true"></i>Loading the team&hellip;</div>
+    <div id="tbError" class="tb-card tb-empty" hidden></div>
+
+    <div id="tbBody" hidden>
+        <div class="tb-tiles" id="tbTiles"></div>
+
+        <section class="tb-card" aria-labelledby="tbPeopleTitle">
+            <div class="tb-card-head">
+                <h2 id="tbPeopleTitle">People</h2>
+                <span class="tb-hint">A task counts as late after 2 days. Tap a row to see the tasks.</span>
+            </div>
+            <div id="tbPeople"></div>
+        </section>
+
+        <section class="tb-card" aria-labelledby="tbReqTitle">
+            <div class="tb-card-head">
+                <h2 id="tbReqTitle">Something missing?</h2>
+                <span class="tb-hint">What people asked for with the "Something missing?" button. CustomApp gets each one as a notification.</span>
+            </div>
+            <div id="tbRequests"></div>
+        </section>
+    </div>
+</div>

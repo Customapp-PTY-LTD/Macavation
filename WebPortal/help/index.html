@@ -1299,6 +1299,29 @@
     </figure>
   </section>
 
+  <section id="team-board" class="guide-section" data-guide-id="team-board">
+    <h2>Team</h2>
+<p class="guide-lead">The owner's view of the team: who has tasks waiting, how long they have waited, and when each person was last in the system. It also lists what people asked for with the <strong>Something missing?</strong> button.</p>
+    <p class="guide-how">Open <strong>Home &rsaquo; Team</strong>. Only the owner (and CustomApp) see it.</p>
+
+    <h3 class="guide-subhead">Reading the screen</h3>
+    <ul>
+      <li><strong>Tiles</strong>: tasks waiting across the team (and how many are late), people behind, tasks finished in the last 7 days, and open requests.</li>
+      <li><strong>Status</strong>: <em>Behind</em> means at least one task has waited more than 2 days. <em>Quiet</em> means the person has not been in the system for more than 7 days. <em>Never in</em> means they have not used it yet. Otherwise <em>On track</em>.</li>
+      <li><strong>Waiting</strong> counts the tasks on that person's My Day. <strong>Oldest</strong> is how long the oldest one has waited.</li>
+      <li><strong>Last in</strong> is the last time they did anything in the system, even just opening stock. <strong>Last saved work</strong> leaves out automatic saves, so it shows real work.</li>
+      <li>Tap a name to see their tasks, oldest first. Press <strong>View as</strong> to see the portal exactly as that person does (nothing is saved while you preview).</li>
+    </ul>
+
+    <h3 class="guide-subhead">Something missing?</h3>
+    <ol class="guide-page-steps">
+      <li>Anyone can press <strong>Something missing?</strong> at the bottom of the menu, on any screen.</li>
+      <li>They write what they need and press <strong>Send</strong>. The note keeps who sent it and which screen they were on.</li>
+      <li>CustomApp gets a notification, and the note shows under <strong>Something missing?</strong> on this screen.</li>
+      <li>Press <strong>Mark done</strong> once it is handled (or <strong>Reopen</strong> to bring it back).</li>
+    </ol>
+  </section>
+
   <section id="modal-oil-bulk-add-stock" class="guide-section" data-guide-id="modal-oil-bulk-add-stock">
     <h2>Add stock &mdash; multiple batches (oil dialog)</h2>
 <p class="guide-lead">Add many on-hand oil or protein powder lots at once. Each row needs a batch number and kilograms. The lots are saved as finished stock, on hand, at location 850.</p>
@@ -1774,7 +1797,7 @@
       <li><strong>See costs and prices</strong> is a switch, not a screen. A role with it ticked sees rand values: sales values, prices, stock value, shell prices and transport costs. A role without it sees kg only, and the server sends that role no rand values at all.</li>
       <li>super_user and admin always see them. Change the switch, then the people in that role must sign out and back in.</li>
       <li>Transport rates you type on a delivery, the rate sheet and dispatch prices still show to the roles that capture them.</li>
-      <li><strong>View as a role</strong> (super_user and admin, in the menu under your name): see the portal exactly as a role sees it. A yellow bar shows you are previewing. Nothing is saved while it is on. Press <strong>Back to my own view</strong> to stop.</li>
+      <li><strong>View as someone else</strong> (the owner, super_user and admin, in the menu under your name): pick a person and see the portal exactly as they do, with their menu, buttons, figures and My Day. Super users can also pick a bare role. A yellow bar shows you are previewing. Nothing is saved while it is on. Press <strong>Back to my own view</strong> to stop.</li>
     </ul>
 </section>
 
