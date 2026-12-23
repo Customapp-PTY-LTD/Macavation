@@ -221,6 +221,10 @@ var _kpCracking = (function () {
         var host = document.getElementById('kpCracking');
         if (!host || typeof MacSiloView === 'undefined' || typeof MacTargetChart === 'undefined') { return; }
         bind();
+        // The gear opens Kernel Pipeline Settings; the router refuses it for a role without that key,
+        // so hide it rather than lead to "Access denied" (views per person, 23 Dec 2026).
+        var canSettings = typeof roleMenuConfig === 'undefined' || roleMenuConfig.hasAccess('kernel-pipeline-settings');
+        $('#kpCracking .kpc-gear').toggleClass('d-none', !canSettings);
         var barHost = document.getElementById('kpCrackPeriod');
         if (typeof MacPeriodBar !== 'undefined' && barHost) {
             state.bar = MacPeriodBar.mount(barHost, { preset: '7d', remember: 'kernelProduction.cracking.period', onChange: function (r) { state.range = { from: r.from, to: r.to }; load(); } });
