@@ -306,6 +306,18 @@ var _reportListGrid = function () {
                   '<label class="form-check-label small text-muted">Alerts</label>' +
                   '</span>'
                 : '') +
+            // Alerts Monday-Friday only. Hidden on DBs without the weekdays migration, and while
+            // alerts are off (nothing to limit).
+            (typeof r.alerts_weekdays_only === 'boolean' && r.alerts_on === true
+                ? ' <span class="form-check form-switch form-check-inline mb-0 ms-2"' +
+                  ' title="Only send WhatsApp alerts Monday to Friday. Alerts still open on Monday are sent then.">' +
+                  '<input type="checkbox" role="switch" class="form-check-input js-report-alerts-weekdays"' +
+                  ' data-recipient-id="' + distributionEsc(r.recipient_id) + '"' +
+                  (r.alerts_weekdays_only ? ' checked' : '') +
+                  ' aria-label="WhatsApp alerts on weekdays only">' +
+                  '<label class="form-check-label small text-muted">Weekdays only</label>' +
+                  '</span>'
+                : '') +
             '</td>';
     }
 
@@ -580,6 +592,29 @@ var _reportListGrid = function () {
             });
     }
 
+    function toggleAlertsWeekdays($checkbox) {
+        var recipientId = $checkbox.data('recipient-id');
+        var wanted = $checkbox.prop('checked');
+        $checkbox.prop('disabled', true);
+        dataFunctions.setReportRecipientAlertsWeekdays(recipientId, wanted)
+            .then(function (result) {
+                if (result && result.ok === false) {
+                    $checkbox.prop('checked', !wanted);
+                    Swal.fire({ icon: 'error', text: result.error || 'Could not change weekday alerts.' });
+                    return;
+                }
+                return loadDistribution();
+            })
+            .catch(function (err) {
+                console.warn('[sales-reports] setReportRecipientAlertsWeekdays failed', err);
+                $checkbox.prop('checked', !wanted);
+                Swal.fire({ icon: 'error', text: 'Could not change weekday alerts.' });
+            })
+            .finally(function () {
+                $checkbox.prop('disabled', false);
+            });
+    }
+
     // ------------------------------------------------------------------
     // Remove — contract 2. Deactivate only; there is no delete. The row stays visible only when
     // "Show inactive" is ticked, exactly as an already-inactive row behaves today.
@@ -640,6 +675,9 @@ var _reportListGrid = function () {
         });
         $(document).on('change.salesReports', '.js-report-alerts', function () {
             toggleAlerts($(this));
+        });
+        $(document).on('change.salesReports', '.js-report-alerts-weekdays', function () {
+            toggleAlertsWeekdays($(this));
         });
         $(document).on('click.salesReports', '.js-report-remove', function (e) {
             e.preventDefault();
