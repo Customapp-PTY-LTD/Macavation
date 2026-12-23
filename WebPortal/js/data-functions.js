@@ -7933,6 +7933,23 @@ var _dataFunctions = function () {
             return (raw && raw.set_report_recipient_alerts) ? raw.set_report_recipient_alerts : raw;
         },
 
+        /**
+         * WhatsApp alerts Monday-Friday only for one recipient (set_report_recipient_alerts_weekdays,
+         * migrations/20261223160000_report_recipient_alerts_weekdays.sql). Reports are not affected.
+         */
+        setReportRecipientAlertsWeekdays: async function (recipientId, weekdaysOnly, token = null) {
+            const id = (recipientId != null ? String(recipientId) : '').trim();
+            if (!id) throw new Error('setReportRecipientAlertsWeekdays: recipientId is required.');
+            const params = {
+                p_recipient_id: id,
+                p_weekdays_only: !!weekdaysOnly,
+                p_actor_user_id: this.getCurrentUserId() || undefined
+            };
+            const raw = await this.callFunction('set_report_recipient_alerts_weekdays', params, token, { useCache: false });
+            this.clearCachePattern('report_recipients_');
+            return (raw && raw.set_report_recipient_alerts_weekdays) ? raw.set_report_recipient_alerts_weekdays : raw;
+        },
+
         /** List the WhatsApp delivery log for one report instance (list_report_deliveries). */
         listReportDeliveries: async function (reportInstanceId, token = null, forceRefresh = false) {
             const id = (reportInstanceId != null ? String(reportInstanceId) : '').trim();
