@@ -48,6 +48,17 @@
                 "css/my_day.css"
             ]
         },
+        "team-board": {
+            "description": "Team board - open tasks per person and Something missing requests",
+            "path": "team-board",
+            "html": "html/team_board.html",
+            "js": [
+                "js/team_board.js"
+            ],
+            "css": [
+                "css/team_board.css"
+            ]
+        },
         "users-grid": {
             "description": "User Management",
             "path": "users",
