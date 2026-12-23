@@ -306,7 +306,9 @@ var _kernelProductionGrid = function () {
     const STEP_PANE = { crack: 'crack', wash: 'shift', sort: 'shift', pack: 'shift', reports: 'reports' };
     // Layout choice (Henry, 9 Dec 2026): MacView (the step tabs), or one Board / Table of every batch along the whole
     // production journey, with the cracking screen on top (foldable). Remembered per browser.
-    const VIEW_KEY = 'mac.kernelProduction.view';
+    // Board is the default (Henry, 23 Dec 2026). New key so every browser starts on Board once: the old key held
+    // 'steps' for everyone because each visit saved it.
+    const VIEW_KEY = 'mac.kernelProduction.layout';
     const HIDE_CRACK_KEY = 'mac.kernelProduction.hideCracking';
     // Board columns (and the table's Stage), in the order a batch travels. Each batch sits in one: the stage it has reached.
     const FLOW_COLS = [
@@ -343,7 +345,7 @@ var _kernelProductionGrid = function () {
     const crackHidden = () => { try { return localStorage.getItem(HIDE_CRACK_KEY) === '1'; } catch (e) { return false; } };
     const VIEWS = ['steps', 'kanban', 'table'];
     const savedView = () => {
-        try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.indexOf(v) >= 0 ? v : 'steps'; } catch (e) { return 'steps'; }
+        try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.indexOf(v) >= 0 ? v : 'kanban'; } catch (e) { return 'kanban'; }
     };
 
     return {
@@ -352,8 +354,8 @@ var _kernelProductionGrid = function () {
         searchDebounceToken: 0,
         /** The production step on screen (MacView's PT.tab). */
         step: 'crack',
-        /** Layout on screen: 'steps' (MacView) or the old 'kanban' (Board) / 'table'. */
-        view: 'steps',
+        /** Layout on screen: 'kanban' (Board, the default), 'table', or 'steps' (MacView's step tabs). */
+        view: 'kanban',
         /** Old flow: only show batches that are in Release ready and have an approved job card. */
         approvedJobcardsOnly: false,
         productionCalendarMonth: null,
@@ -661,7 +663,7 @@ var _kernelProductionGrid = function () {
         /** Pick the layout: MacView ('steps', the step tabs) or one Board / Table of every batch. */
         setView: (view) => {
             const scope = _kernelProductionGrid;
-            if (VIEWS.indexOf(view) < 0) view = 'steps';
+            if (VIEWS.indexOf(view) < 0) view = 'kanban';
             scope.view = view;
             try { localStorage.setItem(VIEW_KEY, view); } catch (e) { /* private mode: just not remembered */ }
             $('[data-kp-view]').each(function () { $(this).toggleClass('active', this.getAttribute('data-kp-view') === view); });
