@@ -345,6 +345,11 @@ var _runwayForecast = function () {
                                     var p = points[items[0].dataIndex];
                                     if (!p) return '';
                                     var extra = [];
+                                    // Days the company calendar marks as no production (shutdown, holiday,
+                                    // half day) — say why the line is flat or shallower here.
+                                    if (p.is_forecast && p.calendar_note) {
+                                        extra.push(String(p.calendar_note) + ((Number(p.production_factor) || 0) > 0 ? ' · half production' : ' · no production'));
+                                    }
                                     if ((Number(p.intake_kg) || 0) > 0) extra.push('Intake +' + scope.runwayKg(p.intake_kg) + ' kg');
                                     if ((Number(p.cracked_kg) || 0) > 0) extra.push('Cracked −' + scope.runwayKg(p.cracked_kg) + ' kg');
                                     // Reconciliation cliffs are a real artefact of batches leaving the
@@ -462,6 +467,10 @@ var _runwayForecast = function () {
                     ? 'from ' + meta.rate_basis_label
                     : (source === 'override' || source === 'parameter' ? 'entered manually' : '');
                 var bits = ['Consuming ' + scope.runwayKg(rate) + ' kg/day' + (basis ? ' (' + basis + ')' : '')];
+                var closedDays = Number(meta.no_production_days_in_forecast) || 0;
+                if (closedDays > 0) {
+                    bits.push(closedDays + ' no-production day' + (closedDays === 1 ? '' : 's') + ' from the calendar skipped');
+                }
                 if ((Number(meta.scheduled_procurement_future_kg) || 0) > 0) {
                     bits.push(scope.runwayKg(meta.scheduled_procurement_future_kg) + ' kg scheduled intake included');
                 }
