@@ -17,6 +17,27 @@ var _roleMenuConfig = function () {
                 access: 'all'
             },
 
+            // Views per person (23 Dec 2026). Fallback only: Role Features (role_features) is the
+            // real list once it loads at sign-in. Mirrors migrations/20261223100000_views_per_person.sql.
+            'Owner': {
+                access: 'all'
+            },
+            'Finance': {
+                access: 'specific',
+                menus: ['dashboard', 'my-day', 'company-calendar', 'batch-journey', 'kernel-production-grid',
+                    'stock-management-kernel', 'kernel-dispatch-grid', 'customers', 'transporters',
+                    'costs-margins', 'budgets', 'monthly-costs', 'costs-settings', 'kernel-dashboard',
+                    'report-targets-grid', 'shell', 'document-management-grid', 'procurement-plan',
+                    'silo-allocation-grid']
+            },
+            'Procurement': {
+                access: 'specific',
+                menus: ['dashboard', 'my-day', 'company-calendar', 'batch-journey', 'grower-intake-grid',
+                    'nis-storage', 'supplier-intake-grid', 'oil-raw-materials', 'suppliers', 'transporters',
+                    'kernel-production-forecast-grid', 'procurement-plan', 'silo-allocation-grid',
+                    'document-management-grid']
+            },
+
             'Sales Exec': {
                 access: 'specific',
                 menus: [
